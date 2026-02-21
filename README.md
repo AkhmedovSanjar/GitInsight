@@ -202,7 +202,3 @@ Issues and feature requests encouraged.
 
 **GitInsight — Turn GitHub data into structured intelligence.**
 ```
-
-
-
-Just say which one you want 👍
