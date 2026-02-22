@@ -5,7 +5,7 @@ namespace GitInsight.Api.Controllers;
 
 [ApiController]
 [Route("api/analytics")]
-public sealed class AnalyticsController(IAnalyticsService analyticsService) : ControllerBase
+public sealed class AnalyticsController(IAnalyticsService analyticsService, IAnalyticsExportService exportService) : ControllerBase
 {
     [HttpGet("velocity")]
     public async Task<IActionResult> Velocity([FromQuery] Guid repositoryId, [FromQuery] DateTime from, [FromQuery] DateTime to, CancellationToken cancellationToken)
@@ -26,4 +26,15 @@ public sealed class AnalyticsController(IAnalyticsService analyticsService) : Co
     [HttpGet("health")]
     public async Task<IActionResult> Health([FromQuery] Guid repositoryId, CancellationToken cancellationToken)
         => Ok(await analyticsService.GetHealthScoreAsync(repositoryId, cancellationToken));
+
+    [HttpGet("dashboard/{dashboardId:guid}")]
+    public async Task<IActionResult> Dashboard(Guid dashboardId, [FromQuery] DateTime from, [FromQuery] DateTime to, CancellationToken cancellationToken)
+        => Ok(await analyticsService.GetDashboardMetricsAsync(dashboardId, from, to, cancellationToken));
+
+    [HttpGet("export/{format}")]
+    public async Task<IActionResult> Export(string format, [FromQuery] Guid repositoryId, [FromQuery] DateTime from, [FromQuery] DateTime to, CancellationToken cancellationToken)
+    {
+        var exported = await exportService.ExportRepositoryMetricsAsync(repositoryId, from, to, format, cancellationToken);
+        return File(exported.Content, exported.ContentType, exported.FileName);
+    }
 }

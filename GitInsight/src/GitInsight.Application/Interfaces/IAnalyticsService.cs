@@ -9,4 +9,5 @@ public interface IAnalyticsService
     Task<CycleTimeDto> GetCycleTimeAsync(Guid repositoryId, DateTime from, DateTime to, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<WorkloadDto>> GetWorkloadAsync(Guid repositoryId, CancellationToken cancellationToken = default);
     Task<HealthScoreDto> GetHealthScoreAsync(Guid repositoryId, CancellationToken cancellationToken = default);
+    Task<DashboardMetricsDto> GetDashboardMetricsAsync(Guid dashboardId, DateTime from, DateTime to, CancellationToken cancellationToken = default);
 }
