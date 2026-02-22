@@ -7,7 +7,7 @@ public sealed class TenantContext : ITenantContext
     public Guid TenantId { get; private set; }
     public string? TenantSlug { get; private set; }
 
-    public void Set(Guid tenantId, string? tenantSlug)
+    public void SetTenant(Guid tenantId, string? tenantSlug = null)
     {
         TenantId = tenantId;
         TenantSlug = tenantSlug;

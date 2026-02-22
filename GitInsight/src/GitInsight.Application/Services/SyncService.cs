@@ -33,6 +33,11 @@ public sealed class SyncService(ISyncJobRepository jobs) : ISyncService
         var job = await jobs.GetByIdAsync(jobId, cancellationToken)
             ?? throw new InvalidOperationException("Sync job not found.");
 
+        if (job.Status is SyncStatus.Completed or SyncStatus.Failed)
+        {
+            return;
+        }
+
         job.Status = SyncStatus.Cancelled;
         job.CompletedAt = DateTimeOffset.UtcNow;
         await jobs.UpdateAsync(job, cancellationToken);

@@ -33,6 +33,7 @@ public static class DependencyInjection
         services.AddScoped<ICacheService, MemoryCacheService>();
         services.AddScoped<TenantCacheService>();
         services.AddScoped<AuditService>();
+        services.AddScoped<GitHubOAuthService>();
 
         services.AddHttpClient<IGitHubApiClient, GitHubRestClient>(client =>
         {
@@ -49,6 +50,7 @@ public static class DependencyInjection
         services.AddScoped<IDashboardService, DashboardService>();
         services.AddScoped<IFolderEngineService, FolderEngineService>();
         services.AddScoped<ISyncService, SyncService>();
+        services.AddScoped<ISyncExecutionService, SyncExecutionService>();
         services.AddScoped<IAnalyticsService, AnalyticsService>();
         services.AddScoped<IIntelligenceService, IntelligenceService>();
 

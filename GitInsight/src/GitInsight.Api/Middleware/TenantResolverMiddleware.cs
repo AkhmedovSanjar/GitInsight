@@ -1,26 +1,20 @@
-using GitInsight.Domain.Interfaces;
-using GitInsight.Infrastructure.MultiTenancy;
-
 namespace GitInsight.Api.Middleware;
 
 public sealed class TenantResolverMiddleware(RequestDelegate next)
 {
-    public async Task InvokeAsync(HttpContext context, ITenantContext tenantContext)
+    public async Task InvokeAsync(HttpContext context, GitInsight.Domain.Interfaces.ITenantContext tenantContext)
     {
-        if (tenantContext is TenantContext mutableTenant)
-        {
-            var headerValue = context.Request.Headers["X-Tenant-Id"].FirstOrDefault();
-            var claimValue = context.User.FindFirst("tenant_id")?.Value;
-            var tenantRaw = headerValue ?? claimValue;
+        var headerValue = context.Request.Headers["X-Tenant-Id"].FirstOrDefault();
+        var claimValue = context.User.FindFirst("tenant_id")?.Value;
+        var tenantRaw = headerValue ?? claimValue;
 
-            if (Guid.TryParse(tenantRaw, out var tenantId))
-            {
-                mutableTenant.Set(tenantId, null);
-            }
-            else
-            {
-                mutableTenant.Set(Guid.Empty, null);
-            }
+        if (Guid.TryParse(tenantRaw, out var tenantId))
+        {
+            tenantContext.SetTenant(tenantId);
+        }
+        else
+        {
+            tenantContext.SetTenant(Guid.Empty);
         }
 
         await next(context);

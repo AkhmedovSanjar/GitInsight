@@ -1,4 +1,5 @@
 using System.Text;
+using GitInsight.Api.Background;
 using GitInsight.Infrastructure.Security;
 using Microsoft.AspNetCore.Mvc;
 
@@ -6,7 +7,7 @@ namespace GitInsight.Api.Controllers;
 
 [ApiController]
 [Route("api/webhooks/github")]
-public sealed class WebhooksController(IConfiguration configuration) : ControllerBase
+public sealed class WebhooksController(IConfiguration configuration, IWebhookEventQueue queue) : ControllerBase
 {
     [HttpPost]
     public async Task<IActionResult> Receive(CancellationToken cancellationToken)
@@ -22,6 +23,11 @@ public sealed class WebhooksController(IConfiguration configuration) : Controlle
             return Unauthorized();
         }
 
-        return Accepted(new { Status = "Webhook accepted" });
+        var eventName = Request.Headers["X-GitHub-Event"].FirstOrDefault() ?? "unknown";
+        var delivery = Request.Headers["X-GitHub-Delivery"].FirstOrDefault() ?? Guid.NewGuid().ToString("n");
+
+        await queue.EnqueueAsync(new GitHubWebhookEnvelope(eventName, delivery, payload, DateTimeOffset.UtcNow), cancellationToken);
+
+        return Accepted(new { Status = "Webhook accepted", Event = eventName, Delivery = delivery });
     }
 }

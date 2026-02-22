@@ -11,7 +11,14 @@ public sealed class EfIssueRepository(GitInsightDbContext db) : IIssueRepository
         => db.Issues.Include(x => x.Labels).FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 
     public async Task<IReadOnlyList<Issue>> ListByRepositoryAsync(Guid repositoryId, int skip, int take, CancellationToken cancellationToken = default)
-        => await db.Issues.Where(x => x.RepositoryId == repositoryId).OrderByDescending(x => x.UpdatedAt).Skip(skip).Take(take).ToListAsync(cancellationToken);
+        => await db.Issues
+            .Include(x => x.Labels)
+            .Include(x => x.Milestone)
+            .Where(x => x.RepositoryId == repositoryId)
+            .OrderByDescending(x => x.UpdatedAt)
+            .Skip(skip)
+            .Take(take)
+            .ToListAsync(cancellationToken);
 
     public async Task UpsertRangeAsync(IEnumerable<Issue> issues, CancellationToken cancellationToken = default)
     {

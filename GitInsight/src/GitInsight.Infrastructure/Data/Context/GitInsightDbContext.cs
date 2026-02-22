@@ -24,19 +24,19 @@ public sealed class GitInsightDbContext(DbContextOptions<GitInsightDbContext> op
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(GitInsightDbContext).Assembly);
 
-        modelBuilder.Entity<GitHubConnection>().HasQueryFilter(x => x.TenantId == _tenantId);
-        modelBuilder.Entity<Repository>().HasQueryFilter(x => x.TenantId == _tenantId);
-        modelBuilder.Entity<GitHubProject>().HasQueryFilter(x => x.TenantId == _tenantId);
-        modelBuilder.Entity<Dashboard>().HasQueryFilter(x => x.TenantId == _tenantId);
-        modelBuilder.Entity<SyncJob>().HasQueryFilter(x => x.TenantId == _tenantId);
-        modelBuilder.Entity<AuditLogEntry>().HasQueryFilter(x => x.TenantId == _tenantId);
+        modelBuilder.Entity<GitHubConnection>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
+        modelBuilder.Entity<Repository>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
+        modelBuilder.Entity<GitHubProject>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
+        modelBuilder.Entity<Dashboard>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
+        modelBuilder.Entity<SyncJob>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
+        modelBuilder.Entity<AuditLogEntry>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
     }
 
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
         foreach (var entry in ChangeTracker.Entries<ITenantScopedEntity>().Where(e => e.State == EntityState.Added))
         {
-            if (entry.Entity.TenantId == Guid.Empty)
+            if (entry.Entity.TenantId == Guid.Empty && _tenantId != Guid.Empty)
             {
                 entry.Entity.TenantId = _tenantId;
             }

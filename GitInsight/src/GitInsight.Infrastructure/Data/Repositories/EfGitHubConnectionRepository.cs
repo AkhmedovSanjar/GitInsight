@@ -19,6 +19,12 @@ public sealed class EfGitHubConnectionRepository(GitInsightDbContext db) : IGitH
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task UpdateAsync(GitHubConnection connection, CancellationToken cancellationToken = default)
+    {
+        db.GitHubConnections.Update(connection);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
     public async Task DeleteAsync(Guid id, CancellationToken cancellationToken = default)
     {
         var entity = await db.GitHubConnections.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);

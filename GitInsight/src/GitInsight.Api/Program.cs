@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using GitInsight.Api.Background;
 using GitInsight.Infrastructure;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -6,10 +7,12 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
-builder.Services.AddHostedService<GitInsight.Api.Background.SyncBackgroundService>();
+builder.Services.AddSingleton<IWebhookEventQueue, InMemoryWebhookEventQueue>();
+builder.Services.AddHostedService<SyncBackgroundService>();
+builder.Services.AddHostedService<WebhookProcessingService>();
 
-var connectionString = builder.Configuration
-        .GetConnectionString("PostgreSQL") ?? throw new InvalidOperationException("Connection string not found.");
+var connectionString = builder.Configuration.GetConnectionString("PostgreSQL")
+    ?? "Host=localhost;Port=5432;Database=gitinsight;Username=postgres;Password=postgres";
 
 var encryptionKey = builder.Configuration["Encryption:MasterKey"];
 if (string.IsNullOrWhiteSpace(encryptionKey))
@@ -17,7 +20,7 @@ if (string.IsNullOrWhiteSpace(encryptionKey))
     encryptionKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
 }
 
-var gitHubApiBaseUrl = builder.Configuration["GitHub:ApiBaseUrl"] ?? throw new InvalidOperationException("GitHub API base URL not found.");
+var gitHubApiBaseUrl = builder.Configuration["GitHub:ApiBaseUrl"] ?? "https://api.github.com";
 builder.Services.AddGitInsightInfrastructure(connectionString, encryptionKey, gitHubApiBaseUrl);
 
 var app = builder.Build();
