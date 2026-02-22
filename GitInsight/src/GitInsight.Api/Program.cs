@@ -8,6 +8,11 @@ builder.Services.AddControllers();
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 builder.Services.AddSingleton<IWebhookEventQueue, InMemoryWebhookEventQueue>();
+builder.Services.AddScoped<IWebhookEventProcessor, IssuesWebhookEventProcessor>();
+builder.Services.AddScoped<IWebhookEventProcessor, RepositoryWebhookEventProcessor>();
+builder.Services.AddScoped<IWebhookEventProcessor, LabelWebhookEventProcessor>();
+builder.Services.AddScoped<IWebhookEventProcessor, MilestoneWebhookEventProcessor>();
+builder.Services.AddScoped<IWebhookEventProcessor, ProjectsV2ItemWebhookEventProcessor>();
 builder.Services.AddHostedService<SyncBackgroundService>();
 builder.Services.AddHostedService<WebhookProcessingService>();
 

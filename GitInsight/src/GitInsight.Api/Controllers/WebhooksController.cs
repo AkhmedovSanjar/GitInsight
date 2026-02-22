@@ -23,10 +23,15 @@ public sealed class WebhooksController(IConfiguration configuration, IWebhookEve
             return Unauthorized();
         }
 
+        if (!Guid.TryParse(Request.Headers["X-Tenant-Id"].FirstOrDefault(), out var tenantId))
+        {
+            return BadRequest("Missing X-Tenant-Id header.");
+        }
+
         var eventName = Request.Headers["X-GitHub-Event"].FirstOrDefault() ?? "unknown";
         var delivery = Request.Headers["X-GitHub-Delivery"].FirstOrDefault() ?? Guid.NewGuid().ToString("n");
 
-        await queue.EnqueueAsync(new GitHubWebhookEnvelope(eventName, delivery, payload, DateTimeOffset.UtcNow), cancellationToken);
+        await queue.EnqueueAsync(new GitHubWebhookEnvelope(tenantId, eventName, delivery, payload, DateTimeOffset.UtcNow), cancellationToken);
 
         return Accepted(new { Status = "Webhook accepted", Event = eventName, Delivery = delivery });
     }

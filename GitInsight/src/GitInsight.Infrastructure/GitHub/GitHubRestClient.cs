@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text.Json;
 using GitInsight.Domain.Interfaces;
 
 namespace GitInsight.Infrastructure.GitHub;
@@ -16,6 +17,60 @@ public sealed class GitHubRestClient(HttpClient httpClient) : IGitHubApiClient
     {
         var sinceQuery = since is null ? string.Empty : $"&since={Uri.EscapeDataString(since.Value.UtcDateTime.ToString("O"))}";
         return SendListAsync<IssueResponse, GitHubIssue>($"/repos/{owner}/{repo}/issues?state=all{sinceQuery}", token, x => new GitHubIssue(x.Id, x.Number, x.Title, x.State, x.User.Login, x.Updated_At), cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<GitHubProjectV2>> ListProjectsV2Async(string token, string owner, CancellationToken cancellationToken = default)
+    {
+        var query = "query($owner:String!){ user(login:$owner){ projectsV2(first:50){ nodes{ id title shortDescription items(first:1){ nodes{ fieldValues(first:10){ nodes{ ... on ProjectV2ItemFieldSingleSelectValue { name } } } } } } } } organization(login:$owner){ projectsV2(first:50){ nodes{ id title shortDescription items(first:1){ nodes{ fieldValues(first:10){ nodes{ ... on ProjectV2ItemFieldSingleSelectValue { name } } } } } } } } }";
+        var requestPayload = new
+        {
+            query,
+            variables = new { owner }
+        };
+
+        using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.github.com/graphql");
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        request.Headers.Accept.ParseAdd("application/vnd.github+json");
+        request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
+        request.Content = JsonContent.Create(requestPayload);
+
+        using var response = await httpClient.SendAsync(request, cancellationToken);
+        response.EnsureSuccessStatusCode();
+
+        using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+        var result = new List<GitHubProjectV2>();
+
+        ExtractProjects(doc.RootElement, "user", result);
+        ExtractProjects(doc.RootElement, "organization", result);
+
+        return result;
+    }
+
+    private static void ExtractProjects(JsonElement root, string ownerKind, List<GitHubProjectV2> result)
+    {
+        if (!root.TryGetProperty("data", out var data) ||
+            !data.TryGetProperty(ownerKind, out var ownerNode) ||
+            ownerNode.ValueKind == JsonValueKind.Null ||
+            !ownerNode.TryGetProperty("projectsV2", out var projectsNode) ||
+            !projectsNode.TryGetProperty("nodes", out var nodes) ||
+            nodes.ValueKind != JsonValueKind.Array)
+        {
+            return;
+        }
+
+        foreach (var node in nodes.EnumerateArray())
+        {
+            var id = node.TryGetProperty("id", out var idProp) ? idProp.GetString() : null;
+            var title = node.TryGetProperty("title", out var titleProp) ? titleProp.GetString() : null;
+            var description = node.TryGetProperty("shortDescription", out var descProp) ? descProp.GetString() : null;
+
+            if (string.IsNullOrWhiteSpace(id) || string.IsNullOrWhiteSpace(title))
+            {
+                continue;
+            }
+
+            result.Add(new GitHubProjectV2(id, title, description, "active"));
+        }
     }
 
     private async Task<TOut> SendAsync<TIn, TOut>(string path, string token, Func<TIn, TOut> map, CancellationToken cancellationToken)

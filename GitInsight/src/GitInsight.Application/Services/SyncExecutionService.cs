@@ -12,7 +12,8 @@ public sealed class SyncExecutionService(
     IRepositoryRepository repositories,
     IIssueRepository issues,
     IGitHubApiClient gitHubApiClient,
-    IEncryptionService encryptionService) : ISyncExecutionService
+    IEncryptionService encryptionService,
+    IGitHubProjectRepository gitHubProjects) : ISyncExecutionService
 {
     public async Task ExecuteJobAsync(Guid tenantId, Guid jobId, CancellationToken cancellationToken = default)
     {
@@ -53,9 +54,38 @@ public sealed class SyncExecutionService(
 
             await repositories.UpsertRangeAsync(domainRepos, cancellationToken);
             var syncedRepos = await repositories.ListByTenantAsync(tenantId, cancellationToken);
-            var byFullName = syncedRepos.ToDictionary(x => x.FullName, StringComparer.OrdinalIgnoreCase);
+
+            var owners = syncedRepos
+                .Select(x => x.FullName.Split('/'))
+                .Where(x => x.Length == 2)
+                .Select(x => x[0])
+                .Distinct(StringComparer.OrdinalIgnoreCase)
+                .ToList();
 
             var totalIssues = 0;
+            var totalProjects = 0;
+
+            foreach (var owner in owners)
+            {
+                var projects = await gitHubApiClient.ListProjectsV2Async(token, owner, cancellationToken);
+                if (projects.Count > 0)
+                {
+                    var mappedProjects = projects.Select(x => new GitHubProject
+                    {
+                        Id = Guid.NewGuid(),
+                        TenantId = tenantId,
+                        RepositoryId = null,
+                        GitHubNodeId = x.NodeId,
+                        Title = x.Title,
+                        Description = x.Description,
+                        Status = x.Status
+                    }).ToList();
+
+                    await gitHubProjects.UpsertRangeAsync(mappedProjects, cancellationToken);
+                    totalProjects += mappedProjects.Count;
+                }
+            }
+
             foreach (var syncedRepo in syncedRepos)
             {
                 var parts = syncedRepo.FullName.Split('/');
@@ -92,7 +122,7 @@ public sealed class SyncExecutionService(
 
             job.Status = SyncStatus.Completed;
             job.CompletedAt = DateTimeOffset.UtcNow;
-            job.ItemsSynced = domainRepos.Count + totalIssues;
+            job.ItemsSynced = domainRepos.Count + totalIssues + totalProjects;
             await syncJobs.UpdateAsync(job, cancellationToken);
         }
         catch (Exception ex)

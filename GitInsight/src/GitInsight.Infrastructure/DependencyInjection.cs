@@ -24,6 +24,9 @@ public static class DependencyInjection
         services.AddScoped<IGitHubConnectionRepository, EfGitHubConnectionRepository>();
         services.AddScoped<IRepositoryRepository, EfRepositoryRepository>();
         services.AddScoped<IIssueRepository, EfIssueRepository>();
+        services.AddScoped<IGitHubProjectRepository, EfGitHubProjectRepository>();
+        services.AddScoped<ILabelRepository, EfLabelRepository>();
+        services.AddScoped<IMilestoneRepository, EfMilestoneRepository>();
         services.AddScoped<IDashboardRepository, EfDashboardRepository>();
         services.AddScoped<IDashboardFolderRepository, EfDashboardFolderRepository>();
         services.AddScoped<ISyncJobRepository, EfSyncJobRepository>();
@@ -52,6 +55,7 @@ public static class DependencyInjection
         services.AddScoped<ISyncService, SyncService>();
         services.AddScoped<ISyncExecutionService, SyncExecutionService>();
         services.AddScoped<IAnalyticsService, AnalyticsService>();
+        services.AddScoped<IAnalyticsExportService, AnalyticsExportService>();
         services.AddScoped<IIntelligenceService, IntelligenceService>();
 
         return services;

@@ -2,7 +2,7 @@ using System.Threading.Channels;
 
 namespace GitInsight.Api.Background;
 
-public sealed record GitHubWebhookEnvelope(string EventName, string DeliveryId, string Payload, DateTimeOffset ReceivedAt);
+public sealed record GitHubWebhookEnvelope(Guid TenantId, string EventName, string DeliveryId, string Payload, DateTimeOffset ReceivedAt);
 
 public interface IWebhookEventQueue
 {
