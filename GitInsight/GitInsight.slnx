@@ -1,0 +1,12 @@
+<Solution>
+  <Project Path="src/GitInsight.Domain/GitInsight.Domain.csproj" />
+  <Project Path="src/GitInsight.Application/GitInsight.Application.csproj" />
+  <Project Path="src/GitInsight.Infrastructure/GitInsight.Infrastructure.csproj" />
+  <Folder Name="/src/" />
+  <Folder Name="/tests/" />
+  <Project Path="src/GitInsight.Api/GitInsight.Api.csproj" />
+  <Project Path="tests/GitInsight.Domain.Tests/GitInsight.Domain.Tests.csproj" />
+  <Project Path="tests/GitInsight.Application.Tests/GitInsight.Application.Tests.csproj" />
+  <Project Path="tests/GitInsight.Infrastructure.Tests/GitInsight.Infrastructure.Tests.csproj" />
+  <Project Path="tests/GitInsight.Api.Tests/GitInsight.Api.Tests.csproj" />
+</Solution>

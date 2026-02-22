@@ -1,0 +1,16 @@
+using GitInsight.Domain.Entities;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+
+namespace GitInsight.Infrastructure.Data.Configurations;
+
+public sealed class IssueConfiguration : IEntityTypeConfiguration<Issue>
+{
+    public void Configure(EntityTypeBuilder<Issue> builder)
+    {
+        builder.HasKey(x => x.Id);
+        builder.HasIndex(x => new { x.RepositoryId, x.GitHubId }).IsUnique();
+        builder.Property(x => x.AssigneeLogins).HasColumnType("jsonb");
+        builder.HasMany(x => x.Labels).WithMany(x => x.Issues).UsingEntity("issue_labels");
+    }
+}

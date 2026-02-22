@@ -1,0 +1,22 @@
+using GitInsight.Application.DTOs;
+using GitInsight.Domain.Interfaces;
+using Microsoft.AspNetCore.Mvc;
+
+namespace GitInsight.Api.Controllers;
+
+[ApiController]
+[Route("api/issues")]
+public sealed class IssuesController(IIssueRepository issues) : ControllerBase
+{
+    [HttpGet("{id:guid}")]
+    public async Task<ActionResult<IssueDto>> Get(Guid id, CancellationToken cancellationToken)
+    {
+        var issue = await issues.GetByIdAsync(id, cancellationToken);
+        if (issue is null)
+        {
+            return NotFound();
+        }
+
+        return Ok(new IssueDto(issue.Id, issue.Number, issue.Title, issue.State.ToString(), issue.IsPullRequest, issue.AuthorLogin, issue.UpdatedAt));
+    }
+}

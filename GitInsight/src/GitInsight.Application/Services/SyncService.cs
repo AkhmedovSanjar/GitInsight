@@ -1,0 +1,40 @@
+using GitInsight.Application.DTOs;
+using GitInsight.Application.Interfaces;
+using GitInsight.Domain.Entities;
+using GitInsight.Domain.Enums;
+using GitInsight.Domain.Interfaces;
+
+namespace GitInsight.Application.Services;
+
+public sealed class SyncService(ISyncJobRepository jobs) : ISyncService
+{
+    public async Task<SyncJobDto> TriggerAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken = default)
+    {
+        var job = new SyncJob
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            ConnectionId = connectionId,
+            Status = SyncStatus.Pending
+        };
+
+        await jobs.AddAsync(job, cancellationToken);
+        return new SyncJobDto(job.Id, job.Status.ToString(), job.StartedAt, job.CompletedAt, job.ItemsSynced, job.ErrorMessage);
+    }
+
+    public async Task<IReadOnlyList<SyncJobDto>> ListJobsAsync(Guid tenantId, CancellationToken cancellationToken = default)
+    {
+        var items = await jobs.ListByTenantAsync(tenantId, cancellationToken);
+        return items.Select(x => new SyncJobDto(x.Id, x.Status.ToString(), x.StartedAt, x.CompletedAt, x.ItemsSynced, x.ErrorMessage)).ToList();
+    }
+
+    public async Task CancelJobAsync(Guid jobId, CancellationToken cancellationToken = default)
+    {
+        var job = await jobs.GetByIdAsync(jobId, cancellationToken)
+            ?? throw new InvalidOperationException("Sync job not found.");
+
+        job.Status = SyncStatus.Cancelled;
+        job.CompletedAt = DateTimeOffset.UtcNow;
+        await jobs.UpdateAsync(job, cancellationToken);
+    }
+}

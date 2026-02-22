@@ -1,0 +1,47 @@
+using GitInsight.Domain.Entities;
+using GitInsight.Domain.Interfaces;
+using Microsoft.EntityFrameworkCore;
+
+namespace GitInsight.Infrastructure.Data.Context;
+
+public sealed class GitInsightDbContext(DbContextOptions<GitInsightDbContext> options, ITenantContext tenantContext) : DbContext(options)
+{
+    private readonly Guid _tenantId = tenantContext.TenantId;
+
+    public DbSet<Tenant> Tenants => Set<Tenant>();
+    public DbSet<GitHubConnection> GitHubConnections => Set<GitHubConnection>();
+    public DbSet<Repository> Repositories => Set<Repository>();
+    public DbSet<Issue> Issues => Set<Issue>();
+    public DbSet<Label> Labels => Set<Label>();
+    public DbSet<Milestone> Milestones => Set<Milestone>();
+    public DbSet<GitHubProject> GitHubProjects => Set<GitHubProject>();
+    public DbSet<Dashboard> Dashboards => Set<Dashboard>();
+    public DbSet<DashboardFolder> DashboardFolders => Set<DashboardFolder>();
+    public DbSet<SyncJob> SyncJobs => Set<SyncJob>();
+    public DbSet<AuditLogEntry> AuditLogs => Set<AuditLogEntry>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        modelBuilder.ApplyConfigurationsFromAssembly(typeof(GitInsightDbContext).Assembly);
+
+        modelBuilder.Entity<GitHubConnection>().HasQueryFilter(x => x.TenantId == _tenantId);
+        modelBuilder.Entity<Repository>().HasQueryFilter(x => x.TenantId == _tenantId);
+        modelBuilder.Entity<GitHubProject>().HasQueryFilter(x => x.TenantId == _tenantId);
+        modelBuilder.Entity<Dashboard>().HasQueryFilter(x => x.TenantId == _tenantId);
+        modelBuilder.Entity<SyncJob>().HasQueryFilter(x => x.TenantId == _tenantId);
+        modelBuilder.Entity<AuditLogEntry>().HasQueryFilter(x => x.TenantId == _tenantId);
+    }
+
+    public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+    {
+        foreach (var entry in ChangeTracker.Entries<ITenantScopedEntity>().Where(e => e.State == EntityState.Added))
+        {
+            if (entry.Entity.TenantId == Guid.Empty)
+            {
+                entry.Entity.TenantId = _tenantId;
+            }
+        }
+
+        return await base.SaveChangesAsync(cancellationToken);
+    }
+}
