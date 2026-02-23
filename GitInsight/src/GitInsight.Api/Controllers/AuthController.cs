@@ -61,7 +61,7 @@ public sealed class AuthController(
 
         if (!user.IsActive)
         {
-            return Forbid("User is pending activation.");
+            return StatusCode(StatusCodes.Status403Forbidden, "User is pending activation.");
         }
 
         var role = user.IsPlatformAdmin ? "Admin" : user.Role.ToString();
