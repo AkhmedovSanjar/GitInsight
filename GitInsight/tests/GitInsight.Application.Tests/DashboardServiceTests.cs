@@ -21,7 +21,7 @@ public sealed class DashboardServiceTests
 
         var result = await service.CreateDashboardAsync(
             Guid.NewGuid(),
-            new CreateDashboardRequest("Main", null, "Overview", "All", true, [], []));
+            new CreateDashboardRequest("Main", null, "Overview", "Bar", "All", true, [], []));
 
         result.Name.Should().Be("Main");
     }
@@ -41,6 +41,9 @@ public sealed class DashboardServiceTests
             _items.Add(dashboard);
             return Task.CompletedTask;
         }
+
+        public Task UpdateAsync(Dashboard dashboard, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
 
         public Task DeleteAsync(Guid dashboardId, CancellationToken cancellationToken = default)
         {

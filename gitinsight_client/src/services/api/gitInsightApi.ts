@@ -2,6 +2,7 @@ import { apiRequest } from "@/services/api/client";
 import type {
   BugDensityDto,
   ConnectionDto,
+  DashboardDto,
   DashboardDynamicMetricsDto,
   CycleTimeDto,
   DashboardSummaryDto,
@@ -22,6 +23,7 @@ export const gitInsightApi = {
     name: string;
     description?: string;
     dashboardType: string;
+    chartType: string;
     issueType: string;
     showContributors: boolean;
     repositoryIds: string[];
@@ -33,6 +35,32 @@ export const gitInsightApi = {
         name: payload.name,
         description: payload.description ?? null,
         dashboardType: payload.dashboardType,
+        chartType: payload.chartType,
+        issueType: payload.issueType,
+        showContributors: payload.showContributors,
+        repositoryIds: payload.repositoryIds,
+        projectIds: payload.projectIds,
+      },
+    }),
+  getDashboardById: (dashboardId: string) =>
+    apiRequest<DashboardDto>(`/api/dashboards/${dashboardId}`),
+  updateDashboard: (dashboardId: string, payload: {
+    name: string;
+    description?: string;
+    dashboardType: string;
+    chartType: string;
+    issueType: string;
+    showContributors: boolean;
+    repositoryIds: string[];
+    projectIds: string[];
+  }) =>
+    apiRequest<DashboardDto>(`/api/dashboards/${dashboardId}`, {
+      method: "PUT",
+      body: {
+        name: payload.name,
+        description: payload.description ?? null,
+        dashboardType: payload.dashboardType,
+        chartType: payload.chartType,
         issueType: payload.issueType,
         showContributors: payload.showContributors,
         repositoryIds: payload.repositoryIds,

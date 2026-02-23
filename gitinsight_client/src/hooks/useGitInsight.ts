@@ -48,6 +48,7 @@ export function useCreateDashboard() {
       name: string;
       description?: string;
       dashboardType: string;
+      chartType: string;
       issueType: string;
       showContributors: boolean;
       repositoryIds: string[];
@@ -59,6 +60,15 @@ export function useCreateDashboard() {
   });
 }
 
+export function useDashboard(dashboardId?: string) {
+  const scopeKey = useDataScopeKey();
+  return useQuery({
+    queryKey: ["dashboard", dashboardId, ...scopeKey],
+    queryFn: () => gitInsightApi.getDashboardById(dashboardId || ""),
+    enabled: Boolean(dashboardId),
+  });
+}
+
 export function useDashboardMetrics(dashboardId?: string) {
   const scopeKey = useDataScopeKey();
   return useQuery({
@@ -66,6 +76,32 @@ export function useDashboardMetrics(dashboardId?: string) {
     queryFn: () => gitInsightApi.getDashboardMetrics(dashboardId || ""),
     enabled: Boolean(dashboardId),
     refetchInterval: 10000,
+  });
+}
+
+export function useUpdateDashboard() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (payload: {
+      dashboardId: string;
+      name: string;
+      description?: string;
+      dashboardType: string;
+      chartType: string;
+      issueType: string;
+      showContributors: boolean;
+      repositoryIds: string[];
+      projectIds: string[];
+    }) =>
+      gitInsightApi.updateDashboard(payload.dashboardId, payload),
+    onSuccess: async (_, variables) => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["dashboards"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard", variables.dashboardId] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboardMetrics", variables.dashboardId] }),
+      ]);
+    },
   });
 }
 

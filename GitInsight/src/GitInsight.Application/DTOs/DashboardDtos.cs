@@ -4,6 +4,17 @@ public sealed record CreateDashboardRequest(
     string Name,
     string? Description,
     string DashboardType,
+    string ChartType,
+    string IssueType,
+    bool ShowContributors,
+    Guid[]? RepositoryIds,
+    Guid[]? ProjectIds);
+
+public sealed record UpdateDashboardRequest(
+    string Name,
+    string? Description,
+    string DashboardType,
+    string ChartType,
     string IssueType,
     bool ShowContributors,
     Guid[]? RepositoryIds,
@@ -14,6 +25,7 @@ public sealed record DashboardSummaryDto(
     string Name,
     string? Description,
     string DashboardType,
+    string ChartType,
     string IssueType,
     bool ShowContributors,
     int RepositoryCount,
@@ -26,6 +38,7 @@ public sealed record DashboardDto(
     string Name,
     string? Description,
     string DashboardType,
+    string ChartType,
     string IssueType,
     bool ShowContributors,
     Guid[] RepositoryIds,

@@ -34,6 +34,7 @@ public sealed class DashboardService(
             Name = request.Name,
             Description = request.Description,
             DashboardType = string.IsNullOrWhiteSpace(request.DashboardType) ? "Overview" : request.DashboardType,
+            ChartType = string.IsNullOrWhiteSpace(request.ChartType) ? "Bar" : request.ChartType,
             IssueType = string.IsNullOrWhiteSpace(request.IssueType) ? "All" : request.IssueType,
             ShowContributors = request.ShowContributors,
             RepositoryIds = repositoryIds,
@@ -45,6 +46,52 @@ public sealed class DashboardService(
         await dashboards.AddAsync(dashboard, cancellationToken);
 
         return ToDashboardDto(dashboard, []);
+    }
+
+    public async Task<DashboardDto?> UpdateDashboardAsync(Guid dashboardId, UpdateDashboardRequest request, CancellationToken cancellationToken = default)
+    {
+        var dashboard = await dashboards.GetByIdAsync(dashboardId, cancellationToken);
+        if (dashboard is null)
+        {
+            return null;
+        }
+
+        dashboard.Name = request.Name;
+        dashboard.Description = request.Description;
+        dashboard.DashboardType = string.IsNullOrWhiteSpace(request.DashboardType) ? "Overview" : request.DashboardType;
+        dashboard.ChartType = string.IsNullOrWhiteSpace(request.ChartType) ? "Bar" : request.ChartType;
+        dashboard.IssueType = string.IsNullOrWhiteSpace(request.IssueType) ? "All" : request.IssueType;
+        dashboard.ShowContributors = request.ShowContributors;
+        dashboard.RepositoryIds = (request.RepositoryIds ?? [])
+            .Where(x => x != Guid.Empty)
+            .Distinct()
+            .Select(x => x.ToString())
+            .ToArray();
+        dashboard.ProjectIds = (request.ProjectIds ?? [])
+            .Where(x => x != Guid.Empty)
+            .Distinct()
+            .Select(x => x.ToString())
+            .ToArray();
+        dashboard.UpdatedAt = DateTimeOffset.UtcNow;
+
+        await dashboards.UpdateAsync(dashboard, cancellationToken);
+
+        var dashboardFolders = await folders.ListByDashboardAsync(dashboardId, cancellationToken);
+        var map = dashboardFolders.ToDictionary(
+            x => x.Id,
+            x => new DashboardFolderDto(x.Id, x.Name, x.FolderType.ToString(), x.SortOrder, []));
+
+        foreach (var folder in dashboardFolders.Where(x => x.ParentFolderId.HasValue && map.ContainsKey(x.ParentFolderId.Value)))
+        {
+            var parentId = folder.ParentFolderId!.Value;
+            var parent = map[parentId];
+            var children = parent.Children.ToList();
+            children.Add(map[folder.Id]);
+            map[parentId] = parent with { Children = children };
+        }
+
+        var roots = dashboardFolders.Where(x => x.ParentFolderId is null).Select(x => map[x.Id]).ToList();
+        return ToDashboardDto(dashboard, roots);
     }
 
     public async Task<DashboardDto?> GetDashboardAsync(Guid dashboardId, CancellationToken cancellationToken = default)
@@ -81,6 +128,7 @@ public sealed class DashboardService(
             x.Name,
             x.Description,
             string.IsNullOrWhiteSpace(x.DashboardType) ? "Overview" : x.DashboardType,
+            string.IsNullOrWhiteSpace(x.ChartType) ? "Bar" : x.ChartType,
             string.IsNullOrWhiteSpace(x.IssueType) ? "All" : x.IssueType,
             x.ShowContributors,
             x.RepositoryIds.Length,
@@ -190,6 +238,7 @@ public sealed class DashboardService(
             dashboard.Name,
             dashboard.Description,
             string.IsNullOrWhiteSpace(dashboard.DashboardType) ? "Overview" : dashboard.DashboardType,
+            string.IsNullOrWhiteSpace(dashboard.ChartType) ? "Bar" : dashboard.ChartType,
             string.IsNullOrWhiteSpace(dashboard.IssueType) ? "All" : dashboard.IssueType,
             dashboard.ShowContributors,
             repositoryIds,

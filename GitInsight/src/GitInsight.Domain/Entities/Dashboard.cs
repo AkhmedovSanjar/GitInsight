@@ -9,6 +9,7 @@ public sealed class Dashboard : ITenantScopedEntity
     public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
     public string DashboardType { get; set; } = "Overview";
+    public string ChartType { get; set; } = "Bar";
     public string IssueType { get; set; } = "All";
     public bool ShowContributors { get; set; }
     public string[] RepositoryIds { get; set; } = [];

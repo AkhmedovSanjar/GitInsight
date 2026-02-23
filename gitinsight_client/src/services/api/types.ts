@@ -3,10 +3,25 @@ export interface DashboardSummaryDto {
   name: string;
   description?: string | null;
   dashboardType: string;
+  chartType: string;
   issueType: string;
   showContributors: boolean;
   repositoryCount: number;
   projectCount: number;
+  updatedAt: string;
+}
+
+export interface DashboardDto {
+  id: string;
+  name: string;
+  description?: string | null;
+  dashboardType: string;
+  chartType: string;
+  issueType: string;
+  showContributors: boolean;
+  repositoryIds: string[];
+  projectIds: string[];
+  createdAt: string;
   updatedAt: string;
 }
 

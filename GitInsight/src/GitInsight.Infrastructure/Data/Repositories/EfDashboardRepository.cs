@@ -19,6 +19,12 @@ public sealed class EfDashboardRepository(GitInsightDbContext db) : IDashboardRe
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task UpdateAsync(Dashboard dashboard, CancellationToken cancellationToken = default)
+    {
+        db.Dashboards.Update(dashboard);
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
     public async Task DeleteAsync(Guid dashboardId, CancellationToken cancellationToken = default)
     {
         var dashboard = await db.Dashboards.FirstOrDefaultAsync(x => x.Id == dashboardId, cancellationToken);

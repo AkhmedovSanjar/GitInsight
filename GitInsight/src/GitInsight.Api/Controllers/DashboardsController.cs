@@ -32,6 +32,13 @@ public sealed class DashboardsController(IDashboardService dashboards, ITenantCo
         return dto is null ? NotFound() : Ok(dto);
     }
 
+    [HttpPut("{id:guid}")]
+    public async Task<ActionResult<DashboardDto>> Update(Guid id, [FromBody] UpdateDashboardRequest request, CancellationToken cancellationToken)
+    {
+        var dto = await dashboards.UpdateDashboardAsync(id, request, cancellationToken);
+        return dto is null ? NotFound() : Ok(dto);
+    }
+
     [HttpGet("{id:guid}/metrics")]
     public async Task<ActionResult<DashboardDynamicMetricsDto>> GetMetrics(Guid id, CancellationToken cancellationToken)
     {
