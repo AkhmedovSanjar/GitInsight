@@ -27,6 +27,7 @@ const Settings = () => {
   const createConnection = useCreateConnection();
   const [githubToken, setGithubToken] = useState("");
   const [githubLogin, setGithubLogin] = useState("");
+  const [connectionNotice, setConnectionNotice] = useState<string | null>(null);
 
   return (
     <div className="animate-slide-in">
@@ -114,12 +115,18 @@ const Settings = () => {
                   size="sm"
                   disabled={!githubToken || createConnection.isPending}
                   onClick={async () => {
-                    await createConnection.mutateAsync({ token: githubToken, gitHubLogin: githubLogin || undefined });
-                    setGithubToken("");
+                    try {
+                      await createConnection.mutateAsync({ token: githubToken, gitHubLogin: githubLogin || undefined });
+                      setGithubToken("");
+                      setConnectionNotice("GitHub token saved.");
+                    } catch (error) {
+                      setConnectionNotice(error instanceof Error ? error.message : "Unable to save GitHub token.");
+                    }
                   }}
                 >
                   Save GitHub Token
                 </Button>
+                {connectionNotice && <div className="text-xs text-muted-foreground">{connectionNotice}</div>}
               </div>
 
               {(connectionsQuery.data || []).map((connection) => (

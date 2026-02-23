@@ -8,6 +8,7 @@ import {
   AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   BarChart, Bar,
 } from "recharts";
+import { useState } from "react";
 import { useConnections, useRepositories, useRepositoryAnalytics, useSyncJobs, useTriggerSync } from "@/hooks/useGitInsight";
 
 const chartTooltipStyle = {
@@ -25,6 +26,7 @@ const Overview = () => {
   const syncJobsQuery = useSyncJobs();
   const connectionsQuery = useConnections();
   const triggerSync = useTriggerSync();
+  const [syncError, setSyncError] = useState<string | null>(null);
 
   const repoId = repositoriesQuery.data?.[0]?.id;
   const from = new Date(Date.now() - 56 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -57,7 +59,12 @@ const Overview = () => {
               onClick={async () => {
                 const connectionId = connectionsQuery.data?.[0]?.id;
                 if (connectionId) {
-                  await triggerSync.mutateAsync(connectionId);
+                  try {
+                    setSyncError(null);
+                    await triggerSync.mutateAsync(connectionId);
+                  } catch (error) {
+                    setSyncError(error instanceof Error ? error.message : "Unable to start sync.");
+                  }
                 }
               }}
             >
@@ -69,6 +76,8 @@ const Overview = () => {
           </div>
         }
       />
+
+      {syncError && <div className="text-sm text-warning mb-3">{syncError}</div>}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <MetricCard title="Open Issues" value={String(openIssues)} icon={<CircleDot className="h-4 w-4" />} status="info" />

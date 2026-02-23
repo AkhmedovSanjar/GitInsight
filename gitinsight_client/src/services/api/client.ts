@@ -2,6 +2,7 @@ import { useAppConfigStore } from "@/store/useAppConfigStore";
 import { useAuthStore } from "@/store/useAuthStore";
 
 type HttpMethod = "GET" | "POST" | "PUT" | "DELETE";
+const EMPTY_GUID = "00000000-0000-0000-0000-000000000000";
 
 interface RequestOptions {
   method?: HttpMethod;
@@ -26,7 +27,12 @@ function buildUrl(baseUrl: string, path: string, query?: RequestOptions["query"]
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { apiBaseUrl, tenantId } = useAppConfigStore.getState();
   const auth = useAuthStore.getState();
-  const resolvedTenantId = auth.tenantId || tenantId;
+  const settingsTenant = tenantId && tenantId !== EMPTY_GUID ? tenantId : null;
+  const authTenant = auth.tenantId && auth.tenantId !== EMPTY_GUID ? auth.tenantId : null;
+
+  const resolvedTenantId = auth.isPlatformAdmin
+    ? settingsTenant || authTenant || EMPTY_GUID
+    : authTenant || settingsTenant || EMPTY_GUID;
 
   const response = await fetch(buildUrl(apiBaseUrl, path, options.query), {
     method: options.method ?? "GET",

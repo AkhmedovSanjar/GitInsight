@@ -4,12 +4,14 @@ import { Button } from "@/components/ui/button";
 import { RefreshCw, Clock, CheckCircle2, XCircle, AlertTriangle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCancelSync, useConnections, useSyncJobs, useTriggerSync } from "@/hooks/useGitInsight";
+import { useState } from "react";
 
 const SyncJobs = () => {
   const jobsQuery = useSyncJobs();
   const connectionsQuery = useConnections();
   const triggerSync = useTriggerSync();
   const cancelSync = useCancelSync();
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const jobs = jobsQuery.data || [];
   const counts = {
@@ -32,7 +34,12 @@ const SyncJobs = () => {
             onClick={async () => {
               const connectionId = connectionsQuery.data?.[0]?.id;
               if (connectionId) {
-                await triggerSync.mutateAsync(connectionId);
+                try {
+                  setActionError(null);
+                  await triggerSync.mutateAsync(connectionId);
+                } catch (error) {
+                  setActionError(error instanceof Error ? error.message : "Unable to start sync.");
+                }
               }
             }}
           >
@@ -43,6 +50,9 @@ const SyncJobs = () => {
 
       {connectionsQuery.isError && (
         <div className="text-sm text-warning mb-3">No connection available for trigger sync. Configure in Settings/Connections.</div>
+      )}
+      {actionError && (
+        <div className="text-sm text-warning mb-3">{actionError}</div>
       )}
 
       <div className="grid grid-cols-4 gap-4 mb-6">

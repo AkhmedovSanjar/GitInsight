@@ -4,6 +4,15 @@ import { gitInsightApi } from "@/services/api/gitInsightApi";
 import { useAuthStore } from "@/store/useAuthStore";
 import { useAppConfigStore } from "@/store/useAppConfigStore";
 
+function useDataScopeKey() {
+  const tenantId = useAppConfigStore((s) => s.tenantId);
+  const apiBaseUrl = useAppConfigStore((s) => s.apiBaseUrl);
+  const authTenantId = useAuthStore((s) => s.tenantId);
+  const isPlatformAdmin = useAuthStore((s) => s.isPlatformAdmin);
+
+  return [apiBaseUrl, tenantId, authTenantId, isPlatformAdmin] as const;
+}
+
 export function useRegister() {
   return useMutation({
     mutationFn: (payload: { companyName: string; companySlug: string; username: string; password: string }) => gitInsightApi.register(payload),
@@ -24,8 +33,9 @@ export function useLogin() {
 }
 
 export function useDashboards() {
+  const scopeKey = useDataScopeKey();
   return useQuery({
-    queryKey: ["dashboards"],
+    queryKey: ["dashboards", ...scopeKey],
     queryFn: gitInsightApi.listDashboards,
   });
 }
@@ -43,15 +53,17 @@ export function useCreateDashboard() {
 }
 
 export function useRepositories() {
+  const scopeKey = useDataScopeKey();
   return useQuery({
-    queryKey: ["repositories"],
+    queryKey: ["repositories", ...scopeKey],
     queryFn: gitInsightApi.listRepositories,
   });
 }
 
 export function useConnections() {
+  const scopeKey = useDataScopeKey();
   return useQuery({
-    queryKey: ["connections"],
+    queryKey: ["connections", ...scopeKey],
     queryFn: gitInsightApi.listConnections,
     retry: false,
   });
@@ -63,22 +75,28 @@ export function useCreateConnection() {
   return useMutation({
     mutationFn: (payload: { token: string; authType?: string; gitHubLogin?: string }) => gitInsightApi.createConnection(payload),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["connections"] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["connections"] }),
+        queryClient.invalidateQueries({ queryKey: ["syncJobs"] }),
+        queryClient.invalidateQueries({ queryKey: ["repositories"] }),
+      ]);
     },
   });
 }
 
 export function useRepositoryIssues(repoId?: string) {
+  const scopeKey = useDataScopeKey();
   return useQuery({
-    queryKey: ["repoIssues", repoId],
+    queryKey: ["repoIssues", repoId, ...scopeKey],
     queryFn: () => gitInsightApi.listRepositoryIssues(repoId || ""),
     enabled: Boolean(repoId),
   });
 }
 
 export function useSyncJobs() {
+  const scopeKey = useDataScopeKey();
   return useQuery({
-    queryKey: ["syncJobs"],
+    queryKey: ["syncJobs", ...scopeKey],
     queryFn: gitInsightApi.listSyncJobs,
     refetchInterval: 5000,
   });
@@ -90,7 +108,12 @@ export function useTriggerSync() {
   return useMutation({
     mutationFn: (connectionId: string) => gitInsightApi.triggerSync(connectionId),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["syncJobs"] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["syncJobs"] }),
+        queryClient.invalidateQueries({ queryKey: ["repositories"] }),
+        queryClient.invalidateQueries({ queryKey: ["repoIssues"] }),
+        queryClient.invalidateQueries({ queryKey: ["analytics"] }),
+      ]);
     },
   });
 }

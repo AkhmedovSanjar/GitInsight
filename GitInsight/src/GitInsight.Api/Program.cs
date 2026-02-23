@@ -22,7 +22,11 @@ builder.Services.AddCors(options =>
     options.AddPolicy("GitInsightClient", policy =>
     {
         policy
-            .WithOrigins("http://localhost:5173", "https://localhost:5173")
+            .WithOrigins(
+                "http://localhost:5173",
+                "https://localhost:5173",
+                "http://localhost:8080",
+                "https://localhost:8080")
             .AllowAnyHeader()
             .AllowAnyMethod();
     });
@@ -100,7 +104,10 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
-app.UseHttpsRedirection();
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHttpsRedirection();
+}
 app.UseCors("GitInsightClient");
 app.UseAuthentication();
 app.UseMiddleware<GitInsight.Api.Middleware.TenantResolverMiddleware>();
