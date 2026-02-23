@@ -18,6 +18,25 @@ const Repositories = () => {
       {repositoriesQuery.isLoading && <div className="text-sm text-muted-foreground mb-4">Loading repositories...</div>}
       {repositoriesQuery.isError && <div className="text-sm text-destructive mb-4">Failed to load repositories.</div>}
 
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4">
+        <div className="glass-panel rounded-lg p-3">
+          <div className="text-xs text-muted-foreground">Repositories</div>
+          <div className="text-xl font-semibold text-foreground">{repositoriesQuery.data?.length || 0}</div>
+        </div>
+        <div className="glass-panel rounded-lg p-3">
+          <div className="text-xs text-muted-foreground">Projects linked to repos</div>
+          <div className="text-xl font-semibold text-foreground">
+            {(repositoriesQuery.data || []).reduce((sum, repo) => sum + repo.projectsCount, 0)}
+          </div>
+        </div>
+        <div className="glass-panel rounded-lg p-3">
+          <div className="text-xs text-muted-foreground">Issues in repos</div>
+          <div className="text-xl font-semibold text-foreground">
+            {(repositoriesQuery.data || []).reduce((sum, repo) => sum + repo.issuesCount, 0)}
+          </div>
+        </div>
+      </div>
+
       <div className="glass-panel rounded-lg overflow-hidden">
         <table className="w-full">
           <thead>
@@ -27,6 +46,8 @@ const Repositories = () => {
               <th className="text-left text-xs font-medium text-muted-foreground uppercase tracking-wider px-5 py-3">Visibility</th>
               <th className="text-right text-xs font-medium text-muted-foreground uppercase tracking-wider px-5 py-3">Stars</th>
               <th className="text-right text-xs font-medium text-muted-foreground uppercase tracking-wider px-5 py-3">Forks</th>
+              <th className="text-right text-xs font-medium text-muted-foreground uppercase tracking-wider px-5 py-3">Projects</th>
+              <th className="text-right text-xs font-medium text-muted-foreground uppercase tracking-wider px-5 py-3">Issues</th>
               <th className="text-left text-xs font-medium text-muted-foreground uppercase tracking-wider px-5 py-3">Sync</th>
               <th className="px-5 py-3"></th>
             </tr>
@@ -44,6 +65,8 @@ const Repositories = () => {
                 <td className="px-5 py-3.5"><span className="text-sm text-muted-foreground">{r.isPrivate ? "Private" : "Public"}</span></td>
                 <td className="px-5 py-3.5 text-right"><span className="text-sm font-mono text-foreground">{r.starCount}</span></td>
                 <td className="px-5 py-3.5 text-right"><span className="text-sm font-mono text-foreground">{r.forkCount}</span></td>
+                <td className="px-5 py-3.5 text-right"><span className="text-sm font-mono text-foreground">{r.projectsCount}</span></td>
+                <td className="px-5 py-3.5 text-right"><span className="text-sm font-mono text-foreground">{r.issuesCount}</span></td>
                 <td className="px-5 py-3.5"><StatusBadge status="synced" /></td>
                 <td className="px-5 py-3.5 text-right">
                   <a

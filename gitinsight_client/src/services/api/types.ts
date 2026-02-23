@@ -2,7 +2,34 @@ export interface DashboardSummaryDto {
   id: string;
   name: string;
   description?: string | null;
+  dashboardType: string;
+  issueType: string;
+  showContributors: boolean;
+  repositoryCount: number;
+  projectCount: number;
   updatedAt: string;
+}
+
+export interface DashboardIssueCountsDto {
+  total: number;
+  open: number;
+  closed: number;
+  pullRequests: number;
+}
+
+export interface ContributorIssueCountDto {
+  login: string;
+  openIssues: number;
+  closedIssues: number;
+  totalIssues: number;
+}
+
+export interface DashboardDynamicMetricsDto {
+  dashboardId: string;
+  repositoryCount: number;
+  projectCount: number;
+  issueCounts: DashboardIssueCountsDto;
+  contributors: ContributorIssueCountDto[];
 }
 
 export interface RepositoryDto {
@@ -14,6 +41,8 @@ export interface RepositoryDto {
   starCount: number;
   forkCount: number;
   language?: string | null;
+  issuesCount: number;
+  projectsCount: number;
 }
 
 export interface IssueDto {
@@ -91,4 +120,15 @@ export interface PendingUserDto {
   username: string;
   requestedAdmin: boolean;
   requestedAt: string;
+}
+
+export interface ProjectDto {
+  id: string;
+  gitHubNodeId: string;
+  title: string;
+  description?: string | null;
+  status: string;
+  repositoryId?: string | null;
+  repositoryFullName?: string | null;
+  issuesCount: number;
 }

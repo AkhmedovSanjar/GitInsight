@@ -1,27 +1,50 @@
 using GitInsight.Application.DTOs;
 using GitInsight.Application.Interfaces;
 using GitInsight.Domain.Entities;
+using GitInsight.Domain.Enums;
 using GitInsight.Domain.Interfaces;
 
 namespace GitInsight.Application.Services;
 
-public sealed class DashboardService(IDashboardRepository dashboards, IDashboardFolderRepository folders) : IDashboardService
+public sealed class DashboardService(
+    IDashboardRepository dashboards,
+    IDashboardFolderRepository folders,
+    IIssueRepository issues,
+    IRepositoryRepository repositories,
+    IGitHubProjectRepository projects) : IDashboardService
 {
     public async Task<DashboardDto> CreateDashboardAsync(Guid tenantId, CreateDashboardRequest request, CancellationToken cancellationToken = default)
     {
+        var repositoryIds = (request.RepositoryIds ?? [])
+            .Where(x => x != Guid.Empty)
+            .Distinct()
+            .Select(x => x.ToString())
+            .ToArray();
+
+        var projectIds = (request.ProjectIds ?? [])
+            .Where(x => x != Guid.Empty)
+            .Distinct()
+            .Select(x => x.ToString())
+            .ToArray();
+
         var dashboard = new Dashboard
         {
             Id = Guid.NewGuid(),
             TenantId = tenantId,
             Name = request.Name,
             Description = request.Description,
+            DashboardType = string.IsNullOrWhiteSpace(request.DashboardType) ? "Overview" : request.DashboardType,
+            IssueType = string.IsNullOrWhiteSpace(request.IssueType) ? "All" : request.IssueType,
+            ShowContributors = request.ShowContributors,
+            RepositoryIds = repositoryIds,
+            ProjectIds = projectIds,
             CreatedAt = DateTimeOffset.UtcNow,
             UpdatedAt = DateTimeOffset.UtcNow
         };
 
         await dashboards.AddAsync(dashboard, cancellationToken);
 
-        return new DashboardDto(dashboard.Id, dashboard.Name, dashboard.Description, dashboard.CreatedAt, dashboard.UpdatedAt, []);
+        return ToDashboardDto(dashboard, []);
     }
 
     public async Task<DashboardDto?> GetDashboardAsync(Guid dashboardId, CancellationToken cancellationToken = default)
@@ -47,15 +70,135 @@ public sealed class DashboardService(IDashboardRepository dashboards, IDashboard
         }
 
         var roots = dashboardFolders.Where(x => x.ParentFolderId is null).Select(x => map[x.Id]).ToList();
-        return new DashboardDto(dashboard.Id, dashboard.Name, dashboard.Description, dashboard.CreatedAt, dashboard.UpdatedAt, roots);
+        return ToDashboardDto(dashboard, roots);
     }
 
     public async Task<IReadOnlyList<DashboardSummaryDto>> ListDashboardsAsync(Guid tenantId, CancellationToken cancellationToken = default)
     {
         var results = await dashboards.ListByTenantAsync(tenantId, cancellationToken);
-        return results.Select(x => new DashboardSummaryDto(x.Id, x.Name, x.Description, x.UpdatedAt)).ToList();
+        return results.Select(x => new DashboardSummaryDto(
+            x.Id,
+            x.Name,
+            x.Description,
+            string.IsNullOrWhiteSpace(x.DashboardType) ? "Overview" : x.DashboardType,
+            string.IsNullOrWhiteSpace(x.IssueType) ? "All" : x.IssueType,
+            x.ShowContributors,
+            x.RepositoryIds.Length,
+            x.ProjectIds.Length,
+            x.UpdatedAt)).ToList();
+    }
+
+    public async Task<DashboardDynamicMetricsDto?> GetDashboardMetricsAsync(Guid dashboardId, CancellationToken cancellationToken = default)
+    {
+        var dashboard = await dashboards.GetByIdAsync(dashboardId, cancellationToken);
+        if (dashboard is null)
+        {
+            return null;
+        }
+
+        var selectedRepositories = dashboard.RepositoryIds
+            .Select(TryParseGuid)
+            .Where(x => x.HasValue)
+            .Select(x => x!.Value)
+            .Distinct()
+            .ToHashSet();
+
+        var selectedProjects = dashboard.ProjectIds
+            .Select(TryParseGuid)
+            .Where(x => x.HasValue)
+            .Select(x => x!.Value)
+            .Distinct()
+            .ToArray();
+
+        if (selectedProjects.Length > 0)
+        {
+            var projectEntities = await projects.ListByIdsAsync(dashboard.TenantId, selectedProjects, cancellationToken);
+            foreach (var repositoryId in projectEntities.Where(x => x.RepositoryId.HasValue).Select(x => x.RepositoryId!.Value))
+            {
+                selectedRepositories.Add(repositoryId);
+            }
+        }
+
+        IReadOnlyList<Guid> effectiveRepositoryIds;
+        if (selectedRepositories.Count > 0)
+        {
+            effectiveRepositoryIds = selectedRepositories.ToArray();
+        }
+        else
+        {
+            var tenantRepositories = await repositories.ListByTenantAsync(dashboard.TenantId, cancellationToken);
+            effectiveRepositoryIds = tenantRepositories.Select(x => x.Id).ToArray();
+        }
+
+        var rawIssues = await issues.ListByRepositoryIdsAsync(effectiveRepositoryIds, cancellationToken);
+        var filteredIssues = dashboard.IssueType.ToLowerInvariant() switch
+        {
+            "open" => rawIssues.Where(x => x.State == IssueState.Open).ToList(),
+            "closed" => rawIssues.Where(x => x.State == IssueState.Closed).ToList(),
+            "pullrequest" => rawIssues.Where(x => x.IsPullRequest).ToList(),
+            "bug" => rawIssues.Where(x => x.Labels.Any(y => y.Name.Contains("bug", StringComparison.OrdinalIgnoreCase))).ToList(),
+            _ => rawIssues.ToList()
+        };
+
+        var counts = new DashboardIssueCountsDto(
+            filteredIssues.Count,
+            filteredIssues.Count(x => x.State == IssueState.Open),
+            filteredIssues.Count(x => x.State == IssueState.Closed),
+            filteredIssues.Count(x => x.IsPullRequest));
+
+        var contributors = dashboard.ShowContributors
+            ? filteredIssues
+                .GroupBy(x => string.IsNullOrWhiteSpace(x.AuthorLogin) ? "unknown" : x.AuthorLogin, StringComparer.OrdinalIgnoreCase)
+                .Select(x => new ContributorIssueCountDto(
+                    x.Key,
+                    x.Count(y => y.State == IssueState.Open),
+                    x.Count(y => y.State == IssueState.Closed),
+                    x.Count()))
+                .OrderByDescending(x => x.TotalIssues)
+                .ThenBy(x => x.Login)
+                .Take(10)
+                .ToList()
+            : [];
+
+        return new DashboardDynamicMetricsDto(
+            dashboard.Id,
+            effectiveRepositoryIds.Count,
+            selectedProjects.Length,
+            counts,
+            contributors);
     }
 
     public Task DeleteDashboardAsync(Guid dashboardId, CancellationToken cancellationToken = default)
         => dashboards.DeleteAsync(dashboardId, cancellationToken);
+
+    private static DashboardDto ToDashboardDto(Dashboard dashboard, IReadOnlyList<DashboardFolderDto> roots)
+    {
+        var repositoryIds = dashboard.RepositoryIds
+            .Select(TryParseGuid)
+            .Where(x => x.HasValue)
+            .Select(x => x!.Value)
+            .ToArray();
+
+        var projectIds = dashboard.ProjectIds
+            .Select(TryParseGuid)
+            .Where(x => x.HasValue)
+            .Select(x => x!.Value)
+            .ToArray();
+
+        return new DashboardDto(
+            dashboard.Id,
+            dashboard.Name,
+            dashboard.Description,
+            string.IsNullOrWhiteSpace(dashboard.DashboardType) ? "Overview" : dashboard.DashboardType,
+            string.IsNullOrWhiteSpace(dashboard.IssueType) ? "All" : dashboard.IssueType,
+            dashboard.ShowContributors,
+            repositoryIds,
+            projectIds,
+            dashboard.CreatedAt,
+            dashboard.UpdatedAt,
+            roots);
+    }
+
+    private static Guid? TryParseGuid(string value)
+        => Guid.TryParse(value, out var result) ? result : null;
 }

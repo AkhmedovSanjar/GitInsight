@@ -1,6 +1,7 @@
 using GitInsight.Domain.Entities;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using System;
 
 namespace GitInsight.Infrastructure.Data.Configurations;
 
@@ -10,5 +11,9 @@ public sealed class DashboardConfiguration : IEntityTypeConfiguration<Dashboard>
     {
         builder.HasKey(x => x.Id);
         builder.HasIndex(x => x.TenantId);
+        builder.Property(x => x.DashboardType).HasMaxLength(100).HasDefaultValue("Overview");
+        builder.Property(x => x.IssueType).HasMaxLength(100).HasDefaultValue("All");
+        builder.Property(x => x.RepositoryIds).HasDefaultValue(Array.Empty<string>());
+        builder.Property(x => x.ProjectIds).HasDefaultValue(Array.Empty<string>());
     }
 }

@@ -14,9 +14,14 @@ public sealed class DashboardServiceTests
     {
         var dashboardRepo = new FakeDashboardRepository();
         var folderRepo = new FakeFolderRepository();
-        IDashboardService service = new DashboardService(dashboardRepo, folderRepo);
+        var issueRepo = new FakeIssueRepository();
+        var repositoryRepo = new FakeRepositoryRepository();
+        var projectRepo = new FakeProjectRepository();
+        IDashboardService service = new DashboardService(dashboardRepo, folderRepo, issueRepo, repositoryRepo, projectRepo);
 
-        var result = await service.CreateDashboardAsync(Guid.NewGuid(), new CreateDashboardRequest("Main", null));
+        var result = await service.CreateDashboardAsync(
+            Guid.NewGuid(),
+            new CreateDashboardRequest("Main", null, "Overview", "All", true, [], []));
 
         result.Name.Should().Be("Main");
     }
@@ -59,6 +64,51 @@ public sealed class DashboardServiceTests
             => Task.CompletedTask;
 
         public Task DeleteAsync(Guid folderId, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+    }
+
+    private sealed class FakeIssueRepository : IIssueRepository
+    {
+        public Task<Issue?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+            => Task.FromResult<Issue?>(null);
+
+        public Task<IReadOnlyList<Issue>> ListByRepositoryAsync(Guid repositoryId, int skip, int take, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<Issue>>([]);
+
+        public Task<IReadOnlyList<Issue>> ListByRepositoryIdsAsync(IReadOnlyCollection<Guid> repositoryIds, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<Issue>>([]);
+
+        public Task<IReadOnlyDictionary<Guid, int>> CountByRepositoryIdsAsync(IReadOnlyCollection<Guid> repositoryIds, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyDictionary<Guid, int>>(new Dictionary<Guid, int>());
+
+        public Task UpsertRangeAsync(IEnumerable<Issue> issues, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+    }
+
+    private sealed class FakeRepositoryRepository : IRepositoryRepository
+    {
+        public Task<Repository?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+            => Task.FromResult<Repository?>(null);
+
+        public Task<IReadOnlyList<Repository>> ListByTenantAsync(Guid tenantId, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<Repository>>([]);
+
+        public Task UpsertRangeAsync(IEnumerable<Repository> repositories, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+    }
+
+    private sealed class FakeProjectRepository : IGitHubProjectRepository
+    {
+        public Task<IReadOnlyList<GitHubProject>> ListByTenantAsync(Guid tenantId, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<GitHubProject>>([]);
+
+        public Task<IReadOnlyList<GitHubProject>> ListByIdsAsync(Guid tenantId, IReadOnlyCollection<Guid> projectIds, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<GitHubProject>>([]);
+
+        public Task<IReadOnlyDictionary<Guid, int>> CountByRepositoryIdsAsync(IReadOnlyCollection<Guid> repositoryIds, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyDictionary<Guid, int>>(new Dictionary<Guid, int>());
+
+        public Task UpsertRangeAsync(IEnumerable<GitHubProject> projects, CancellationToken cancellationToken = default)
             => Task.CompletedTask;
     }
 }

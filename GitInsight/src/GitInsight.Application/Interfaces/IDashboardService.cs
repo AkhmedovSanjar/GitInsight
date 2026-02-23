@@ -6,6 +6,7 @@ public interface IDashboardService
 {
     Task<DashboardDto> CreateDashboardAsync(Guid tenantId, CreateDashboardRequest request, CancellationToken cancellationToken = default);
     Task<DashboardDto?> GetDashboardAsync(Guid dashboardId, CancellationToken cancellationToken = default);
+    Task<DashboardDynamicMetricsDto?> GetDashboardMetricsAsync(Guid dashboardId, CancellationToken cancellationToken = default);
     Task<IReadOnlyList<DashboardSummaryDto>> ListDashboardsAsync(Guid tenantId, CancellationToken cancellationToken = default);
     Task DeleteDashboardAsync(Guid dashboardId, CancellationToken cancellationToken = default);
 }

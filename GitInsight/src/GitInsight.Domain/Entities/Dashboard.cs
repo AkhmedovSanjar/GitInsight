@@ -8,6 +8,11 @@ public sealed class Dashboard : ITenantScopedEntity
     public Guid TenantId { get; set; }
     public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
+    public string DashboardType { get; set; } = "Overview";
+    public string IssueType { get; set; } = "All";
+    public bool ShowContributors { get; set; }
+    public string[] RepositoryIds { get; set; } = [];
+    public string[] ProjectIds { get; set; } = [];
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 

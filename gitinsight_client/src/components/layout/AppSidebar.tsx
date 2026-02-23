@@ -2,6 +2,7 @@ import { NavLink as RouterNavLink, useLocation } from "react-router-dom";
 import {
   LayoutDashboard,
   GitBranch,
+  FolderKanban,
   CircleDot,
   BarChart3,
   RefreshCw,
@@ -19,6 +20,7 @@ const baseNavItems = [
   { title: "Overview", path: "/", icon: LayoutDashboard },
   { title: "Dashboards", path: "/dashboards", icon: Folders },
   { title: "Repositories", path: "/repositories", icon: GitBranch },
+  { title: "Projects", path: "/projects", icon: FolderKanban },
   { title: "Issues", path: "/issues", icon: CircleDot },
   { title: "Analytics", path: "/analytics", icon: BarChart3 },
   { title: "Sync", path: "/sync", icon: RefreshCw },

@@ -8,13 +8,31 @@ namespace GitInsight.Api.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/repositories")]
-public sealed class RepositoriesController(IRepositoryRepository repositories, IIssueRepository issues, ITenantContext tenantContext) : ControllerBase
+public sealed class RepositoriesController(
+    IRepositoryRepository repositories,
+    IIssueRepository issues,
+    IGitHubProjectRepository projects,
+    ITenantContext tenantContext) : ControllerBase
 {
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<RepositoryDto>>> List(CancellationToken cancellationToken)
     {
         var items = await repositories.ListByTenantAsync(tenantContext.TenantId, cancellationToken);
-        var result = items.Select(x => new RepositoryDto(x.Id, x.GitHubId, x.Name, x.FullName, x.IsPrivate, x.StarCount, x.ForkCount, x.Language)).ToList();
+        var repositoryIds = items.Select(x => x.Id).ToArray();
+        var issueCounts = await issues.CountByRepositoryIdsAsync(repositoryIds, cancellationToken);
+        var projectCounts = await projects.CountByRepositoryIdsAsync(repositoryIds, cancellationToken);
+
+        var result = items.Select(x => new RepositoryDto(
+            x.Id,
+            x.GitHubId,
+            x.Name,
+            x.FullName,
+            x.IsPrivate,
+            x.StarCount,
+            x.ForkCount,
+            x.Language,
+            issueCounts.TryGetValue(x.Id, out var issuesForRepository) ? issuesForRepository : 0,
+            projectCounts.TryGetValue(x.Id, out var projectsForRepository) ? projectsForRepository : 0)).ToList();
         return Ok(result);
     }
 
@@ -27,7 +45,20 @@ public sealed class RepositoriesController(IRepositoryRepository repositories, I
             return NotFound();
         }
 
-        return Ok(new RepositoryDto(entity.Id, entity.GitHubId, entity.Name, entity.FullName, entity.IsPrivate, entity.StarCount, entity.ForkCount, entity.Language));
+        var issueCounts = await issues.CountByRepositoryIdsAsync([entity.Id], cancellationToken);
+        var projectCounts = await projects.CountByRepositoryIdsAsync([entity.Id], cancellationToken);
+
+        return Ok(new RepositoryDto(
+            entity.Id,
+            entity.GitHubId,
+            entity.Name,
+            entity.FullName,
+            entity.IsPrivate,
+            entity.StarCount,
+            entity.ForkCount,
+            entity.Language,
+            issueCounts.TryGetValue(entity.Id, out var issuesForRepository) ? issuesForRepository : 0,
+            projectCounts.TryGetValue(entity.Id, out var projectsForRepository) ? projectsForRepository : 0));
     }
 
     [HttpPost("{id:guid}/sync")]

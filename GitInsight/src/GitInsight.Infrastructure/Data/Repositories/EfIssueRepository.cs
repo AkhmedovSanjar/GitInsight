@@ -20,6 +20,35 @@ public sealed class EfIssueRepository(GitInsightDbContext db) : IIssueRepository
             .Take(take)
             .ToListAsync(cancellationToken);
 
+    public async Task<IReadOnlyList<Issue>> ListByRepositoryIdsAsync(IReadOnlyCollection<Guid> repositoryIds, CancellationToken cancellationToken = default)
+    {
+        if (repositoryIds.Count == 0)
+        {
+            return [];
+        }
+
+        return await db.Issues
+            .Include(x => x.Labels)
+            .Where(x => repositoryIds.Contains(x.RepositoryId))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyDictionary<Guid, int>> CountByRepositoryIdsAsync(IReadOnlyCollection<Guid> repositoryIds, CancellationToken cancellationToken = default)
+    {
+        if (repositoryIds.Count == 0)
+        {
+            return new Dictionary<Guid, int>();
+        }
+
+        var counts = await db.Issues
+            .Where(x => repositoryIds.Contains(x.RepositoryId))
+            .GroupBy(x => x.RepositoryId)
+            .Select(x => new { x.Key, Count = x.Count() })
+            .ToListAsync(cancellationToken);
+
+        return counts.ToDictionary(x => x.Key, x => x.Count);
+    }
+
     public async Task UpsertRangeAsync(IEnumerable<Issue> issues, CancellationToken cancellationToken = default)
     {
         foreach (var issue in issues)

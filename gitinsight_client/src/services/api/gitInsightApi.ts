@@ -2,12 +2,14 @@ import { apiRequest } from "@/services/api/client";
 import type {
   BugDensityDto,
   ConnectionDto,
+  DashboardDynamicMetricsDto,
   CycleTimeDto,
   DashboardSummaryDto,
   HealthScoreDto,
   IssueDto,
   LoginResponse,
   PendingUserDto,
+  ProjectDto,
   RepositoryDto,
   SyncJobDto,
   VelocityDataPoint,
@@ -16,11 +18,29 @@ import type {
 
 export const gitInsightApi = {
   listDashboards: () => apiRequest<DashboardSummaryDto[]>("/api/dashboards"),
-  createDashboard: (name: string, description?: string) =>
+  createDashboard: (payload: {
+    name: string;
+    description?: string;
+    dashboardType: string;
+    issueType: string;
+    showContributors: boolean;
+    repositoryIds: string[];
+    projectIds: string[];
+  }) =>
     apiRequest<DashboardSummaryDto>("/api/dashboards", {
       method: "POST",
-      body: { name, description: description ?? null },
+      body: {
+        name: payload.name,
+        description: payload.description ?? null,
+        dashboardType: payload.dashboardType,
+        issueType: payload.issueType,
+        showContributors: payload.showContributors,
+        repositoryIds: payload.repositoryIds,
+        projectIds: payload.projectIds,
+      },
     }),
+  getDashboardMetrics: (dashboardId: string) =>
+    apiRequest<DashboardDynamicMetricsDto>(`/api/dashboards/${dashboardId}/metrics`),
 
   register: (payload: { companyName: string; companySlug: string; username: string; password: string }) =>
     apiRequest<{ message: string; userId: string; tenantId: string }>("/api/auth/register", {
@@ -34,6 +54,7 @@ export const gitInsightApi = {
     }),
 
   listRepositories: () => apiRequest<RepositoryDto[]>("/api/repositories"),
+  listProjects: () => apiRequest<ProjectDto[]>("/api/projects"),
   listRepositoryIssues: (repoId: string, skip = 0, take = 200) =>
     apiRequest<IssueDto[]>(`/api/repositories/${repoId}/issues`, { query: { skip, take } }),
   getIssue: (issueId: string) => apiRequest<IssueDto>(`/api/issues/${issueId}`),

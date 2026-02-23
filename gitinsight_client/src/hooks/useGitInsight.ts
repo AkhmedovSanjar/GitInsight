@@ -44,11 +44,28 @@ export function useCreateDashboard() {
   const queryClient = useQueryClient();
 
   return useMutation({
-    mutationFn: ({ name, description }: { name: string; description?: string }) =>
-      gitInsightApi.createDashboard(name, description),
+    mutationFn: (payload: {
+      name: string;
+      description?: string;
+      dashboardType: string;
+      issueType: string;
+      showContributors: boolean;
+      repositoryIds: string[];
+      projectIds: string[];
+    }) => gitInsightApi.createDashboard(payload),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["dashboards"] });
     },
+  });
+}
+
+export function useDashboardMetrics(dashboardId?: string) {
+  const scopeKey = useDataScopeKey();
+  return useQuery({
+    queryKey: ["dashboardMetrics", dashboardId, ...scopeKey],
+    queryFn: () => gitInsightApi.getDashboardMetrics(dashboardId || ""),
+    enabled: Boolean(dashboardId),
+    refetchInterval: 10000,
   });
 }
 
@@ -57,6 +74,14 @@ export function useRepositories() {
   return useQuery({
     queryKey: ["repositories", ...scopeKey],
     queryFn: gitInsightApi.listRepositories,
+  });
+}
+
+export function useProjects() {
+  const scopeKey = useDataScopeKey();
+  return useQuery({
+    queryKey: ["projects", ...scopeKey],
+    queryFn: gitInsightApi.listProjects,
   });
 }
 
@@ -79,6 +104,7 @@ export function useCreateConnection() {
         queryClient.invalidateQueries({ queryKey: ["connections"] }),
         queryClient.invalidateQueries({ queryKey: ["syncJobs"] }),
         queryClient.invalidateQueries({ queryKey: ["repositories"] }),
+        queryClient.invalidateQueries({ queryKey: ["projects"] }),
       ]);
     },
   });
@@ -111,6 +137,7 @@ export function useTriggerSync() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["syncJobs"] }),
         queryClient.invalidateQueries({ queryKey: ["repositories"] }),
+        queryClient.invalidateQueries({ queryKey: ["projects"] }),
         queryClient.invalidateQueries({ queryKey: ["repoIssues"] }),
         queryClient.invalidateQueries({ queryKey: ["analytics"] }),
       ]);

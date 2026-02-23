@@ -7,6 +7,7 @@ import AppShell from "@/components/layout/AppShell";
 import Index from "./pages/Index";
 import Dashboards from "./pages/Dashboards";
 import Repositories from "./pages/Repositories";
+import Projects from "./pages/Projects";
 import Issues from "./pages/Issues";
 import Analytics from "./pages/Analytics";
 import SyncJobs from "./pages/SyncJobs";
@@ -31,6 +32,7 @@ const ProtectedLayout = () => {
         <Route path="/" element={<Index />} />
         <Route path="/dashboards" element={<Dashboards />} />
         <Route path="/repositories" element={<Repositories />} />
+        <Route path="/projects" element={<Projects />} />
         <Route path="/issues" element={<Issues />} />
         <Route path="/analytics" element={<Analytics />} />
         <Route path="/sync" element={<SyncJobs />} />
