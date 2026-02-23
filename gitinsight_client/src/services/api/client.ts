@@ -1,0 +1,55 @@
+import { useAppConfigStore } from "@/store/useAppConfigStore";
+
+type HttpMethod = "GET" | "POST" | "PUT" | "DELETE";
+
+interface RequestOptions {
+  method?: HttpMethod;
+  body?: unknown;
+  query?: Record<string, string | number | boolean | undefined | null>;
+  responseType?: "json" | "blob" | "text";
+}
+
+function buildUrl(baseUrl: string, path: string, query?: RequestOptions["query"]) {
+  const url = new URL(path.startsWith("http") ? path : `${baseUrl}${path}`);
+  if (query) {
+    for (const [key, value] of Object.entries(query)) {
+      if (value !== undefined && value !== null) {
+        url.searchParams.set(key, String(value));
+      }
+    }
+  }
+
+  return url.toString();
+}
+
+export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const { apiBaseUrl, tenantId } = useAppConfigStore.getState();
+
+  const response = await fetch(buildUrl(apiBaseUrl, path, options.query), {
+    method: options.method ?? "GET",
+    headers: {
+      "Content-Type": "application/json",
+      "X-Tenant-Id": tenantId,
+    },
+    body: options.body ? JSON.stringify(options.body) : undefined,
+  });
+
+  if (!response.ok) {
+    const text = await response.text();
+    throw new Error(text || `Request failed with status ${response.status}`);
+  }
+
+  if (options.responseType === "blob") {
+    return (await response.blob()) as T;
+  }
+
+  if (options.responseType === "text") {
+    return (await response.text()) as T;
+  }
+
+  if (response.status === 204) {
+    return undefined as T;
+  }
+
+  return (await response.json()) as T;
+}

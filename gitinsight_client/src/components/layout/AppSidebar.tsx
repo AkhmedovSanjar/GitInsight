@@ -11,6 +11,7 @@ import {
   Hexagon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { useAppConfigStore } from "@/store/useAppConfigStore";
 
 const navItems = [
   { title: "Overview", path: "/", icon: LayoutDashboard },
@@ -29,6 +30,7 @@ interface AppSidebarProps {
 
 const AppSidebar = ({ collapsed, onToggle }: AppSidebarProps) => {
   const location = useLocation();
+  const tenantId = useAppConfigStore((state) => state.tenantId);
 
   return (
     <aside
@@ -37,23 +39,24 @@ const AppSidebar = ({ collapsed, onToggle }: AppSidebarProps) => {
         collapsed ? "w-16" : "w-56"
       )}
     >
-      {/* Logo */}
       <div className="h-14 flex items-center px-4 border-b border-sidebar-border">
         <Hexagon className="h-6 w-6 text-primary flex-shrink-0" />
         {!collapsed && <span className="ml-2.5 text-base font-semibold text-foreground tracking-tight">GitInsight</span>}
       </div>
 
-      {/* Tenant Switcher */}
       {!collapsed && (
         <div className="px-3 py-3 border-b border-sidebar-border">
           <div className="flex items-center gap-2 px-2 py-1.5 rounded-md bg-sidebar-accent text-xs">
-            <div className="h-5 w-5 rounded bg-primary/20 flex items-center justify-center text-primary font-bold text-[10px]">A</div>
-            <span className="text-sidebar-accent-foreground font-medium truncate">Acme Corp</span>
+            <div className="h-5 w-5 rounded bg-primary/20 flex items-center justify-center text-primary font-bold text-[10px]">
+              T
+            </div>
+            <span className="text-sidebar-accent-foreground font-medium truncate" title={tenantId}>
+              Tenant {tenantId.slice(0, 8)}
+            </span>
           </div>
         </div>
       )}
 
-      {/* Navigation */}
       <nav className="flex-1 py-3 px-2 space-y-0.5 overflow-y-auto">
         {navItems.map((item) => {
           const isActive = item.path === "/" ? location.pathname === "/" : location.pathname.startsWith(item.path);
@@ -75,7 +78,6 @@ const AppSidebar = ({ collapsed, onToggle }: AppSidebarProps) => {
         })}
       </nav>
 
-      {/* Collapse Toggle */}
       <div className="p-2 border-t border-sidebar-border">
         <button
           onClick={onToggle}

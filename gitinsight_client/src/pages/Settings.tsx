@@ -1,8 +1,10 @@
 import PageHeader from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
-import { Building2, Link2, Shield, FileText, Save } from "lucide-react";
+import { Building2, Link2, Shield, FileText, Save, CheckCircle2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useState } from "react";
+import { useAppConfigStore } from "@/store/useAppConfigStore";
+import { useConnections } from "@/hooks/useGitInsight";
 
 const tabs = [
   { id: "general", label: "General", icon: Building2 },
@@ -13,13 +15,21 @@ const tabs = [
 
 const Settings = () => {
   const [activeTab, setActiveTab] = useState("general");
+  const apiBaseUrl = useAppConfigStore((state) => state.apiBaseUrl);
+  const tenantId = useAppConfigStore((state) => state.tenantId);
+  const setApiBaseUrl = useAppConfigStore((state) => state.setApiBaseUrl);
+  const setTenantId = useAppConfigStore((state) => state.setTenantId);
+  const [apiBaseUrlInput, setApiBaseUrlInput] = useState(apiBaseUrl);
+  const [tenantIdInput, setTenantIdInput] = useState(tenantId);
+  const [saved, setSaved] = useState(false);
+
+  const connectionsQuery = useConnections();
 
   return (
     <div className="animate-slide-in">
       <PageHeader title="Settings" description="Manage tenant configuration and integrations" />
 
       <div className="flex gap-6">
-        {/* Tabs */}
         <div className="w-48 flex-shrink-0">
           <nav className="space-y-0.5">
             {tabs.map((t) => (
@@ -38,61 +48,66 @@ const Settings = () => {
           </nav>
         </div>
 
-        {/* Content */}
         <div className="flex-1 glass-panel rounded-lg p-6 max-w-2xl">
           {activeTab === "general" && (
             <div className="space-y-6">
               <div>
-                <h3 className="text-sm font-medium text-foreground mb-1">Tenant Name</h3>
-                <p className="text-xs text-muted-foreground mb-2">Your organization name as displayed across GitInsight.</p>
+                <h3 className="text-sm font-medium text-foreground mb-1">API Base URL</h3>
+                <p className="text-xs text-muted-foreground mb-2">Backend URL used by the client (e.g. http://localhost:5055).</p>
                 <input
                   type="text"
-                  defaultValue="Acme Corp"
-                  className="w-full bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring"
+                  value={apiBaseUrlInput}
+                  onChange={(event) => setApiBaseUrlInput(event.target.value)}
+                  className="w-full bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground"
                 />
               </div>
               <div>
-                <h3 className="text-sm font-medium text-foreground mb-1">Default Sync Interval</h3>
-                <p className="text-xs text-muted-foreground mb-2">How often to automatically sync connected repositories.</p>
-                <select className="w-full bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring">
-                  <option>Every 15 minutes</option>
-                  <option>Every 30 minutes</option>
-                  <option>Every hour</option>
-                  <option>Every 6 hours</option>
-                </select>
+                <h3 className="text-sm font-medium text-foreground mb-1">Tenant ID</h3>
+                <p className="text-xs text-muted-foreground mb-2">Sent as `X-Tenant-Id` header on every request.</p>
+                <input
+                  type="text"
+                  value={tenantIdInput}
+                  onChange={(event) => setTenantIdInput(event.target.value)}
+                  className="w-full bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground font-mono"
+                />
               </div>
-              <div>
-                <h3 className="text-sm font-medium text-foreground mb-1">Timezone</h3>
-                <p className="text-xs text-muted-foreground mb-2">Used for scheduling and analytics date ranges.</p>
-                <select className="w-full bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-1 focus:ring-ring">
-                  <option>UTC</option>
-                  <option>America/New_York</option>
-                  <option>Europe/London</option>
-                  <option>Asia/Tokyo</option>
-                </select>
+              <div className="flex items-center gap-3">
+                <Button
+                  size="sm"
+                  className="gap-1.5"
+                  onClick={() => {
+                    setApiBaseUrl(apiBaseUrlInput.trim());
+                    setTenantId(tenantIdInput.trim());
+                    setSaved(true);
+                    window.setTimeout(() => setSaved(false), 2000);
+                  }}
+                >
+                  <Save className="h-3.5 w-3.5" /> Save Changes
+                </Button>
+                {saved && <span className="inline-flex items-center gap-1 text-xs text-success"><CheckCircle2 className="h-3.5 w-3.5" /> Saved</span>}
               </div>
-              <Button size="sm" className="gap-1.5"><Save className="h-3.5 w-3.5" /> Save Changes</Button>
             </div>
           )}
 
           {activeTab === "connections" && (
             <div className="space-y-4">
               <h3 className="text-sm font-medium text-foreground">GitHub Connections</h3>
-              <div className="flex items-center justify-between p-4 rounded-md border border-border bg-accent/30">
-                <div className="flex items-center gap-3">
-                  <div className="h-9 w-9 rounded-md bg-primary/10 flex items-center justify-center text-primary">
-                    <Link2 className="h-4 w-4" />
+              {(connectionsQuery.data || []).map((connection) => (
+                <div key={connection.id} className="flex items-center justify-between p-4 rounded-md border border-border bg-accent/30">
+                  <div className="flex items-center gap-3">
+                    <div className="h-9 w-9 rounded-md bg-primary/10 flex items-center justify-center text-primary">
+                      <Link2 className="h-4 w-4" />
+                    </div>
+                    <div>
+                      <div className="text-sm font-medium text-foreground">{connection.authType}</div>
+                      <div className="text-xs text-muted-foreground">@{connection.gitHubLogin} · scopes {connection.scopes.join(", ") || "none"}</div>
+                    </div>
                   </div>
-                  <div>
-                    <div className="text-sm font-medium text-foreground">GitHub OAuth</div>
-                    <div className="text-xs text-muted-foreground">Connected as @acme-bot · 14 repos</div>
-                  </div>
+                  <div className="text-xs text-muted-foreground">{new Date(connection.createdAt).toLocaleString()}</div>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="text-xs text-success font-medium">Active</span>
-                  <Button variant="outline" size="sm">Reconnect</Button>
-                </div>
-              </div>
+              ))}
+              {connectionsQuery.isLoading && <div className="text-sm text-muted-foreground">Loading connections...</div>}
+              {connectionsQuery.isError && <div className="text-sm text-warning">Unable to load connections. Ensure tenant ID and API URL are correct.</div>}
             </div>
           )}
 
