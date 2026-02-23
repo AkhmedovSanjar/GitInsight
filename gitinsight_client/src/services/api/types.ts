@@ -75,3 +75,20 @@ export interface HealthScoreDto {
   score: number;
   components: Record<string, number>;
 }
+
+export interface LoginResponse {
+  accessToken: string;
+  userId: string;
+  tenantId: string;
+  username: string;
+  role: string;
+  isPlatformAdmin: boolean;
+}
+
+export interface PendingUserDto {
+  id: string;
+  tenantId: string;
+  username: string;
+  requestedAdmin: boolean;
+  requestedAt: string;
+}

@@ -2,11 +2,13 @@ using GitInsight.Application.DTOs;
 using GitInsight.Domain.Entities;
 using GitInsight.Domain.Enums;
 using GitInsight.Domain.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace GitInsight.Api.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/connections")]
 public sealed class ConnectionsController(IGitHubConnectionRepository connections, ITenantContext tenantContext, IEncryptionService encryptionService) : ControllerBase
 {
@@ -28,9 +30,9 @@ public sealed class ConnectionsController(IGitHubConnectionRepository connection
             TenantId = tenantContext.TenantId,
             AuthType = authType,
             EncryptedToken = encryptionService.Encrypt(request.Token),
-            GitHubUserId = request.GitHubUserId,
-            GitHubLogin = request.GitHubLogin,
-            Scopes = request.Scopes,
+            GitHubUserId = request.GitHubUserId ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            GitHubLogin = string.IsNullOrWhiteSpace(request.GitHubLogin) ? "token-user" : request.GitHubLogin,
+            Scopes = request.Scopes ?? ["repo"],
             CreatedAt = DateTimeOffset.UtcNow
         };
 
@@ -59,3 +61,5 @@ public sealed class ConnectionsController(IGitHubConnectionRepository connection
         return NoContent();
     }
 }
+
+

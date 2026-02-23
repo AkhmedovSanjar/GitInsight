@@ -19,6 +19,7 @@ public sealed class GitInsightDbContext(DbContextOptions<GitInsightDbContext> op
     public DbSet<DashboardFolder> DashboardFolders => Set<DashboardFolder>();
     public DbSet<SyncJob> SyncJobs => Set<SyncJob>();
     public DbSet<AuditLogEntry> AuditLogs => Set<AuditLogEntry>();
+    public DbSet<UserAccount> UserAccounts => Set<UserAccount>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

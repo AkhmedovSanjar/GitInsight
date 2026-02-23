@@ -1,10 +1,12 @@
 using GitInsight.Application.DTOs;
 using GitInsight.Application.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace GitInsight.Api.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api")]
 public sealed class FoldersController(IFolderEngineService folderEngine) : ControllerBase
 {
@@ -36,3 +38,5 @@ public sealed class FoldersController(IFolderEngineService folderEngine) : Contr
         return Ok(issues);
     }
 }
+
+

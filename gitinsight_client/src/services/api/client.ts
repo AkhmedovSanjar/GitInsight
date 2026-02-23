@@ -1,4 +1,5 @@
 import { useAppConfigStore } from "@/store/useAppConfigStore";
+import { useAuthStore } from "@/store/useAuthStore";
 
 type HttpMethod = "GET" | "POST" | "PUT" | "DELETE";
 
@@ -24,12 +25,15 @@ function buildUrl(baseUrl: string, path: string, query?: RequestOptions["query"]
 
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { apiBaseUrl, tenantId } = useAppConfigStore.getState();
+  const auth = useAuthStore.getState();
+  const resolvedTenantId = auth.tenantId || tenantId;
 
   const response = await fetch(buildUrl(apiBaseUrl, path, options.query), {
     method: options.method ?? "GET",
     headers: {
       "Content-Type": "application/json",
-      "X-Tenant-Id": tenantId,
+      "X-Tenant-Id": resolvedTenantId,
+      ...(auth.accessToken ? { Authorization: `Bearer ${auth.accessToken}` } : {}),
     },
     body: options.body ? JSON.stringify(options.body) : undefined,
   });

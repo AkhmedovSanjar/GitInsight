@@ -1,9 +1,15 @@
-using System.Security.Cryptography;
 using System.Net.Sockets;
+using System.Security.Cryptography;
+using System.Text;
 using GitInsight.Api.Background;
+using GitInsight.Domain.Entities;
+using GitInsight.Domain.Enums;
+using GitInsight.Domain.Interfaces;
 using GitInsight.Infrastructure;
 using GitInsight.Infrastructure.Data.Context;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
 using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -21,6 +27,30 @@ builder.Services.AddCors(options =>
             .AllowAnyMethod();
     });
 });
+
+var jwtKey = builder.Configuration["Auth:Jwt:Key"] ?? "dev-only-change-me-key-with-at-least-32-chars";
+var jwtIssuer = builder.Configuration["Auth:Jwt:Issuer"] ?? "GitInsight";
+var jwtAudience = builder.Configuration["Auth:Jwt:Audience"] ?? "GitInsight.Client";
+
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(options =>
+    {
+        options.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuer = true,
+            ValidateAudience = true,
+            ValidateIssuerSigningKey = true,
+            ValidateLifetime = true,
+            ValidIssuer = jwtIssuer,
+            ValidAudience = jwtAudience,
+            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
+            ClockSkew = TimeSpan.FromMinutes(1)
+        };
+    });
+
+builder.Services.AddAuthorization();
+
 builder.Services.AddSingleton<IWebhookEventQueue, InMemoryWebhookEventQueue>();
 builder.Services.AddScoped<IWebhookEventProcessor, IssuesWebhookEventProcessor>();
 builder.Services.AddScoped<IWebhookEventProcessor, RepositoryWebhookEventProcessor>();
@@ -45,17 +75,22 @@ builder.Services.AddGitInsightInfrastructure(connectionString, encryptionKey, gi
 var app = builder.Build();
 
 var autoMigrate = app.Configuration.GetValue("Database:AutoMigrate", true);
-if (autoMigrate && IsDatabaseEndpointReachable(connectionString, app.Logger))
+if (IsDatabaseEndpointReachable(connectionString, app.Logger))
 {
     try
     {
         using var scope = app.Services.CreateScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<GitInsightDbContext>();
-        dbContext.Database.Migrate();
+        if (autoMigrate)
+        {
+            dbContext.Database.Migrate();
+        }
+
+        await EnsurePlatformAdminAsync(scope.ServiceProvider, app.Configuration, app.Logger);
     }
     catch (Exception ex)
     {
-        app.Logger.LogWarning(ex, "Database migration skipped because migration failed during startup.");
+        app.Logger.LogWarning(ex, "Database bootstrap skipped because startup DB actions failed.");
     }
 }
 
@@ -67,7 +102,9 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 app.UseCors("GitInsightClient");
+app.UseAuthentication();
 app.UseMiddleware<GitInsight.Api.Middleware.TenantResolverMiddleware>();
+app.UseAuthorization();
 app.MapControllers();
 
 app.Run();
@@ -84,7 +121,7 @@ static bool IsDatabaseEndpointReachable(string connectionString, ILogger logger)
         var connectTask = client.ConnectAsync(host, port);
         if (!connectTask.Wait(TimeSpan.FromSeconds(2)))
         {
-            logger.LogWarning("Database endpoint {Host}:{Port} is unreachable at startup. Skipping auto-migrate.", host, port);
+            logger.LogWarning("Database endpoint {Host}:{Port} is unreachable at startup. Skipping DB bootstrap.", host, port);
             return false;
         }
 
@@ -92,9 +129,39 @@ static bool IsDatabaseEndpointReachable(string connectionString, ILogger logger)
     }
     catch (Exception ex)
     {
-        logger.LogWarning(ex, "Failed to evaluate database endpoint reachability. Skipping auto-migrate.");
+        logger.LogWarning(ex, "Failed to evaluate database endpoint reachability. Skipping DB bootstrap.");
         return false;
     }
+}
+
+static async Task EnsurePlatformAdminAsync(IServiceProvider services, IConfiguration configuration, ILogger logger)
+{
+    var users = services.GetRequiredService<IUserAccountRepository>();
+    var hasher = services.GetRequiredService<IPasswordHasher>();
+
+    var username = configuration["Auth:SeedAdmin:Username"] ?? "platform-admin";
+    var password = configuration["Auth:SeedAdmin:Password"] ?? "ChangeMe_123!";
+
+    var existing = await users.GetByUsernameAsync(username);
+    if (existing is not null)
+    {
+        return;
+    }
+
+    await users.AddAsync(new UserAccount
+    {
+        Id = Guid.NewGuid(),
+        TenantId = Guid.Empty,
+        Username = username,
+        PasswordHash = hasher.Hash(password),
+        Role = UserRole.Admin,
+        IsActive = true,
+        RequestedAdmin = false,
+        IsPlatformAdmin = true,
+        CreatedAt = DateTimeOffset.UtcNow
+    });
+
+    logger.LogWarning("Seeded platform admin user '{Username}'. Change Auth:SeedAdmin credentials in configuration.", username);
 }
 
 public partial class Program;

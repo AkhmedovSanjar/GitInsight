@@ -1,11 +1,13 @@
 using GitInsight.Application.DTOs;
 using GitInsight.Domain.Entities;
 using GitInsight.Domain.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace GitInsight.Api.Controllers;
 
 [ApiController]
+[Authorize(Roles = "Admin")]
 [Route("api/tenants")]
 public sealed class TenantsController(ITenantRepository tenants) : ControllerBase
 {
@@ -37,3 +39,5 @@ public sealed class TenantsController(ITenantRepository tenants) : ControllerBas
         return Ok(new TenantDto(tenant.Id, tenant.Name, tenant.Slug, tenant.IsActive, tenant.CreatedAt));
     }
 }
+
+

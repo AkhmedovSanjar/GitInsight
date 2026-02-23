@@ -1,9 +1,11 @@
 using GitInsight.Application.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace GitInsight.Api.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/analytics")]
 public sealed class AnalyticsController(IAnalyticsService analyticsService, IAnalyticsExportService exportService) : ControllerBase
 {
@@ -38,3 +40,5 @@ public sealed class AnalyticsController(IAnalyticsService analyticsService, IAna
         return File(exported.Content, exported.ContentType, exported.FileName);
     }
 }
+
+

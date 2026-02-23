@@ -19,3 +19,4 @@ public sealed class OAuthController(GitHubOAuthService oauthService) : Controlle
     public IActionResult Callback([FromQuery] string code, [FromQuery] string? state = null)
         => Ok(new { Message = "OAuth callback received.", Code = code, State = state });
 }
+

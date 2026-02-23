@@ -36,3 +36,4 @@ public sealed class WebhooksController(IConfiguration configuration, IWebhookEve
         return Accepted(new { Status = "Webhook accepted", Event = eventName, Delivery = delivery });
     }
 }
+

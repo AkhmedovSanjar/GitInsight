@@ -31,8 +31,11 @@ public static class DependencyInjection
         services.AddScoped<IDashboardFolderRepository, EfDashboardFolderRepository>();
         services.AddScoped<ISyncJobRepository, EfSyncJobRepository>();
         services.AddScoped<IAuditLogRepository, EfAuditLogRepository>();
+        services.AddScoped<IUserAccountRepository, EfUserAccountRepository>();
 
         services.AddScoped<IEncryptionService>(_ => new AesEncryptionService(encryptionKey));
+        services.AddScoped<IPasswordHasher, Pbkdf2PasswordHasher>();
+        services.AddScoped<IJwtTokenService, JwtTokenService>();
         services.AddScoped<ICacheService, MemoryCacheService>();
         services.AddScoped<TenantCacheService>();
         services.AddScoped<AuditService>();

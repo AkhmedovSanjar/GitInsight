@@ -1,9 +1,11 @@
 using GitInsight.Application.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace GitInsight.Api.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/intelligence")]
 public sealed class IntelligenceController(IIntelligenceService intelligenceService) : ControllerBase
 {
@@ -25,3 +27,5 @@ public sealed class IntelligenceController(IIntelligenceService intelligenceServ
 
     public sealed record SuggestLabelsRequest(string Title, string Body);
 }
+
+

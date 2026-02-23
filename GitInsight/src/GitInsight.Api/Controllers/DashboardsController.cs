@@ -1,11 +1,13 @@
 using GitInsight.Application.DTOs;
 using GitInsight.Application.Interfaces;
 using GitInsight.Domain.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace GitInsight.Api.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/dashboards")]
 public sealed class DashboardsController(IDashboardService dashboards, ITenantContext tenantContext) : ControllerBase
 {
@@ -37,3 +39,5 @@ public sealed class DashboardsController(IDashboardService dashboards, ITenantCo
         return NoContent();
     }
 }
+
+

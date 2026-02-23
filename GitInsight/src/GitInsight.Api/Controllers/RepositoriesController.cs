@@ -1,10 +1,12 @@
 using GitInsight.Application.DTOs;
 using GitInsight.Domain.Interfaces;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace GitInsight.Api.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/repositories")]
 public sealed class RepositoriesController(IRepositoryRepository repositories, IIssueRepository issues, ITenantContext tenantContext) : ControllerBase
 {
@@ -39,3 +41,5 @@ public sealed class RepositoriesController(IRepositoryRepository repositories, I
         return Ok(entities.Select(x => new IssueDto(x.Id, x.Number, x.Title, x.State.ToString(), x.IsPullRequest, x.AuthorLogin, x.UpdatedAt)).ToList());
     }
 }
+
+
