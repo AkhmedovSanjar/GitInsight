@@ -1,6 +1,27 @@
 import { useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { gitInsightApi } from "@/services/api/gitInsightApi";
+import { useAuthStore } from "@/store/useAuthStore";
+import { useAppConfigStore } from "@/store/useAppConfigStore";
+
+export function useRegister() {
+  return useMutation({
+    mutationFn: (payload: { companyName: string; companySlug: string; username: string; password: string }) => gitInsightApi.register(payload),
+  });
+}
+
+export function useLogin() {
+  const setAuth = useAuthStore((s) => s.setAuth);
+  const setTenantId = useAppConfigStore((s) => s.setTenantId);
+
+  return useMutation({
+    mutationFn: (payload: { username: string; password: string }) => gitInsightApi.login(payload),
+    onSuccess: (result) => {
+      setAuth(result);
+      setTenantId(result.tenantId);
+    },
+  });
+}
 
 export function useDashboards() {
   return useQuery({
@@ -33,6 +54,17 @@ export function useConnections() {
     queryKey: ["connections"],
     queryFn: gitInsightApi.listConnections,
     retry: false,
+  });
+}
+
+export function useCreateConnection() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (payload: { token: string; authType?: string; gitHubLogin?: string }) => gitInsightApi.createConnection(payload),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["connections"] });
+    },
   });
 }
 
@@ -70,6 +102,23 @@ export function useCancelSync() {
     mutationFn: (jobId: string) => gitInsightApi.cancelSyncJob(jobId),
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: ["syncJobs"] });
+    },
+  });
+}
+
+export function usePendingUsers() {
+  return useQuery({
+    queryKey: ["pendingUsers"],
+    queryFn: gitInsightApi.listPendingUsers,
+  });
+}
+
+export function useActivatePendingUser() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => gitInsightApi.activatePendingUser(id),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["pendingUsers"] });
     },
   });
 }

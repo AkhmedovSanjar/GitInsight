@@ -4,7 +4,7 @@ import { Building2, Link2, Shield, FileText, Save, CheckCircle2 } from "lucide-r
 import { cn } from "@/lib/utils";
 import { useState } from "react";
 import { useAppConfigStore } from "@/store/useAppConfigStore";
-import { useConnections } from "@/hooks/useGitInsight";
+import { useConnections, useCreateConnection } from "@/hooks/useGitInsight";
 
 const tabs = [
   { id: "general", label: "General", icon: Building2 },
@@ -24,6 +24,9 @@ const Settings = () => {
   const [saved, setSaved] = useState(false);
 
   const connectionsQuery = useConnections();
+  const createConnection = useCreateConnection();
+  const [githubToken, setGithubToken] = useState("");
+  const [githubLogin, setGithubLogin] = useState("");
 
   return (
     <div className="animate-slide-in">
@@ -92,6 +95,33 @@ const Settings = () => {
           {activeTab === "connections" && (
             <div className="space-y-4">
               <h3 className="text-sm font-medium text-foreground">GitHub Connections</h3>
+
+              <div className="p-4 rounded-md border border-border bg-accent/30 space-y-3">
+                <div className="text-xs text-muted-foreground">Add GitHub Personal Access Token for sync operations.</div>
+                <input
+                  value={githubLogin}
+                  onChange={(e) => setGithubLogin(e.target.value)}
+                  placeholder="GitHub login (optional)"
+                  className="w-full bg-input border border-border rounded-md px-3 py-2 text-sm"
+                />
+                <input
+                  value={githubToken}
+                  onChange={(e) => setGithubToken(e.target.value)}
+                  placeholder="GitHub token"
+                  className="w-full bg-input border border-border rounded-md px-3 py-2 text-sm font-mono"
+                />
+                <Button
+                  size="sm"
+                  disabled={!githubToken || createConnection.isPending}
+                  onClick={async () => {
+                    await createConnection.mutateAsync({ token: githubToken, gitHubLogin: githubLogin || undefined });
+                    setGithubToken("");
+                  }}
+                >
+                  Save GitHub Token
+                </Button>
+              </div>
+
               {(connectionsQuery.data || []).map((connection) => (
                 <div key={connection.id} className="flex items-center justify-between p-4 rounded-md border border-border bg-accent/30">
                   <div className="flex items-center gap-3">
@@ -107,7 +137,7 @@ const Settings = () => {
                 </div>
               ))}
               {connectionsQuery.isLoading && <div className="text-sm text-muted-foreground">Loading connections...</div>}
-              {connectionsQuery.isError && <div className="text-sm text-warning">Unable to load connections. Ensure tenant ID and API URL are correct.</div>}
+              {connectionsQuery.isError && <div className="text-sm text-warning">Unable to load connections. Ensure tenant ID and login are correct.</div>}
             </div>
           )}
 

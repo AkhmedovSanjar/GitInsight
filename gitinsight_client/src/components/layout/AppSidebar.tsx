@@ -9,11 +9,13 @@ import {
   Folders,
   ChevronLeft,
   Hexagon,
+  ShieldCheck,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAppConfigStore } from "@/store/useAppConfigStore";
+import { useAuthStore } from "@/store/useAuthStore";
 
-const navItems = [
+const baseNavItems = [
   { title: "Overview", path: "/", icon: LayoutDashboard },
   { title: "Dashboards", path: "/dashboards", icon: Folders },
   { title: "Repositories", path: "/repositories", icon: GitBranch },
@@ -31,6 +33,13 @@ interface AppSidebarProps {
 const AppSidebar = ({ collapsed, onToggle }: AppSidebarProps) => {
   const location = useLocation();
   const tenantId = useAppConfigStore((state) => state.tenantId);
+  const role = useAuthStore((s) => s.role);
+  const isPlatformAdmin = useAuthStore((s) => s.isPlatformAdmin);
+
+  const navItems = [...baseNavItems];
+  if (role === "Admin" || isPlatformAdmin) {
+    navItems.push({ title: "Admin", path: "/admin/pending-users", icon: ShieldCheck });
+  }
 
   return (
     <aside
@@ -50,8 +59,8 @@ const AppSidebar = ({ collapsed, onToggle }: AppSidebarProps) => {
             <div className="h-5 w-5 rounded bg-primary/20 flex items-center justify-center text-primary font-bold text-[10px]">
               T
             </div>
-            <span className="text-sidebar-accent-foreground font-medium truncate" title={tenantId}>
-              Tenant {tenantId.slice(0, 8)}
+            <span className="text-sidebar-accent-foreground font-medium truncate" title={tenantId || "Tenant not set"}>
+              Tenant {(tenantId || "n/a").slice(0, 8)}
             </span>
           </div>
         </div>

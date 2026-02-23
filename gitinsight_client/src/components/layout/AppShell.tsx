@@ -1,8 +1,9 @@
 import { ReactNode, useState } from "react";
 import AppSidebar from "./AppSidebar";
 import { cn } from "@/lib/utils";
-import { Search, Bell } from "lucide-react";
+import { Search, Bell, LogOut } from "lucide-react";
 import { useAppConfigStore } from "@/store/useAppConfigStore";
+import { useAuthStore } from "@/store/useAuthStore";
 
 interface AppShellProps {
   children: ReactNode;
@@ -11,6 +12,8 @@ interface AppShellProps {
 const AppShell = ({ children }: AppShellProps) => {
   const [collapsed, setCollapsed] = useState(false);
   const apiBaseUrl = useAppConfigStore((state) => state.apiBaseUrl);
+  const username = useAuthStore((s) => s.username);
+  const clearAuth = useAuthStore((s) => s.clearAuth);
 
   return (
     <div className="min-h-screen bg-background">
@@ -34,7 +37,14 @@ const AppShell = ({ children }: AppShellProps) => {
             <button className="relative p-2 rounded-md hover:bg-accent transition-colors text-muted-foreground hover:text-foreground">
               <Bell className="h-4 w-4" />
             </button>
-            <div className="h-7 w-7 rounded-full bg-primary/20 flex items-center justify-center text-primary text-xs font-bold">GI</div>
+            <div className="h-7 min-w-7 px-2 rounded-full bg-primary/20 flex items-center justify-center text-primary text-xs font-bold">{(username || "U").slice(0, 2).toUpperCase()}</div>
+            <button
+              onClick={() => clearAuth()}
+              className="p-2 rounded-md hover:bg-accent transition-colors text-muted-foreground hover:text-foreground"
+              title="Logout"
+            >
+              <LogOut className="h-4 w-4" />
+            </button>
           </div>
         </header>
 
