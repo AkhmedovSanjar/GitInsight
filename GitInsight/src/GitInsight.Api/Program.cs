@@ -1,5 +1,4 @@
 using System.Net.Sockets;
-using System.Security.Cryptography;
 using System.Text;
 using GitInsight.Api.Background;
 using GitInsight.Domain.Entities;
@@ -68,15 +67,21 @@ var connectionString = builder.Configuration.GetConnectionString("PostgreSQL")
     ?? "Host=localhost;Port=5432;Database=gitinsight;Username=postgres;Password=postgres";
 
 var encryptionKey = builder.Configuration["Encryption:MasterKey"];
+var usingFallbackEncryptionKey = false;
 if (string.IsNullOrWhiteSpace(encryptionKey))
 {
-    encryptionKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+    encryptionKey = "R2l0SW5zaWdodERldkVuY3J5cHRpb25LZXlGb3JSdW5zISE=";
+    usingFallbackEncryptionKey = true;
 }
 
 var gitHubApiBaseUrl = builder.Configuration["GitHub:ApiBaseUrl"] ?? "https://api.github.com";
 builder.Services.AddGitInsightInfrastructure(connectionString, encryptionKey, gitHubApiBaseUrl);
 
 var app = builder.Build();
+if (usingFallbackEncryptionKey)
+{
+    app.Logger.LogWarning("Encryption:MasterKey is not set. Using deterministic development fallback key. Configure a real key for production.");
+}
 
 var autoMigrate = app.Configuration.GetValue("Database:AutoMigrate", true);
 if (IsDatabaseEndpointReachable(connectionString, app.Logger))

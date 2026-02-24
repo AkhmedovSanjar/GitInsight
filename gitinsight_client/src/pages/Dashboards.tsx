@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import PageHeader from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
-import { ArrowRight, Folders, Gauge, Pencil, Plus, Users } from "lucide-react";
+import { ArrowRight, Folders, Gauge, Pencil, Plus, Trash2, Users } from "lucide-react";
 import {
   Area,
   AreaChart,
@@ -26,7 +26,7 @@ import {
 } from "recharts";
 import { useQueries } from "@tanstack/react-query";
 import { gitInsightApi } from "@/services/api/gitInsightApi";
-import { useCreateDashboard, useDashboard, useDashboards, useProjects, useRepositories, useUpdateDashboard } from "@/hooks/useGitInsight";
+import { useCreateDashboard, useDashboard, useDashboards, useDeleteDashboard, useProjects, useRepositories, useUpdateDashboard } from "@/hooks/useGitInsight";
 
 type FormMode = "create" | "edit" | null;
 type DateRange = { from: string; to: string };
@@ -54,6 +54,7 @@ const Dashboards = () => {
   const selectedDashboardQuery = useDashboard(selectedDashboardId);
   const createDashboard = useCreateDashboard();
   const updateDashboard = useUpdateDashboard();
+  const deleteDashboard = useDeleteDashboard();
 
   const dashboards = dashboardsQuery.data || [];
   const repositories = repositoriesQuery.data || [];
@@ -279,10 +280,29 @@ const Dashboards = () => {
               <div className="h-9 w-9 rounded-md bg-primary/10 flex items-center justify-center text-primary">
                 <Folders className="h-4 w-4" />
               </div>
-              <label className="text-xs text-muted-foreground inline-flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+              <div className="flex items-center gap-2">
+                <label className="text-xs text-muted-foreground inline-flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
                 <input type="checkbox" checked={selectedDashboardIds.includes(d.id)} onChange={() => toggleDashboardBoardSelection(d.id)} />
                 Board
-              </label>
+                </label>
+                <button
+                  type="button"
+                  onClick={async (event) => {
+                    event.stopPropagation();
+                    if (window.confirm(`Delete dashboard '${d.name}'?`)) {
+                      await deleteDashboard.mutateAsync(d.id);
+                      setSelectedDashboardIds((current) => current.filter((x) => x !== d.id));
+                      if (selectedDashboardId === d.id) {
+                        setSelectedDashboardId("");
+                      }
+                    }
+                  }}
+                  className="text-muted-foreground hover:text-destructive"
+                  title="Delete dashboard"
+                >
+                  <Trash2 className="h-4 w-4" />
+                </button>
+              </div>
             </div>
             <h3 className="text-sm font-medium text-foreground mb-1">{d.name}</h3>
             <div className="text-xs text-muted-foreground mb-2">{d.dashboardType} · {d.chartType} · {d.issueType}</div>

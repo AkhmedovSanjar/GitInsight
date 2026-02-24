@@ -105,6 +105,20 @@ export function useUpdateDashboard() {
   });
 }
 
+export function useDeleteDashboard() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (dashboardId: string) => gitInsightApi.deleteDashboard(dashboardId),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["dashboards"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboardMetrics"] }),
+      ]);
+    },
+  });
+}
+
 export function useRepositories() {
   const scopeKey = useDataScopeKey();
   return useQuery({
@@ -199,12 +213,45 @@ export function usePendingUsers() {
   });
 }
 
+export function useAdminUsers() {
+  return useQuery({
+    queryKey: ["adminUsers"],
+    queryFn: gitInsightApi.listAdminUsers,
+  });
+}
+
 export function useActivatePendingUser() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => gitInsightApi.activatePendingUser(id),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["pendingUsers"] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["pendingUsers"] }),
+        queryClient.invalidateQueries({ queryKey: ["adminUsers"] }),
+      ]);
+    },
+  });
+}
+
+export function useDeactivateUser() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => gitInsightApi.deactivateUser(id),
+    onSuccess: async () => {
+      await queryClient.invalidateQueries({ queryKey: ["adminUsers"] });
+    },
+  });
+}
+
+export function useDeleteUserWithData() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => gitInsightApi.deleteUserWithData(id),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["adminUsers"] }),
+        queryClient.invalidateQueries({ queryKey: ["pendingUsers"] }),
+      ]);
     },
   });
 }

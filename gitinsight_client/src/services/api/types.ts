@@ -138,6 +138,17 @@ export interface PendingUserDto {
   requestedAt: string;
 }
 
+export interface AdminUserDto {
+  id: string;
+  tenantId: string;
+  username: string;
+  role: string;
+  isActive: boolean;
+  requestedAdmin: boolean;
+  isPlatformAdmin: boolean;
+  createdAt: string;
+}
+
 export interface ProjectDto {
   id: string;
   gitHubNodeId: string;

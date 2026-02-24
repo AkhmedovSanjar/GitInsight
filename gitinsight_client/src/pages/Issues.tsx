@@ -17,12 +17,14 @@ const Issues = () => {
   const [repoSearch, setRepoSearch] = useState("");
   const [selectedRepoIds, setSelectedRepoIds] = useState<string[]>([]);
   const [showRepoPicker, setShowRepoPicker] = useState(false);
+  const [initializedRepos, setInitializedRepos] = useState(false);
 
   useEffect(() => {
-    if (repositories.length > 0 && selectedRepoIds.length === 0) {
+    if (!initializedRepos && repositories.length > 0) {
       setSelectedRepoIds(repositories.map((r) => r.id));
+      setInitializedRepos(true);
     }
-  }, [repositories, selectedRepoIds.length]);
+  }, [initializedRepos, repositories]);
 
   const visibleRepos = useMemo(() => {
     const term = repoSearch.trim().toLowerCase();

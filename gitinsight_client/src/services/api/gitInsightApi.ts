@@ -1,6 +1,7 @@
 import { apiRequest } from "@/services/api/client";
 import type {
   BugDensityDto,
+  AdminUserDto,
   ConnectionDto,
   DashboardDto,
   DashboardDynamicMetricsDto,
@@ -66,6 +67,10 @@ export const gitInsightApi = {
         repositoryIds: payload.repositoryIds,
         projectIds: payload.projectIds,
       },
+    }),
+  deleteDashboard: (dashboardId: string) =>
+    apiRequest<void>(`/api/dashboards/${dashboardId}`, {
+      method: "DELETE",
     }),
   getDashboardMetrics: (dashboardId: string, from?: string, to?: string) =>
     apiRequest<DashboardDynamicMetricsDto>(`/api/dashboards/${dashboardId}/metrics`, {
@@ -141,8 +146,17 @@ export const gitInsightApi = {
     }),
 
   listPendingUsers: () => apiRequest<PendingUserDto[]>("/api/admin/pending-users"),
+  listAdminUsers: () => apiRequest<AdminUserDto[]>("/api/admin/users"),
   activatePendingUser: (id: string) =>
     apiRequest<{ message: string; userId: string; role: string }>(`/api/admin/pending-users/${id}/activate`, {
       method: "POST",
+    }),
+  deactivateUser: (id: string) =>
+    apiRequest<{ message: string; userId: string }>(`/api/admin/users/${id}/deactivate`, {
+      method: "POST",
+    }),
+  deleteUserWithData: (id: string) =>
+    apiRequest<{ message: string; userId: string; tenantId: string }>(`/api/admin/users/${id}`, {
+      method: "DELETE",
     }),
 };

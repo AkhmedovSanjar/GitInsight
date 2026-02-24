@@ -2,6 +2,7 @@ using GitInsight.Application.Interfaces;
 using GitInsight.Domain.Entities;
 using GitInsight.Domain.Enums;
 using GitInsight.Domain.Interfaces;
+using System.Security.Cryptography;
 
 namespace GitInsight.Application.Services;
 
@@ -31,7 +32,15 @@ public sealed class SyncExecutionService(
             ?? throw new InvalidOperationException("GitHub connection not found.");
 
         var since = connection.LastSyncAt;
-        var token = encryptionService.Decrypt(connection.EncryptedToken);
+        string token;
+        try
+        {
+            token = encryptionService.Decrypt(connection.EncryptedToken);
+        }
+        catch (AuthenticationTagMismatchException ex)
+        {
+            throw new InvalidOperationException("Unable to decrypt GitHub token. Re-save the token in Settings/Connections and run sync again.", ex);
+        }
 
         job.Status = SyncStatus.Running;
         job.StartedAt = DateTimeOffset.UtcNow;

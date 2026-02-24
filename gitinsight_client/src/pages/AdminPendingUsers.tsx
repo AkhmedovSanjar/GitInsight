@@ -1,10 +1,13 @@
 import PageHeader from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
-import { useActivatePendingUser, usePendingUsers } from "@/hooks/useGitInsight";
+import { useActivatePendingUser, useAdminUsers, useDeactivateUser, useDeleteUserWithData, usePendingUsers } from "@/hooks/useGitInsight";
 
 const AdminPendingUsers = () => {
   const pending = usePendingUsers();
+  const users = useAdminUsers();
   const activate = useActivatePendingUser();
+  const deactivate = useDeactivateUser();
+  const deleteUser = useDeleteUserWithData();
 
   return (
     <div className="animate-slide-in">
@@ -47,6 +50,60 @@ const AdminPendingUsers = () => {
 
         {(pending.data || []).length === 0 && !pending.isLoading && (
           <div className="px-5 py-5 text-sm text-muted-foreground">No pending users.</div>
+        )}
+      </div>
+
+      <div className="glass-panel rounded-lg overflow-hidden mt-4">
+        <div className="px-5 py-3 border-b border-border/50 text-sm font-medium text-foreground">All Users</div>
+        <table className="w-full">
+          <thead>
+            <tr className="border-b border-border/50">
+              <th className="text-left text-xs font-medium text-muted-foreground px-5 py-2.5">Username</th>
+              <th className="text-left text-xs font-medium text-muted-foreground px-5 py-2.5">Tenant</th>
+              <th className="text-left text-xs font-medium text-muted-foreground px-5 py-2.5">Role</th>
+              <th className="text-left text-xs font-medium text-muted-foreground px-5 py-2.5">Status</th>
+              <th className="text-right text-xs font-medium text-muted-foreground px-5 py-2.5">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(users.data || []).map((user) => (
+              <tr key={user.id} className="border-b border-border/30">
+                <td className="px-5 py-3 text-sm font-mono">{user.username}</td>
+                <td className="px-5 py-3 text-xs text-muted-foreground font-mono">{user.tenantId}</td>
+                <td className="px-5 py-3 text-xs text-muted-foreground">{user.role}</td>
+                <td className="px-5 py-3 text-xs text-muted-foreground">{user.isActive ? "Active" : "Inactive"}</td>
+                <td className="px-5 py-3 text-right space-x-2">
+                  {!user.isPlatformAdmin && !user.isActive && (
+                    <Button size="sm" disabled={activate.isPending} onClick={async () => await activate.mutateAsync(user.id)}>
+                      Activate
+                    </Button>
+                  )}
+                  {!user.isPlatformAdmin && user.isActive && (
+                    <Button size="sm" variant="outline" disabled={deactivate.isPending} onClick={async () => await deactivate.mutateAsync(user.id)}>
+                      Deactivate
+                    </Button>
+                  )}
+                  {!user.isPlatformAdmin && (
+                    <Button
+                      size="sm"
+                      variant="destructive"
+                      disabled={deleteUser.isPending}
+                      onClick={async () => {
+                        if (window.confirm(`Delete ${user.username} and tenant data?`)) {
+                          await deleteUser.mutateAsync(user.id);
+                        }
+                      }}
+                    >
+                      Delete + Data
+                    </Button>
+                  )}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        {(users.data || []).length === 0 && !users.isLoading && (
+          <div className="px-5 py-5 text-sm text-muted-foreground">No users.</div>
         )}
       </div>
     </div>
