@@ -1,53 +1,57 @@
 import { useEffect, useMemo, useState } from "react";
 import PageHeader from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
-import { Plus, Folders, ArrowRight, Gauge, Users, Pencil } from "lucide-react";
+import { ArrowRight, Folders, Gauge, Pencil, Plus, Users } from "lucide-react";
 import {
-  BarChart,
+  Area,
+  AreaChart,
   Bar,
-  PieChart,
-  Pie,
-  Cell,
-  RadarChart,
-  Radar,
-  PolarGrid,
-  PolarAngleAxis,
-  PolarRadiusAxis,
-  Tooltip,
-  ResponsiveContainer,
+  BarChart,
   CartesianGrid,
+  Cell,
+  Legend,
+  Line,
+  LineChart,
+  Pie,
+  PieChart,
+  PolarAngleAxis,
+  PolarGrid,
+  PolarRadiusAxis,
+  Radar,
+  RadarChart,
+  ResponsiveContainer,
+  Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
-import {
-  useCreateDashboard,
-  useDashboard,
-  useDashboardMetrics,
-  useDashboards,
-  useProjects,
-  useRepositories,
-  useUpdateDashboard,
-} from "@/hooks/useGitInsight";
+import { useQueries } from "@tanstack/react-query";
+import { gitInsightApi } from "@/services/api/gitInsightApi";
+import { useCreateDashboard, useDashboard, useDashboards, useProjects, useRepositories, useUpdateDashboard } from "@/hooks/useGitInsight";
 
 type FormMode = "create" | "edit" | null;
+type DateRange = { from: string; to: string };
+
+const chartTypes = ["Bar", "Line", "Area", "StackedBar", "Pie", "Radar", "Contributors", "Velocity"] as const;
 
 const Dashboards = () => {
   const [mode, setMode] = useState<FormMode>(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [dashboardType, setDashboardType] = useState("Overview");
-  const [chartType, setChartType] = useState("Bar");
+  const [chartType, setChartType] = useState<string>("Bar");
   const [issueType, setIssueType] = useState("All");
   const [showContributors, setShowContributors] = useState(true);
   const [selectedRepositoryIds, setSelectedRepositoryIds] = useState<string[]>([]);
   const [selectedProjectIds, setSelectedProjectIds] = useState<string[]>([]);
   const [selectedDashboardId, setSelectedDashboardId] = useState<string>("");
+  const [selectedDashboardIds, setSelectedDashboardIds] = useState<string[]>([]);
+  const [rangesByDashboard, setRangesByDashboard] = useState<Record<string, DateRange>>({});
+  const [dashboardSearch, setDashboardSearch] = useState("");
 
   const dashboardsQuery = useDashboards();
   const repositoriesQuery = useRepositories();
   const projectsQuery = useProjects();
   const selectedDashboardQuery = useDashboard(selectedDashboardId);
-  const metricsQuery = useDashboardMetrics(selectedDashboardId);
   const createDashboard = useCreateDashboard();
   const updateDashboard = useUpdateDashboard();
 
@@ -56,11 +60,27 @@ const Dashboards = () => {
   const projects = projectsQuery.data || [];
   const selectedDashboard = selectedDashboardQuery.data;
 
+  const defaultFrom = new Date(Date.now() - 56 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const defaultTo = new Date().toISOString().slice(0, 10);
+
   useEffect(() => {
     if (!selectedDashboardId && dashboards.length > 0) {
       setSelectedDashboardId(dashboards[0].id);
+      setSelectedDashboardIds([dashboards[0].id]);
     }
   }, [dashboards, selectedDashboardId]);
+
+  useEffect(() => {
+    setRangesByDashboard((current) => {
+      const next = { ...current };
+      for (const dashboard of dashboards) {
+        if (!next[dashboard.id]) {
+          next[dashboard.id] = { from: defaultFrom, to: defaultTo };
+        }
+      }
+      return next;
+    });
+  }, [dashboards, defaultFrom, defaultTo]);
 
   useEffect(() => {
     if (mode === "edit" && selectedDashboard) {
@@ -74,6 +94,32 @@ const Dashboards = () => {
       setSelectedProjectIds(selectedDashboard.projectIds || []);
     }
   }, [mode, selectedDashboard]);
+
+  const visibleDashboards = useMemo(() => {
+    const term = dashboardSearch.trim().toLowerCase();
+    if (!term) {
+      return dashboards;
+    }
+
+    return dashboards.filter((d) =>
+      d.name.toLowerCase().includes(term) ||
+      (d.description || "").toLowerCase().includes(term) ||
+      d.dashboardType.toLowerCase().includes(term));
+  }, [dashboardSearch, dashboards]);
+
+  const selectedDashboardsForBoard = useMemo(
+    () => dashboards.filter((d) => selectedDashboardIds.includes(d.id)),
+    [dashboards, selectedDashboardIds]
+  );
+
+  const boardMetricsQueries = useQueries({
+    queries: selectedDashboardsForBoard.map((d) => ({
+      queryKey: ["dashboardBoardMetrics", d.id, rangesByDashboard[d.id]?.from, rangesByDashboard[d.id]?.to],
+      queryFn: () => gitInsightApi.getDashboardMetrics(d.id, rangesByDashboard[d.id]?.from, rangesByDashboard[d.id]?.to),
+      enabled: Boolean(rangesByDashboard[d.id]),
+      refetchInterval: 15000,
+    })),
+  });
 
   const resetForm = () => {
     setName("");
@@ -90,72 +136,52 @@ const Dashboards = () => {
     setter(current.includes(id) ? current.filter((x) => x !== id) : [...current, id]);
   };
 
-  const chartIssueData = useMemo(() => {
-    if (!metricsQuery.data) {
-      return [];
-    }
+  const toggleDashboardBoardSelection = (id: string) => {
+    setSelectedDashboardIds((current) => current.includes(id) ? current.filter((x) => x !== id) : [...current, id]);
+  };
 
-    return [
-      { name: "Open", value: metricsQuery.data.issueCounts.open, fill: "#10b981" },
-      { name: "Closed", value: metricsQuery.data.issueCounts.closed, fill: "#3b82f6" },
-      { name: "PRs", value: metricsQuery.data.issueCounts.pullRequests, fill: "#a855f7" },
-    ];
-  }, [metricsQuery.data]);
-
-  const contributorData = useMemo(
-    () => (metricsQuery.data?.contributors || []).slice(0, 7).map((x) => ({ name: x.login, total: x.totalIssues })),
-    [metricsQuery.data]
-  );
-
-  const resolvedChartType = (selectedDashboard?.chartType || "Bar").toLowerCase();
+  const issueBreakdown = (metrics: { issueCounts: { open: number; closed: number; pullRequests: number } }) => [
+    { name: "Open", value: metrics.issueCounts.open, fill: "#10b981" },
+    { name: "Closed", value: metrics.issueCounts.closed, fill: "#3b82f6" },
+    { name: "PRs", value: metrics.issueCounts.pullRequests, fill: "#a855f7" },
+  ];
 
   return (
     <div className="animate-slide-in">
       <PageHeader
         title="Dashboards"
-        description="Create, edit, and visualize dashboards by repositories/projects"
+        description="Advanced dashboard board with per-dashboard charts and progress ranges"
         actions={
           <div className="flex gap-2">
-            <Button
-              size="sm"
-              variant="outline"
-              className="gap-1.5"
-              disabled={!selectedDashboardId}
-              onClick={() => setMode("edit")}
-            >
-              <Pencil className="h-3.5 w-3.5" /> Edit Dashboard
+            <Button size="sm" variant="outline" className="gap-1.5" disabled={!selectedDashboardId} onClick={() => setMode("edit")}>
+              <Pencil className="h-3.5 w-3.5" /> Edit
             </Button>
-            <Button
-              size="sm"
-              className="gap-1.5"
-              onClick={() => {
-                setMode("create");
-                resetForm();
-              }}
-            >
+            <Button size="sm" className="gap-1.5" onClick={() => { setMode("create"); resetForm(); }}>
               <Plus className="h-3.5 w-3.5" /> New Dashboard
             </Button>
           </div>
         }
       />
 
+      <div className="mb-4 glass-panel rounded-lg p-3 flex flex-wrap items-center gap-2">
+        <input
+          value={dashboardSearch}
+          onChange={(event) => setDashboardSearch(event.target.value)}
+          placeholder="Search dashboards..."
+          className="bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground w-64"
+        />
+        <span className="text-xs text-muted-foreground px-2">Board dashboards: {selectedDashboardIds.length}</span>
+        <Button size="sm" variant="outline" onClick={() => setSelectedDashboardIds(dashboards.map((x) => x.id))}>Select All</Button>
+        <Button size="sm" variant="outline" onClick={() => setSelectedDashboardIds(selectedDashboardId ? [selectedDashboardId] : [])}>Keep Active</Button>
+      </div>
+
       {mode && (
         <div className="glass-panel rounded-lg p-4 mb-4 space-y-4">
           <div className="text-sm font-medium text-foreground">{mode === "create" ? "Create Dashboard" : "Edit Dashboard"}</div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <input
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="Dashboard name"
-              className="bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground"
-            />
-            <input
-              value={description}
-              onChange={(event) => setDescription(event.target.value)}
-              placeholder="Description"
-              className="bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground"
-            />
+            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Dashboard name" className="bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground" />
+            <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Description" className="bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground" />
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
@@ -166,10 +192,7 @@ const Dashboards = () => {
               <option value="Team">Team</option>
             </select>
             <select value={chartType} onChange={(e) => setChartType(e.target.value)} className="bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground">
-              <option value="Bar">Bar</option>
-              <option value="Pie">Pie</option>
-              <option value="Radar">Radar</option>
-              <option value="Contributors">Contributors</option>
+              {chartTypes.map((value) => <option key={value} value={value}>{value}</option>)}
             </select>
             <select value={issueType} onChange={(e) => setIssueType(e.target.value)} className="bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground">
               <option value="All">All issues</option>
@@ -190,11 +213,7 @@ const Dashboards = () => {
               <div className="max-h-40 overflow-auto space-y-1">
                 {repositories.map((repo) => (
                   <label key={repo.id} className="flex items-center gap-2 text-sm text-foreground">
-                    <input
-                      type="checkbox"
-                      checked={selectedRepositoryIds.includes(repo.id)}
-                      onChange={() => toggleSelection(selectedRepositoryIds, repo.id, setSelectedRepositoryIds)}
-                    />
+                    <input type="checkbox" checked={selectedRepositoryIds.includes(repo.id)} onChange={() => toggleSelection(selectedRepositoryIds, repo.id, setSelectedRepositoryIds)} />
                     {repo.fullName}
                   </label>
                 ))}
@@ -205,11 +224,7 @@ const Dashboards = () => {
               <div className="max-h-40 overflow-auto space-y-1">
                 {projects.map((project) => (
                   <label key={project.id} className="flex items-center gap-2 text-sm text-foreground">
-                    <input
-                      type="checkbox"
-                      checked={selectedProjectIds.includes(project.id)}
-                      onChange={() => toggleSelection(selectedProjectIds, project.id, setSelectedProjectIds)}
-                    />
+                    <input type="checkbox" checked={selectedProjectIds.includes(project.id)} onChange={() => toggleSelection(selectedProjectIds, project.id, setSelectedProjectIds)} />
                     {project.title}
                   </label>
                 ))}
@@ -247,130 +262,196 @@ const Dashboards = () => {
                     projectIds: selectedProjectIds,
                   });
                 }
-
                 setMode(null);
               }}
             >
               {mode === "create" ? "Create Dashboard" : "Save Dashboard"}
             </Button>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                setMode(null);
-                resetForm();
-              }}
-            >
-              Cancel
-            </Button>
+            <Button size="sm" variant="outline" onClick={() => setMode(null)}>Cancel</Button>
           </div>
         </div>
       )}
 
-      {selectedDashboardId && (
-        <div className="glass-panel rounded-lg p-4 mb-4">
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="text-sm font-medium text-foreground">Dynamic Dashboard Metrics</h3>
-            <Gauge className="h-4 w-4 text-primary" />
-          </div>
-
-          {metricsQuery.isLoading && <div className="text-xs text-muted-foreground">Loading metrics...</div>}
-          {metricsQuery.data && (
-            <>
-              <div className="grid grid-cols-2 md:grid-cols-6 gap-2 mb-4">
-                <div className="rounded-md border border-border px-3 py-2"><div className="text-xs text-muted-foreground">Repos</div><div className="text-sm">{metricsQuery.data.repositoryCount}</div></div>
-                <div className="rounded-md border border-border px-3 py-2"><div className="text-xs text-muted-foreground">Projects</div><div className="text-sm">{metricsQuery.data.projectCount}</div></div>
-                <div className="rounded-md border border-border px-3 py-2"><div className="text-xs text-muted-foreground">Total</div><div className="text-sm">{metricsQuery.data.issueCounts.total}</div></div>
-                <div className="rounded-md border border-border px-3 py-2"><div className="text-xs text-muted-foreground">Open</div><div className="text-sm">{metricsQuery.data.issueCounts.open}</div></div>
-                <div className="rounded-md border border-border px-3 py-2"><div className="text-xs text-muted-foreground">Closed</div><div className="text-sm">{metricsQuery.data.issueCounts.closed}</div></div>
-                <div className="rounded-md border border-border px-3 py-2"><div className="text-xs text-muted-foreground">PRs</div><div className="text-sm">{metricsQuery.data.issueCounts.pullRequests}</div></div>
-              </div>
-
-              <div className="h-72 w-full rounded-md border border-border p-2 bg-accent/20">
-                <ResponsiveContainer width="100%" height="100%">
-                  {resolvedChartType === "pie" ? (
-                    <PieChart>
-                      <Pie data={chartIssueData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={100} label>
-                        {chartIssueData.map((entry) => (
-                          <Cell key={entry.name} fill={entry.fill} />
-                        ))}
-                      </Pie>
-                      <Tooltip />
-                    </PieChart>
-                  ) : resolvedChartType === "radar" ? (
-                    <RadarChart data={chartIssueData}>
-                      <PolarGrid />
-                      <PolarAngleAxis dataKey="name" />
-                      <PolarRadiusAxis />
-                      <Radar dataKey="value" fill="#3b82f6" fillOpacity={0.5} stroke="#60a5fa" />
-                      <Tooltip />
-                    </RadarChart>
-                  ) : resolvedChartType === "contributors" ? (
-                    <BarChart data={contributorData}>
-                      <CartesianGrid strokeDasharray="3 3" />
-                      <XAxis dataKey="name" />
-                      <YAxis />
-                      <Tooltip />
-                      <Bar dataKey="total" fill="#06b6d4" radius={[4, 4, 0, 0]} />
-                    </BarChart>
-                  ) : (
-                    <BarChart data={chartIssueData}>
-                      <CartesianGrid strokeDasharray="3 3" />
-                      <XAxis dataKey="name" />
-                      <YAxis />
-                      <Tooltip />
-                      <Bar dataKey="value" radius={[4, 4, 0, 0]}>
-                        {chartIssueData.map((entry) => (
-                          <Cell key={entry.name} fill={entry.fill} />
-                        ))}
-                      </Bar>
-                    </BarChart>
-                  )}
-                </ResponsiveContainer>
-              </div>
-
-              {metricsQuery.data.contributors.length > 0 && (
-                <div className="mt-3">
-                  <div className="text-xs text-muted-foreground mb-2 flex items-center gap-1"><Users className="h-3.5 w-3.5" /> Top contributors</div>
-                  <div className="space-y-1">
-                    {metricsQuery.data.contributors.slice(0, 5).map((contributor) => (
-                      <div key={contributor.login} className="text-xs text-foreground flex items-center justify-between">
-                        <span>{contributor.login}</span>
-                        <span>{contributor.totalIssues}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </>
-          )}
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {dashboards.map((d) => (
-          <button
-            key={d.id}
-            onClick={() => setSelectedDashboardId(d.id)}
-            className="glass-panel rounded-lg p-5 hover:border-primary/20 transition-colors group text-left"
-          >
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-4">
+        {visibleDashboards.map((d) => (
+          <button key={d.id} onClick={() => setSelectedDashboardId(d.id)} className="glass-panel rounded-lg p-5 hover:border-primary/20 transition-colors group text-left">
             <div className="flex items-start justify-between mb-3">
               <div className="h-9 w-9 rounded-md bg-primary/10 flex items-center justify-center text-primary">
                 <Folders className="h-4 w-4" />
               </div>
+              <label className="text-xs text-muted-foreground inline-flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                <input type="checkbox" checked={selectedDashboardIds.includes(d.id)} onChange={() => toggleDashboardBoardSelection(d.id)} />
+                Board
+              </label>
             </div>
             <h3 className="text-sm font-medium text-foreground mb-1">{d.name}</h3>
             <div className="text-xs text-muted-foreground mb-2">{d.dashboardType} · {d.chartType} · {d.issueType}</div>
-            <div className="text-xs text-muted-foreground mb-4">
-              {d.repositoryCount} repos · {d.projectCount} projects · Updated {new Date(d.updatedAt).toLocaleString()}
-            </div>
+            <div className="text-xs text-muted-foreground mb-4">{d.repositoryCount} repos · {d.projectCount} projects · Updated {new Date(d.updatedAt).toLocaleString()}</div>
             <div className="flex items-center justify-between">
-              <span className="text-xs text-muted-foreground">Dashboard</span>
+              <span className="text-xs text-muted-foreground">Open Dashboard</span>
               <ArrowRight className="h-3.5 w-3.5 text-muted-foreground group-hover:text-primary transition-colors" />
             </div>
           </button>
         ))}
       </div>
+
+      <div className="space-y-4">
+        {selectedDashboardsForBoard.map((dashboard, index) => {
+          const metricsQuery = boardMetricsQueries[index];
+          const metrics = metricsQuery?.data;
+          const range = rangesByDashboard[dashboard.id] || { from: defaultFrom, to: defaultTo };
+          const resolvedChartType = (dashboard.chartType || "Bar").toLowerCase();
+          const velocity = metrics?.velocity || [];
+          const contributors = (metrics?.contributors || []).slice(0, 7).map((x) => ({ name: x.login, total: x.totalIssues }));
+          const issues = metrics ? issueBreakdown(metrics) : [];
+
+          return (
+            <div key={dashboard.id} className="glass-panel rounded-lg p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                <div>
+                  <h3 className="text-sm font-medium text-foreground">{dashboard.name}</h3>
+                  <div className="text-xs text-muted-foreground">{dashboard.dashboardType} · {dashboard.chartType} · {dashboard.issueType}</div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="date"
+                    value={range.from}
+                    onChange={(e) => setRangesByDashboard((current) => ({ ...current, [dashboard.id]: { ...range, from: e.target.value } }))}
+                    className="bg-input border border-border rounded-md px-2 py-1 text-xs text-foreground"
+                  />
+                  <input
+                    type="date"
+                    value={range.to}
+                    onChange={(e) => setRangesByDashboard((current) => ({ ...current, [dashboard.id]: { ...range, to: e.target.value } }))}
+                    className="bg-input border border-border rounded-md px-2 py-1 text-xs text-foreground"
+                  />
+                </div>
+              </div>
+
+              {metricsQuery?.isLoading && <div className="text-xs text-muted-foreground">Loading metrics...</div>}
+              {metrics && (
+                <>
+                  <div className="grid grid-cols-2 md:grid-cols-6 gap-2 mb-3">
+                    <div className="rounded-md border border-border px-3 py-2"><div className="text-xs text-muted-foreground">Repos</div><div className="text-sm">{metrics.repositoryCount}</div></div>
+                    <div className="rounded-md border border-border px-3 py-2"><div className="text-xs text-muted-foreground">Projects</div><div className="text-sm">{metrics.projectCount}</div></div>
+                    <div className="rounded-md border border-border px-3 py-2"><div className="text-xs text-muted-foreground">Total</div><div className="text-sm">{metrics.issueCounts.total}</div></div>
+                    <div className="rounded-md border border-border px-3 py-2"><div className="text-xs text-muted-foreground">Open</div><div className="text-sm">{metrics.issueCounts.open}</div></div>
+                    <div className="rounded-md border border-border px-3 py-2"><div className="text-xs text-muted-foreground">Closed</div><div className="text-sm">{metrics.issueCounts.closed}</div></div>
+                    <div className="rounded-md border border-border px-3 py-2"><div className="text-xs text-muted-foreground">PRs</div><div className="text-sm">{metrics.issueCounts.pullRequests}</div></div>
+                  </div>
+
+                  <div className="h-72 w-full rounded-md border border-border p-2 bg-accent/20">
+                    <ResponsiveContainer width="100%" height="100%">
+                      {resolvedChartType === "pie" ? (
+                        <PieChart>
+                          <Pie data={issues} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={100} label>
+                            {issues.map((item) => <Cell key={item.name} fill={item.fill} />)}
+                          </Pie>
+                          <Tooltip />
+                          <Legend />
+                        </PieChart>
+                      ) : resolvedChartType === "radar" ? (
+                        <RadarChart data={issues}>
+                          <PolarGrid />
+                          <PolarAngleAxis dataKey="name" />
+                          <PolarRadiusAxis />
+                          <Radar dataKey="value" fill="#3b82f6" fillOpacity={0.5} stroke="#60a5fa" />
+                          <Tooltip />
+                        </RadarChart>
+                      ) : resolvedChartType === "contributors" ? (
+                        <BarChart data={contributors}>
+                          <CartesianGrid strokeDasharray="3 3" />
+                          <XAxis dataKey="name" />
+                          <YAxis />
+                          <Tooltip />
+                          <Bar dataKey="total" fill="#06b6d4" radius={[4, 4, 0, 0]} />
+                        </BarChart>
+                      ) : resolvedChartType === "line" ? (
+                        <LineChart data={velocity}>
+                          <CartesianGrid strokeDasharray="3 3" />
+                          <XAxis dataKey="date" />
+                          <YAxis />
+                          <Tooltip />
+                          <Legend />
+                          <Line type="monotone" dataKey="issuesOpened" stroke="#3b82f6" strokeWidth={2} />
+                          <Line type="monotone" dataKey="issuesClosed" stroke="#10b981" strokeWidth={2} />
+                        </LineChart>
+                      ) : resolvedChartType === "area" ? (
+                        <AreaChart data={velocity}>
+                          <CartesianGrid strokeDasharray="3 3" />
+                          <XAxis dataKey="date" />
+                          <YAxis />
+                          <Tooltip />
+                          <Legend />
+                          <Area type="monotone" dataKey="issuesOpened" fill="#3b82f6" stroke="#3b82f6" fillOpacity={0.3} />
+                          <Area type="monotone" dataKey="issuesClosed" fill="#10b981" stroke="#10b981" fillOpacity={0.3} />
+                        </AreaChart>
+                      ) : resolvedChartType === "stackedbar" ? (
+                        <BarChart data={velocity}>
+                          <CartesianGrid strokeDasharray="3 3" />
+                          <XAxis dataKey="date" />
+                          <YAxis />
+                          <Tooltip />
+                          <Legend />
+                          <Bar dataKey="issuesOpened" stackId="a" fill="#3b82f6" />
+                          <Bar dataKey="issuesClosed" stackId="a" fill="#10b981" />
+                        </BarChart>
+                      ) : resolvedChartType === "velocity" ? (
+                        <BarChart data={velocity}>
+                          <CartesianGrid strokeDasharray="3 3" />
+                          <XAxis dataKey="date" />
+                          <YAxis />
+                          <Tooltip />
+                          <Legend />
+                          <Bar dataKey="issuesOpened" fill="#3b82f6" />
+                          <Bar dataKey="issuesClosed" fill="#10b981" />
+                        </BarChart>
+                      ) : (
+                        <BarChart data={issues}>
+                          <CartesianGrid strokeDasharray="3 3" />
+                          <XAxis dataKey="name" />
+                          <YAxis />
+                          <Tooltip />
+                          <Bar dataKey="value" radius={[4, 4, 0, 0]}>
+                            {issues.map((item) => <Cell key={item.name} fill={item.fill} />)}
+                          </Bar>
+                        </BarChart>
+                      )}
+                    </ResponsiveContainer>
+                  </div>
+
+                  {(metrics.contributors || []).length > 0 && (
+                    <div className="mt-3">
+                      <div className="text-xs text-muted-foreground mb-2 flex items-center gap-1"><Users className="h-3.5 w-3.5" /> Top contributors</div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-1">
+                        {metrics.contributors.slice(0, 6).map((contributor) => (
+                          <div key={contributor.login} className="text-xs text-foreground flex items-center justify-between rounded border border-border px-2 py-1">
+                            <span>{contributor.login}</span>
+                            <span>{contributor.totalIssues}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {selectedDashboardsForBoard.length === 0 && (
+        <div className="glass-panel rounded-lg p-6 text-sm text-muted-foreground">
+          Select one or more dashboards using the `Board` checkbox to display multiple chart panels.
+        </div>
+      )}
+
+      {(dashboardsQuery.isLoading || repositoriesQuery.isLoading || projectsQuery.isLoading) && (
+        <div className="text-sm text-muted-foreground mt-3">Loading dashboards data...</div>
+      )}
+      {(dashboardsQuery.isError || repositoriesQuery.isError || projectsQuery.isError) && (
+        <div className="text-sm text-destructive mt-3">Failed to load dashboard resources.</div>
+      )}
     </div>
   );
 };

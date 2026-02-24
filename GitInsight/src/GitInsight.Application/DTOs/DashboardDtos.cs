@@ -54,7 +54,8 @@ public sealed record DashboardDynamicMetricsDto(
     int RepositoryCount,
     int ProjectCount,
     DashboardIssueCountsDto IssueCounts,
-    IReadOnlyList<ContributorIssueCountDto> Contributors);
+    IReadOnlyList<ContributorIssueCountDto> Contributors,
+    IReadOnlyList<VelocityDataPoint> Velocity);
 
 public sealed record FolderRuleSetDto(string[] GroupBy, string[] NestingOrder, string[] ExcludeLabels, int MaxDepth);
 public sealed record AddFolderRequest(Guid? ParentFolderId, string Name, string FolderType, string? FilterField, string? FilterOperator, string? FilterValue);

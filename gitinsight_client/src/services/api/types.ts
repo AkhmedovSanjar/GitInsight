@@ -45,6 +45,7 @@ export interface DashboardDynamicMetricsDto {
   projectCount: number;
   issueCounts: DashboardIssueCountsDto;
   contributors: ContributorIssueCountDto[];
+  velocity: VelocityDataPoint[];
 }
 
 export interface RepositoryDto {

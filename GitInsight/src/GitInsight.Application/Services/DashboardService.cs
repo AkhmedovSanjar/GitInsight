@@ -136,7 +136,7 @@ public sealed class DashboardService(
             x.UpdatedAt)).ToList();
     }
 
-    public async Task<DashboardDynamicMetricsDto?> GetDashboardMetricsAsync(Guid dashboardId, CancellationToken cancellationToken = default)
+    public async Task<DashboardDynamicMetricsDto?> GetDashboardMetricsAsync(Guid dashboardId, DateTime? from = null, DateTime? to = null, CancellationToken cancellationToken = default)
     {
         var dashboard = await dashboards.GetByIdAsync(dashboardId, cancellationToken);
         if (dashboard is null)
@@ -208,12 +208,22 @@ public sealed class DashboardService(
                 .ToList()
             : [];
 
+        var rangeEnd = (to ?? DateTime.UtcNow).Date;
+        var rangeStart = (from ?? rangeEnd.AddDays(-56)).Date;
+        if (rangeStart > rangeEnd)
+        {
+            (rangeStart, rangeEnd) = (rangeEnd, rangeStart);
+        }
+
+        var velocity = BuildVelocity(filteredIssues, rangeStart, rangeEnd);
+
         return new DashboardDynamicMetricsDto(
             dashboard.Id,
             effectiveRepositoryIds.Count,
             selectedProjects.Length,
             counts,
-            contributors);
+            contributors,
+            velocity);
     }
 
     public Task DeleteDashboardAsync(Guid dashboardId, CancellationToken cancellationToken = default)
@@ -250,4 +260,25 @@ public sealed class DashboardService(
 
     private static Guid? TryParseGuid(string value)
         => Guid.TryParse(value, out var result) ? result : null;
+
+    private static IReadOnlyList<VelocityDataPoint> BuildVelocity(IReadOnlyList<Issue> issues, DateTime from, DateTime to)
+    {
+        var points = new List<VelocityDataPoint>();
+        for (var cursor = from; cursor <= to; cursor = cursor.AddDays(7))
+        {
+            var windowEnd = cursor.AddDays(6);
+            var opened = issues.Count(x =>
+                x.CreatedAt.UtcDateTime.Date >= cursor &&
+                x.CreatedAt.UtcDateTime.Date <= windowEnd);
+
+            var closed = issues.Count(x =>
+                x.ClosedAt.HasValue &&
+                x.ClosedAt.Value.UtcDateTime.Date >= cursor &&
+                x.ClosedAt.Value.UtcDateTime.Date <= windowEnd);
+
+            points.Add(new VelocityDataPoint(cursor, closed, opened));
+        }
+
+        return points;
+    }
 }

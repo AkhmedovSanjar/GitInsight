@@ -67,8 +67,10 @@ export const gitInsightApi = {
         projectIds: payload.projectIds,
       },
     }),
-  getDashboardMetrics: (dashboardId: string) =>
-    apiRequest<DashboardDynamicMetricsDto>(`/api/dashboards/${dashboardId}/metrics`),
+  getDashboardMetrics: (dashboardId: string, from?: string, to?: string) =>
+    apiRequest<DashboardDynamicMetricsDto>(`/api/dashboards/${dashboardId}/metrics`, {
+      query: { from, to },
+    }),
 
   register: (payload: { companyName: string; companySlug: string; username: string; password: string }) =>
     apiRequest<{ message: string; userId: string; tenantId: string }>("/api/auth/register", {

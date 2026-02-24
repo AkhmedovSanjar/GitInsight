@@ -40,9 +40,9 @@ public sealed class DashboardsController(IDashboardService dashboards, ITenantCo
     }
 
     [HttpGet("{id:guid}/metrics")]
-    public async Task<ActionResult<DashboardDynamicMetricsDto>> GetMetrics(Guid id, CancellationToken cancellationToken)
+    public async Task<ActionResult<DashboardDynamicMetricsDto>> GetMetrics(Guid id, [FromQuery] DateTime? from, [FromQuery] DateTime? to, CancellationToken cancellationToken)
     {
-        var dto = await dashboards.GetDashboardMetricsAsync(id, cancellationToken);
+        var dto = await dashboards.GetDashboardMetricsAsync(id, from, to, cancellationToken);
         return dto is null ? NotFound() : Ok(dto);
     }
 

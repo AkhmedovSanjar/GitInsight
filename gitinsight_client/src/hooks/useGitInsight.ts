@@ -69,11 +69,11 @@ export function useDashboard(dashboardId?: string) {
   });
 }
 
-export function useDashboardMetrics(dashboardId?: string) {
+export function useDashboardMetrics(dashboardId?: string, from?: string, to?: string) {
   const scopeKey = useDataScopeKey();
   return useQuery({
-    queryKey: ["dashboardMetrics", dashboardId, ...scopeKey],
-    queryFn: () => gitInsightApi.getDashboardMetrics(dashboardId || ""),
+    queryKey: ["dashboardMetrics", dashboardId, from, to, ...scopeKey],
+    queryFn: () => gitInsightApi.getDashboardMetrics(dashboardId || "", from, to),
     enabled: Boolean(dashboardId),
     refetchInterval: 10000,
   });
