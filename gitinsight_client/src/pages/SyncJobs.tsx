@@ -5,7 +5,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { RefreshCw, Clock, CheckCircle2, XCircle, AlertTriangle, Activity, ShieldCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCancelSync, useConnections, useSyncJobs, useTriggerSync } from "@/hooks/useGitInsight";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 const SyncJobs = () => {
   const jobsQuery = useSyncJobs();
@@ -14,6 +14,7 @@ const SyncJobs = () => {
   const cancelSync = useCancelSync();
   const [actionError, setActionError] = useState<string | null>(null);
   const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
+  const [now, setNow] = useState(Date.now());
 
   const jobs = jobsQuery.data || [];
   const hasActiveSync = jobs.some((x) => {
@@ -21,6 +22,21 @@ const SyncJobs = () => {
     return status === "pending" || status === "running";
   });
   const selectedJob = jobs.find((x) => x.id === selectedJobId) || null;
+  const activeJob = useMemo(
+    () =>
+      jobs
+        .filter((x) => {
+          const status = x.status.toLowerCase();
+          return status === "running" || status === "pending";
+        })
+        .sort((a, b) => new Date(b.startedAt || 0).getTime() - new Date(a.startedAt || 0).getTime())[0] || null,
+    [jobs]
+  );
+
+  useEffect(() => {
+    const handle = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(handle);
+  }, []);
 
   const finishedJobs = jobs.filter((x) => {
     const status = x.status.toLowerCase();
@@ -96,6 +112,22 @@ const SyncJobs = () => {
       )}
       {actionError && (
         <div className="text-sm text-warning mb-3">{actionError}</div>
+      )}
+
+      {activeJob && (
+        <div className="glass-panel rounded-lg p-4 mb-4 border border-info/30">
+          <div className="flex items-center justify-between">
+            <div>
+              <div className="text-sm font-medium text-foreground">Sync in progress</div>
+              <div className="text-xs text-muted-foreground">
+                Job {activeJob.id.slice(0, 8)} · {activeJob.status} · {activeJob.itemsSynced} items synced
+              </div>
+            </div>
+            <div className="text-sm font-mono text-info">
+              {activeJob.startedAt ? `${Math.max(0, Math.floor((now - new Date(activeJob.startedAt).getTime()) / 1000))}s` : "-"}
+            </div>
+          </div>
+        </div>
       )}
 
       <div className="grid grid-cols-4 gap-4 mb-6">

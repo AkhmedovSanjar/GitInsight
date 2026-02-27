@@ -208,8 +208,19 @@ public sealed class DashboardService(
                 .ToList()
             : [];
 
-        var rangeEnd = (to ?? DateTime.UtcNow).Date;
-        var rangeStart = (from ?? rangeEnd.AddDays(-56)).Date;
+        var hasCustomRange = from.HasValue || to.HasValue;
+        var issueDates = filteredIssues
+            .SelectMany(x => new[] { x.CreatedAt.UtcDateTime.Date, x.ClosedAt?.UtcDateTime.Date })
+            .Where(x => x.HasValue)
+            .Select(x => x!.Value)
+            .ToList();
+
+        var rangeEnd = hasCustomRange
+            ? (to ?? DateTime.UtcNow).Date
+            : (issueDates.Count > 0 ? issueDates.Max() : DateTime.UtcNow.Date);
+        var rangeStart = hasCustomRange
+            ? (from ?? rangeEnd.AddDays(-56)).Date
+            : (issueDates.Count > 0 ? issueDates.Min() : rangeEnd.AddDays(-56));
         if (rangeStart > rangeEnd)
         {
             (rangeStart, rangeEnd) = (rangeEnd, rangeStart);

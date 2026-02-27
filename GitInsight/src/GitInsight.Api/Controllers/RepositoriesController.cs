@@ -32,7 +32,8 @@ public sealed class RepositoriesController(
             x.ForkCount,
             x.Language,
             issueCounts.TryGetValue(x.Id, out var issuesForRepository) ? issuesForRepository : 0,
-            projectCounts.TryGetValue(x.Id, out var projectsForRepository) ? projectsForRepository : 0)).ToList();
+            projectCounts.TryGetValue(x.Id, out var projectsForRepository) ? projectsForRepository : 0,
+            x.LastSyncAt)).ToList();
         return Ok(result);
     }
 
@@ -58,7 +59,8 @@ public sealed class RepositoriesController(
             entity.ForkCount,
             entity.Language,
             issueCounts.TryGetValue(entity.Id, out var issuesForRepository) ? issuesForRepository : 0,
-            projectCounts.TryGetValue(entity.Id, out var projectsForRepository) ? projectsForRepository : 0));
+            projectCounts.TryGetValue(entity.Id, out var projectsForRepository) ? projectsForRepository : 0,
+            entity.LastSyncAt));
     }
 
     [HttpPost("{id:guid}/sync")]

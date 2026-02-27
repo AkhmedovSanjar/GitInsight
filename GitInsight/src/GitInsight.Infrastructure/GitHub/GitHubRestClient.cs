@@ -13,10 +13,14 @@ public sealed class GitHubRestClient(HttpClient httpClient) : IGitHubApiClient
     public Task<IReadOnlyList<GitHubRepository>> ListRepositoriesAsync(string token, int page, int perPage, CancellationToken cancellationToken = default)
         => SendListAsync<RepositoryResponse, GitHubRepository>($"/user/repos?page={page}&per_page={perPage}", token, x => new GitHubRepository(x.Id, x.Name, x.Full_Name, x.Private), cancellationToken);
 
-    public Task<IReadOnlyList<GitHubIssue>> ListIssuesAsync(string token, string owner, string repo, DateTimeOffset? since, CancellationToken cancellationToken = default)
+    public Task<IReadOnlyList<GitHubIssue>> ListIssuesAsync(string token, string owner, string repo, DateTimeOffset? since, int page, int perPage, CancellationToken cancellationToken = default)
     {
         var sinceQuery = since is null ? string.Empty : $"&since={Uri.EscapeDataString(since.Value.UtcDateTime.ToString("O"))}";
-        return SendListAsync<IssueResponse, GitHubIssue>($"/repos/{owner}/{repo}/issues?state=all{sinceQuery}", token, x => new GitHubIssue(x.Id, x.Number, x.Title, x.State, x.User.Login, x.Updated_At), cancellationToken);
+        return SendListAsync<IssueResponse, GitHubIssue>(
+            $"/repos/{owner}/{repo}/issues?state=all&page={page}&per_page={perPage}{sinceQuery}",
+            token,
+            x => new GitHubIssue(x.Id, x.Number, x.Title, x.State, x.User.Login, x.Updated_At),
+            cancellationToken);
     }
 
     public async Task<IReadOnlyList<GitHubProjectV2>> ListProjectsV2Async(string token, string owner, CancellationToken cancellationToken = default)

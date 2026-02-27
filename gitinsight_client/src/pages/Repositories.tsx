@@ -3,7 +3,7 @@ import PageHeader from "@/components/layout/PageHeader";
 import StatusBadge from "@/components/data-display/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { GitBranch, ExternalLink, RefreshCw, ArrowDownAZ, ArrowUpAZ } from "lucide-react";
-import { useRepositories } from "@/hooks/useGitInsight";
+import { useRepositories, useSyncJobs } from "@/hooks/useGitInsight";
 import { EmptyState, ErrorState, LoadingState } from "@/components/layout/PageState";
 import { toast } from "@/components/ui/sonner";
 
@@ -13,6 +13,7 @@ type SortField = "fullName" | "language" | "starCount" | "forkCount" | "projects
 
 const Repositories = () => {
   const repositoriesQuery = useRepositories();
+  const syncJobsQuery = useSyncJobs();
   const [page, setPage] = useState(1);
   const [sortField, setSortField] = useState<SortField>("fullName");
   const [sortAsc, setSortAsc] = useState(true);
@@ -43,6 +44,10 @@ const Repositories = () => {
   };
 
   const sortIcon = sortAsc ? <ArrowUpAZ className="h-3.5 w-3.5" /> : <ArrowDownAZ className="h-3.5 w-3.5" />;
+  const hasActiveSync = (syncJobsQuery.data || []).some((job) => {
+    const status = job.status.toLowerCase();
+    return status === "pending" || status === "running";
+  });
 
   return (
     <div className="animate-slide-in">
@@ -134,6 +139,7 @@ const Repositories = () => {
                   </button>
                 </th>
                 <th className="text-left text-xs font-medium text-muted-foreground uppercase tracking-wider px-5 py-3">Sync</th>
+                <th className="text-right text-xs font-medium text-muted-foreground uppercase tracking-wider px-5 py-3">Last Sync</th>
                 <th className="px-5 py-3"></th>
               </tr>
             </thead>
@@ -152,7 +158,22 @@ const Repositories = () => {
                   <td className="px-5 py-3.5 text-right"><span className="text-sm font-mono text-foreground">{r.forkCount}</span></td>
                   <td className="px-5 py-3.5 text-right"><span className="text-sm font-mono text-foreground">{r.projectsCount}</span></td>
                   <td className="px-5 py-3.5 text-right"><span className="text-sm font-mono text-foreground">{r.issuesCount}</span></td>
-                  <td className="px-5 py-3.5"><StatusBadge status="synced" /></td>
+                  <td className="px-5 py-3.5">
+                    <StatusBadge
+                      status={
+                        hasActiveSync
+                          ? "syncing"
+                          : r.lastSyncAt
+                            ? (Date.now() - new Date(r.lastSyncAt).getTime() <= 24 * 60 * 60 * 1000 ? "synced" : "stale")
+                            : "stale"
+                      }
+                    />
+                  </td>
+                  <td className="px-5 py-3.5 text-right">
+                    <span className="text-xs text-muted-foreground">
+                      {r.lastSyncAt ? new Date(r.lastSyncAt).toLocaleString() : "-"}
+                    </span>
+                  </td>
                   <td className="px-5 py-3.5 text-right">
                     <a
                       href={`https://github.com/${r.fullName}`}

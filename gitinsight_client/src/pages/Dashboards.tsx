@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import PageHeader from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
-import { ArrowRight, Folders, Gauge, Pencil, Plus, Trash2, Users } from "lucide-react";
+import { ArrowDown, ArrowRight, ArrowUp, Copy, Folders, Pencil, Plus, Trash2, Users } from "lucide-react";
 import {
   Area,
   AreaChart,
@@ -30,9 +30,93 @@ import { gitInsightApi } from "@/services/api/gitInsightApi";
 import { useCreateDashboard, useDashboard, useDashboards, useDeleteDashboard, useProjects, useRepositories, useUpdateDashboard } from "@/hooks/useGitInsight";
 
 type FormMode = "create" | "edit" | null;
-type DateRange = { from: string; to: string };
+type RangePreset = "all" | "1y" | "6m" | "1m" | "custom";
+type DateRange = { from: string; to: string; preset: RangePreset };
+type TileLayout = { w: number; h: number };
+const DASHBOARD_RANGE_STORAGE_KEY = "gitinsight.dashboardRanges.v1";
+const DASHBOARD_LAYOUT_STORAGE_KEY = "gitinsight.dashboardLayout.v1";
 
 const chartTypes = ["Bar", "Line", "Area", "StackedBar", "Pie", "Radar", "Contributors", "Velocity"] as const;
+
+function getPresetRange(preset: Exclude<RangePreset, "custom">): { from: string; to: string } {
+  const now = new Date();
+  const to = now.toISOString().slice(0, 10);
+
+  if (preset === "all") {
+    return { from: "1970-01-01", to };
+  }
+
+  const fromDate = new Date(now);
+  if (preset === "1y") {
+    fromDate.setFullYear(now.getFullYear() - 1);
+  } else if (preset === "6m") {
+    fromDate.setMonth(now.getMonth() - 6);
+  } else {
+    fromDate.setMonth(now.getMonth() - 1);
+  }
+
+  return { from: fromDate.toISOString().slice(0, 10), to };
+}
+
+function isValidPreset(value: string): value is RangePreset {
+  return value === "all" || value === "1y" || value === "6m" || value === "1m" || value === "custom";
+}
+
+function readStoredRanges(): Record<string, DateRange> {
+  if (typeof window === "undefined") {
+    return {};
+  }
+
+  try {
+    const raw = window.localStorage.getItem(DASHBOARD_RANGE_STORAGE_KEY);
+    if (!raw) {
+      return {};
+    }
+
+    const parsed = JSON.parse(raw) as Record<string, DateRange>;
+    const result: Record<string, DateRange> = {};
+    for (const [dashboardId, range] of Object.entries(parsed)) {
+      if (!range || typeof range.from !== "string" || typeof range.to !== "string" || !isValidPreset(range.preset)) {
+        continue;
+      }
+
+      result[dashboardId] = range;
+    }
+
+    return result;
+  } catch {
+    return {};
+  }
+}
+
+function readStoredLayout(): Record<string, TileLayout> {
+  if (typeof window === "undefined") {
+    return {};
+  }
+
+  try {
+    const raw = window.localStorage.getItem(DASHBOARD_LAYOUT_STORAGE_KEY);
+    if (!raw) {
+      return {};
+    }
+
+    const parsed = JSON.parse(raw) as Record<string, TileLayout>;
+    const result: Record<string, TileLayout> = {};
+    for (const [dashboardId, tile] of Object.entries(parsed)) {
+      if (!tile || typeof tile.w !== "number" || typeof tile.h !== "number") {
+        continue;
+      }
+
+      result[dashboardId] = {
+        w: Math.max(3, Math.min(12, Math.round(tile.w))),
+        h: Math.max(2, Math.min(6, Math.round(tile.h))),
+      };
+    }
+    return result;
+  } catch {
+    return {};
+  }
+}
 
 const Dashboards = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -49,7 +133,8 @@ const Dashboards = () => {
   const [projectFilter, setProjectFilter] = useState("");
   const [selectedDashboardId, setSelectedDashboardId] = useState<string>(searchParams.get("active") || "");
   const [selectedDashboardIds, setSelectedDashboardIds] = useState<string[]>(searchParams.get("board")?.split(",").filter(Boolean) || []);
-  const [rangesByDashboard, setRangesByDashboard] = useState<Record<string, DateRange>>({});
+  const [rangesByDashboard, setRangesByDashboard] = useState<Record<string, DateRange>>(readStoredRanges);
+  const [layoutByDashboard, setLayoutByDashboard] = useState<Record<string, TileLayout>>(readStoredLayout);
   const [dashboardSearch, setDashboardSearch] = useState(searchParams.get("q") || "");
 
   const dashboardsQuery = useDashboards();
@@ -65,8 +150,7 @@ const Dashboards = () => {
   const projects = projectsQuery.data || [];
   const selectedDashboard = selectedDashboardQuery.data;
 
-  const defaultFrom = new Date(Date.now() - 56 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  const defaultTo = new Date().toISOString().slice(0, 10);
+  const defaultRange = getPresetRange("1y");
 
   useEffect(() => {
     if (!selectedDashboardId && dashboards.length > 0) {
@@ -94,12 +178,55 @@ const Dashboards = () => {
       const next = { ...current };
       for (const dashboard of dashboards) {
         if (!next[dashboard.id]) {
-          next[dashboard.id] = { from: defaultFrom, to: defaultTo };
+          next[dashboard.id] = { from: defaultRange.from, to: defaultRange.to, preset: "1y" };
         }
       }
+
+      // Keep persisted map aligned with currently available dashboards.
+      for (const dashboardId of Object.keys(next)) {
+        if (!dashboards.some((d) => d.id === dashboardId)) {
+          delete next[dashboardId];
+        }
+      }
+
       return next;
     });
-  }, [dashboards, defaultFrom, defaultTo]);
+  }, [dashboards, defaultRange.from, defaultRange.to]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+
+    window.localStorage.setItem(DASHBOARD_RANGE_STORAGE_KEY, JSON.stringify(rangesByDashboard));
+  }, [rangesByDashboard]);
+
+  useEffect(() => {
+    setLayoutByDashboard((current) => {
+      const next = { ...current };
+      for (const dashboard of dashboards) {
+        if (!next[dashboard.id]) {
+          next[dashboard.id] = { w: 6, h: 4 };
+        }
+      }
+
+      for (const dashboardId of Object.keys(next)) {
+        if (!dashboards.some((d) => d.id === dashboardId)) {
+          delete next[dashboardId];
+        }
+      }
+
+      return next;
+    });
+  }, [dashboards]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+
+    window.localStorage.setItem(DASHBOARD_LAYOUT_STORAGE_KEY, JSON.stringify(layoutByDashboard));
+  }, [layoutByDashboard]);
 
   useEffect(() => {
     if (mode === "edit" && selectedDashboard) {
@@ -163,6 +290,14 @@ const Dashboards = () => {
       refetchInterval: 15000,
     })),
   });
+  const boardDashboardDetailsQueries = useQueries({
+    queries: selectedDashboardsForBoard.map((d) => ({
+      queryKey: ["dashboardBoardDetail", d.id],
+      queryFn: () => gitInsightApi.getDashboardById(d.id),
+      enabled: Boolean(d.id),
+      staleTime: 10000,
+    })),
+  });
 
   const resetForm = () => {
     setName("");
@@ -190,6 +325,36 @@ const Dashboards = () => {
     { name: "Closed", value: metrics.issueCounts.closed, fill: "#3b82f6" },
     { name: "PRs", value: metrics.issueCounts.pullRequests, fill: "#a855f7" },
   ];
+
+  const updateTileLayout = (dashboardId: string, updater: (current: TileLayout) => TileLayout) => {
+    setLayoutByDashboard((current) => {
+      const existing = current[dashboardId] || { w: 6, h: 4 };
+      const nextLayout = updater(existing);
+      const normalized = {
+        w: Math.max(3, Math.min(12, nextLayout.w)),
+        h: Math.max(2, Math.min(6, nextLayout.h)),
+      };
+      return { ...current, [dashboardId]: normalized };
+    });
+  };
+
+  const moveDashboardByStep = (dashboardId: string, step: number) => {
+    setSelectedDashboardIds((current) => {
+      const from = current.indexOf(dashboardId);
+      if (from < 0) {
+        return current;
+      }
+      const to = Math.max(0, Math.min(current.length - 1, from + step));
+      if (to === from) {
+        return current;
+      }
+
+      const next = [...current];
+      const [item] = next.splice(from, 1);
+      next.splice(to, 0, item);
+      return next;
+    });
+  };
 
   return (
     <div className="animate-slide-in">
@@ -232,6 +397,7 @@ const Dashboards = () => {
           <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
             <select value={dashboardType} onChange={(e) => setDashboardType(e.target.value)} className="bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground">
               <option value="Overview">Overview</option>
+              <option value="Quantity">Quantity</option>
               <option value="Delivery">Delivery</option>
               <option value="Quality">Quality</option>
               <option value="Team">Team</option>
@@ -351,6 +517,29 @@ const Dashboards = () => {
                   type="button"
                   onClick={async (event) => {
                     event.stopPropagation();
+                    const full = await gitInsightApi.getDashboardById(d.id);
+                    const duplicated = await createDashboard.mutateAsync({
+                      name: `${full.name} Copy`,
+                      description: full.description || undefined,
+                      dashboardType: full.dashboardType,
+                      chartType: full.chartType,
+                      issueType: full.issueType,
+                      showContributors: full.showContributors,
+                      repositoryIds: full.repositoryIds,
+                      projectIds: full.projectIds,
+                    });
+                    setSelectedDashboardId(duplicated.id);
+                    setSelectedDashboardIds((current) => (current.includes(duplicated.id) ? current : [...current, duplicated.id]));
+                  }}
+                  className="text-muted-foreground hover:text-foreground"
+                  title="Duplicate dashboard"
+                >
+                  <Copy className="h-4 w-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={async (event) => {
+                    event.stopPropagation();
                     if (window.confirm(`Delete dashboard '${d.name}'?`)) {
                       await deleteDashboard.mutateAsync(d.id);
                       setSelectedDashboardIds((current) => current.filter((x) => x !== d.id));
@@ -377,34 +566,161 @@ const Dashboards = () => {
         ))}
       </div>
 
-      <div className="space-y-4">
+      <div className="grid grid-cols-12 gap-4 auto-rows-[120px]">
         {selectedDashboardsForBoard.map((dashboard, index) => {
           const metricsQuery = boardMetricsQueries[index];
+          const detailQuery = boardDashboardDetailsQueries[index];
+          const dashboardDetail = detailQuery?.data;
           const metrics = metricsQuery?.data;
-          const range = rangesByDashboard[dashboard.id] || { from: defaultFrom, to: defaultTo };
+          const range = rangesByDashboard[dashboard.id] || { from: defaultRange.from, to: defaultRange.to, preset: "1y" };
+          const tile = layoutByDashboard[dashboard.id] || { w: 6, h: 4 };
           const resolvedChartType = (dashboard.chartType || "Bar").toLowerCase();
+          const isQuantityDashboard = dashboard.dashboardType.toLowerCase() === "quantity" || resolvedChartType === "quantitycard";
           const velocity = metrics?.velocity || [];
           const contributors = (metrics?.contributors || []).slice(0, 7).map((x) => ({ name: x.login, total: x.totalIssues }));
           const issues = metrics ? issueBreakdown(metrics) : [];
+          const quantityCount = metrics
+            ? dashboard.issueType.toLowerCase() === "open"
+              ? metrics.issueCounts.open
+              : dashboard.issueType.toLowerCase() === "closed"
+                ? metrics.issueCounts.closed
+                : metrics.issueCounts.total
+            : 0;
 
           return (
-            <div key={dashboard.id} className="glass-panel rounded-lg p-4">
+            <div
+              key={dashboard.id}
+              className="glass-panel rounded-lg p-4 h-full overflow-auto"
+              style={{ gridColumn: `span ${tile.w}`, gridRow: `span ${tile.h}` }}
+            >
               <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <div>
                   <h3 className="text-sm font-medium text-foreground">{dashboard.name}</h3>
                   <div className="text-xs text-muted-foreground">{dashboard.dashboardType} · {dashboard.chartType} · {dashboard.issueType}</div>
                 </div>
                 <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    className="inline-flex items-center justify-center h-7 w-7 rounded border border-border text-muted-foreground hover:text-foreground hover:bg-accent"
+                    title="Move up"
+                    onClick={() => moveDashboardByStep(dashboard.id, -1)}
+                  >
+                    <ArrowUp className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    className="inline-flex items-center justify-center h-7 w-7 rounded border border-border text-muted-foreground hover:text-foreground hover:bg-accent"
+                    title="Move down"
+                    onClick={() => moveDashboardByStep(dashboard.id, 1)}
+                  >
+                    <ArrowDown className="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    className="inline-flex items-center justify-center h-7 w-7 rounded border border-border text-muted-foreground hover:text-foreground hover:bg-accent"
+                    title="Narrower"
+                    onClick={() => updateTileLayout(dashboard.id, (current) => ({ ...current, w: current.w - 1 }))}
+                  >
+                    W-
+                  </button>
+                  <button
+                    type="button"
+                    className="inline-flex items-center justify-center h-7 w-7 rounded border border-border text-muted-foreground hover:text-foreground hover:bg-accent"
+                    title="Wider"
+                    onClick={() => updateTileLayout(dashboard.id, (current) => ({ ...current, w: current.w + 1 }))}
+                  >
+                    W+
+                  </button>
+                  <button
+                    type="button"
+                    className="inline-flex items-center justify-center h-7 w-7 rounded border border-border text-muted-foreground hover:text-foreground hover:bg-accent"
+                    title="Shorter"
+                    onClick={() => updateTileLayout(dashboard.id, (current) => ({ ...current, h: current.h - 1 }))}
+                  >
+                    H-
+                  </button>
+                  <button
+                    type="button"
+                    className="inline-flex items-center justify-center h-7 w-7 rounded border border-border text-muted-foreground hover:text-foreground hover:bg-accent"
+                    title="Taller"
+                    onClick={() => updateTileLayout(dashboard.id, (current) => ({ ...current, h: current.h + 1 }))}
+                  >
+                    H+
+                  </button>
+                  <select
+                    value={dashboard.chartType || "Bar"}
+                    disabled={!dashboardDetail || updateDashboard.isPending}
+                    onChange={async (e) => {
+                      if (!dashboardDetail) {
+                        return;
+                      }
+
+                      await updateDashboard.mutateAsync({
+                        dashboardId: dashboard.id,
+                        name: dashboardDetail.name,
+                        description: dashboardDetail.description || undefined,
+                        dashboardType: dashboardDetail.dashboardType,
+                        chartType: e.target.value,
+                        issueType: dashboardDetail.issueType,
+                        showContributors: dashboardDetail.showContributors,
+                        repositoryIds: dashboardDetail.repositoryIds,
+                        projectIds: dashboardDetail.projectIds,
+                      });
+                    }}
+                    className="bg-input border border-border rounded-md px-2 py-1 text-xs text-foreground"
+                  >
+                    {chartTypes.map((value) => <option key={value} value={value}>{value}</option>)}
+                  </select>
+                  <button
+                    type="button"
+                    className="inline-flex items-center justify-center h-7 w-7 rounded border border-border text-muted-foreground hover:text-foreground hover:bg-accent"
+                    title="Duplicate dashboard"
+                    onClick={async () => {
+                      const full = await gitInsightApi.getDashboardById(dashboard.id);
+                      const duplicated = await createDashboard.mutateAsync({
+                        name: `${full.name} Copy`,
+                        description: full.description || undefined,
+                        dashboardType: full.dashboardType,
+                        chartType: full.chartType,
+                        issueType: full.issueType,
+                        showContributors: full.showContributors,
+                        repositoryIds: full.repositoryIds,
+                        projectIds: full.projectIds,
+                      });
+                      setSelectedDashboardIds((current) => (current.includes(duplicated.id) ? current : [...current, duplicated.id]));
+                    }}
+                  >
+                    <Copy className="h-3.5 w-3.5" />
+                  </button>
+                  <select
+                    value={range.preset}
+                    onChange={(e) => {
+                      const value = e.target.value as RangePreset;
+                      if (value === "custom") {
+                        setRangesByDashboard((current) => ({ ...current, [dashboard.id]: { ...range, preset: value } }));
+                        return;
+                      }
+                      const presetRange = getPresetRange(value);
+                      setRangesByDashboard((current) => ({ ...current, [dashboard.id]: { ...presetRange, preset: value } }));
+                    }}
+                    className="bg-input border border-border rounded-md px-2 py-1 text-xs text-foreground"
+                  >
+                    <option value="all">All time</option>
+                    <option value="1y">1 year</option>
+                    <option value="6m">6 months</option>
+                    <option value="1m">1 month</option>
+                    <option value="custom">Custom</option>
+                  </select>
                   <input
                     type="date"
                     value={range.from}
-                    onChange={(e) => setRangesByDashboard((current) => ({ ...current, [dashboard.id]: { ...range, from: e.target.value } }))}
+                    onChange={(e) => setRangesByDashboard((current) => ({ ...current, [dashboard.id]: { ...range, from: e.target.value, preset: "custom" } }))}
                     className="bg-input border border-border rounded-md px-2 py-1 text-xs text-foreground"
                   />
                   <input
                     type="date"
                     value={range.to}
-                    onChange={(e) => setRangesByDashboard((current) => ({ ...current, [dashboard.id]: { ...range, to: e.target.value } }))}
+                    onChange={(e) => setRangesByDashboard((current) => ({ ...current, [dashboard.id]: { ...range, to: e.target.value, preset: "custom" } }))}
                     className="bg-input border border-border rounded-md px-2 py-1 text-xs text-foreground"
                   />
                 </div>
@@ -413,107 +729,119 @@ const Dashboards = () => {
               {metricsQuery?.isLoading && <div className="text-xs text-muted-foreground">Loading metrics...</div>}
               {metrics && (
                 <>
-                  <div className="grid grid-cols-2 md:grid-cols-6 gap-2 mb-3">
-                    <div className="rounded-md border border-border px-3 py-2"><div className="text-xs text-muted-foreground">Repos</div><div className="text-sm">{metrics.repositoryCount}</div></div>
-                    <div className="rounded-md border border-border px-3 py-2"><div className="text-xs text-muted-foreground">Projects</div><div className="text-sm">{metrics.projectCount}</div></div>
-                    <div className="rounded-md border border-border px-3 py-2"><div className="text-xs text-muted-foreground">Total</div><div className="text-sm">{metrics.issueCounts.total}</div></div>
-                    <div className="rounded-md border border-border px-3 py-2"><div className="text-xs text-muted-foreground">Open</div><div className="text-sm">{metrics.issueCounts.open}</div></div>
-                    <div className="rounded-md border border-border px-3 py-2"><div className="text-xs text-muted-foreground">Closed</div><div className="text-sm">{metrics.issueCounts.closed}</div></div>
-                    <div className="rounded-md border border-border px-3 py-2"><div className="text-xs text-muted-foreground">PRs</div><div className="text-sm">{metrics.issueCounts.pullRequests}</div></div>
-                  </div>
-
-                  <div className="h-72 w-full rounded-md border border-border p-2 bg-accent/20">
-                    <ResponsiveContainer width="100%" height="100%">
-                      {resolvedChartType === "pie" ? (
-                        <PieChart>
-                          <Pie data={issues} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={100} label>
-                            {issues.map((item) => <Cell key={item.name} fill={item.fill} />)}
-                          </Pie>
-                          <Tooltip />
-                          <Legend />
-                        </PieChart>
-                      ) : resolvedChartType === "radar" ? (
-                        <RadarChart data={issues}>
-                          <PolarGrid />
-                          <PolarAngleAxis dataKey="name" />
-                          <PolarRadiusAxis />
-                          <Radar dataKey="value" fill="#3b82f6" fillOpacity={0.5} stroke="#60a5fa" />
-                          <Tooltip />
-                        </RadarChart>
-                      ) : resolvedChartType === "contributors" ? (
-                        <BarChart data={contributors}>
-                          <CartesianGrid strokeDasharray="3 3" />
-                          <XAxis dataKey="name" />
-                          <YAxis />
-                          <Tooltip />
-                          <Bar dataKey="total" fill="#06b6d4" radius={[4, 4, 0, 0]} />
-                        </BarChart>
-                      ) : resolvedChartType === "line" ? (
-                        <LineChart data={velocity}>
-                          <CartesianGrid strokeDasharray="3 3" />
-                          <XAxis dataKey="date" />
-                          <YAxis />
-                          <Tooltip />
-                          <Legend />
-                          <Line type="monotone" dataKey="issuesOpened" stroke="#3b82f6" strokeWidth={2} />
-                          <Line type="monotone" dataKey="issuesClosed" stroke="#10b981" strokeWidth={2} />
-                        </LineChart>
-                      ) : resolvedChartType === "area" ? (
-                        <AreaChart data={velocity}>
-                          <CartesianGrid strokeDasharray="3 3" />
-                          <XAxis dataKey="date" />
-                          <YAxis />
-                          <Tooltip />
-                          <Legend />
-                          <Area type="monotone" dataKey="issuesOpened" fill="#3b82f6" stroke="#3b82f6" fillOpacity={0.3} />
-                          <Area type="monotone" dataKey="issuesClosed" fill="#10b981" stroke="#10b981" fillOpacity={0.3} />
-                        </AreaChart>
-                      ) : resolvedChartType === "stackedbar" ? (
-                        <BarChart data={velocity}>
-                          <CartesianGrid strokeDasharray="3 3" />
-                          <XAxis dataKey="date" />
-                          <YAxis />
-                          <Tooltip />
-                          <Legend />
-                          <Bar dataKey="issuesOpened" stackId="a" fill="#3b82f6" />
-                          <Bar dataKey="issuesClosed" stackId="a" fill="#10b981" />
-                        </BarChart>
-                      ) : resolvedChartType === "velocity" ? (
-                        <BarChart data={velocity}>
-                          <CartesianGrid strokeDasharray="3 3" />
-                          <XAxis dataKey="date" />
-                          <YAxis />
-                          <Tooltip />
-                          <Legend />
-                          <Bar dataKey="issuesOpened" fill="#3b82f6" />
-                          <Bar dataKey="issuesClosed" fill="#10b981" />
-                        </BarChart>
-                      ) : (
-                        <BarChart data={issues}>
-                          <CartesianGrid strokeDasharray="3 3" />
-                          <XAxis dataKey="name" />
-                          <YAxis />
-                          <Tooltip />
-                          <Bar dataKey="value" radius={[4, 4, 0, 0]}>
-                            {issues.map((item) => <Cell key={item.name} fill={item.fill} />)}
-                          </Bar>
-                        </BarChart>
-                      )}
-                    </ResponsiveContainer>
-                  </div>
-
-                  {(metrics.contributors || []).length > 0 && (
-                    <div className="mt-3">
-                      <div className="text-xs text-muted-foreground mb-2 flex items-center gap-1"><Users className="h-3.5 w-3.5" /> Top contributors</div>
-                      <div className="grid grid-cols-1 md:grid-cols-2 gap-1">
-                        {metrics.contributors.slice(0, 6).map((contributor) => (
-                          <div key={contributor.login} className="text-xs text-foreground flex items-center justify-between rounded border border-border px-2 py-1">
-                            <span>{contributor.login}</span>
-                            <span>{contributor.totalIssues}</span>
-                          </div>
-                        ))}
+                  {isQuantityDashboard ? (
+                    <div className="h-[calc(100%-52px)] min-h-[220px] rounded-md border border-border bg-gradient-to-b from-accent/30 to-accent/10 flex items-center justify-center text-center">
+                      <div>
+                        <div className="text-sm text-muted-foreground mb-2">{dashboard.issueType} Count</div>
+                        <div className="text-8xl font-bold text-foreground leading-none">{quantityCount}</div>
+                        <div className="text-xs text-muted-foreground mt-3">{dashboard.name}</div>
                       </div>
                     </div>
+                  ) : (
+                    <>
+                      <div className="grid grid-cols-2 md:grid-cols-6 gap-2 mb-3">
+                        <div className="rounded-md border border-border px-3 py-2"><div className="text-xs text-muted-foreground">Repos</div><div className="text-sm">{metrics.repositoryCount}</div></div>
+                        <div className="rounded-md border border-border px-3 py-2"><div className="text-xs text-muted-foreground">Projects</div><div className="text-sm">{metrics.projectCount}</div></div>
+                        <div className="rounded-md border border-border px-3 py-2"><div className="text-xs text-muted-foreground">Total</div><div className="text-sm">{metrics.issueCounts.total}</div></div>
+                        <div className="rounded-md border border-border px-3 py-2"><div className="text-xs text-muted-foreground">Open</div><div className="text-sm">{metrics.issueCounts.open}</div></div>
+                        <div className="rounded-md border border-border px-3 py-2"><div className="text-xs text-muted-foreground">Closed</div><div className="text-sm">{metrics.issueCounts.closed}</div></div>
+                        <div className="rounded-md border border-border px-3 py-2"><div className="text-xs text-muted-foreground">PRs</div><div className="text-sm">{metrics.issueCounts.pullRequests}</div></div>
+                      </div>
+
+                      <div className="h-72 w-full rounded-md border border-border p-2 bg-accent/20">
+                        <ResponsiveContainer width="100%" height="100%">
+                          {resolvedChartType === "pie" ? (
+                            <PieChart>
+                              <Pie data={issues} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={100} label>
+                                {issues.map((item) => <Cell key={item.name} fill={item.fill} />)}
+                              </Pie>
+                              <Tooltip />
+                              <Legend />
+                            </PieChart>
+                          ) : resolvedChartType === "radar" ? (
+                            <RadarChart data={issues}>
+                              <PolarGrid />
+                              <PolarAngleAxis dataKey="name" />
+                              <PolarRadiusAxis />
+                              <Radar dataKey="value" fill="#3b82f6" fillOpacity={0.5} stroke="#60a5fa" />
+                              <Tooltip />
+                            </RadarChart>
+                          ) : resolvedChartType === "contributors" ? (
+                            <BarChart data={contributors}>
+                              <CartesianGrid strokeDasharray="3 3" />
+                              <XAxis dataKey="name" />
+                              <YAxis />
+                              <Tooltip />
+                              <Bar dataKey="total" fill="#06b6d4" radius={[4, 4, 0, 0]} />
+                            </BarChart>
+                          ) : resolvedChartType === "line" ? (
+                            <LineChart data={velocity}>
+                              <CartesianGrid strokeDasharray="3 3" />
+                              <XAxis dataKey="date" />
+                              <YAxis />
+                              <Tooltip />
+                              <Legend />
+                              <Line type="monotone" dataKey="issuesOpened" stroke="#3b82f6" strokeWidth={2} />
+                              <Line type="monotone" dataKey="issuesClosed" stroke="#10b981" strokeWidth={2} />
+                            </LineChart>
+                          ) : resolvedChartType === "area" ? (
+                            <AreaChart data={velocity}>
+                              <CartesianGrid strokeDasharray="3 3" />
+                              <XAxis dataKey="date" />
+                              <YAxis />
+                              <Tooltip />
+                              <Legend />
+                              <Area type="monotone" dataKey="issuesOpened" fill="#3b82f6" stroke="#3b82f6" fillOpacity={0.3} />
+                              <Area type="monotone" dataKey="issuesClosed" fill="#10b981" stroke="#10b981" fillOpacity={0.3} />
+                            </AreaChart>
+                          ) : resolvedChartType === "stackedbar" ? (
+                            <BarChart data={velocity}>
+                              <CartesianGrid strokeDasharray="3 3" />
+                              <XAxis dataKey="date" />
+                              <YAxis />
+                              <Tooltip />
+                              <Legend />
+                              <Bar dataKey="issuesOpened" stackId="a" fill="#3b82f6" />
+                              <Bar dataKey="issuesClosed" stackId="a" fill="#10b981" />
+                            </BarChart>
+                          ) : resolvedChartType === "velocity" ? (
+                            <BarChart data={velocity}>
+                              <CartesianGrid strokeDasharray="3 3" />
+                              <XAxis dataKey="date" />
+                              <YAxis />
+                              <Tooltip />
+                              <Legend />
+                              <Bar dataKey="issuesOpened" fill="#3b82f6" />
+                              <Bar dataKey="issuesClosed" fill="#10b981" />
+                            </BarChart>
+                          ) : (
+                            <BarChart data={issues}>
+                              <CartesianGrid strokeDasharray="3 3" />
+                              <XAxis dataKey="name" />
+                              <YAxis />
+                              <Tooltip />
+                              <Bar dataKey="value" radius={[4, 4, 0, 0]}>
+                                {issues.map((item) => <Cell key={item.name} fill={item.fill} />)}
+                              </Bar>
+                            </BarChart>
+                          )}
+                        </ResponsiveContainer>
+                      </div>
+
+                      {(metrics.contributors || []).length > 0 && (
+                        <div className="mt-3">
+                          <div className="text-xs text-muted-foreground mb-2 flex items-center gap-1"><Users className="h-3.5 w-3.5" /> Top contributors</div>
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-1">
+                            {metrics.contributors.slice(0, 6).map((contributor) => (
+                              <div key={contributor.login} className="text-xs text-foreground flex items-center justify-between rounded border border-border px-2 py-1">
+                                <span>{contributor.login}</span>
+                                <span>{contributor.totalIssues}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </>
                   )}
                 </>
               )}

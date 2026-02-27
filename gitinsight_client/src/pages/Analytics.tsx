@@ -24,6 +24,28 @@ const tooltipStyle = {
   },
 };
 
+type RangePreset = "all" | "1y" | "6m" | "1m" | "custom";
+
+function getPresetRange(preset: Exclude<RangePreset, "custom">): { from: string; to: string } {
+  const now = new Date();
+  const to = now.toISOString().slice(0, 10);
+
+  if (preset === "all") {
+    return { from: "1970-01-01", to };
+  }
+
+  const fromDate = new Date(now);
+  if (preset === "1y") {
+    fromDate.setFullYear(now.getFullYear() - 1);
+  } else if (preset === "6m") {
+    fromDate.setMonth(now.getMonth() - 6);
+  } else {
+    fromDate.setMonth(now.getMonth() - 1);
+  }
+
+  return { from: fromDate.toISOString().slice(0, 10), to };
+}
+
 function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
@@ -39,12 +61,12 @@ const Analytics = () => {
   const repositoriesQuery = useRepositories();
   const [searchParams, setSearchParams] = useSearchParams();
 
-  const defaultFrom = new Date(Date.now() - 56 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  const defaultTo = new Date().toISOString().slice(0, 10);
+  const defaultRange = getPresetRange("1y");
 
   const repoId = searchParams.get("repoId") || "";
-  const from = searchParams.get("from") || defaultFrom;
-  const to = searchParams.get("to") || defaultTo;
+  const preset = (searchParams.get("preset") as RangePreset) || "1y";
+  const from = searchParams.get("from") || defaultRange.from;
+  const to = searchParams.get("to") || defaultRange.to;
 
   const selectedRepoId = repoId || repositoriesQuery.data?.[0]?.id;
   const analytics = useRepositoryAnalytics(selectedRepoId, from, to);
@@ -56,6 +78,15 @@ const Analytics = () => {
     } else {
       next.set(key, value);
     }
+    setSearchParams(next);
+  };
+
+  const applyPreset = (nextPreset: Exclude<RangePreset, "custom">) => {
+    const nextRange = getPresetRange(nextPreset);
+    const next = new URLSearchParams(searchParams);
+    next.set("preset", nextPreset);
+    next.set("from", nextRange.from);
+    next.set("to", nextRange.to);
     setSearchParams(next);
   };
 
@@ -136,8 +167,42 @@ const Analytics = () => {
             <option key={repo.id} value={repo.id}>{repo.fullName}</option>
           ))}
         </select>
-        <input value={from} onChange={(e) => setParam("from", e.target.value)} type="date" className="bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground" />
-        <input value={to} onChange={(e) => setParam("to", e.target.value)} type="date" className="bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground" />
+        <select
+          value={preset}
+          onChange={(e) => {
+            const value = e.target.value as RangePreset;
+            if (value === "custom") {
+              setParam("preset", "custom");
+            } else {
+              applyPreset(value);
+            }
+          }}
+          className="bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground"
+        >
+          <option value="all">All time</option>
+          <option value="1y">1 year</option>
+          <option value="6m">6 months</option>
+          <option value="1m">1 month</option>
+          <option value="custom">Custom</option>
+        </select>
+        <input
+          value={from}
+          onChange={(e) => {
+            setParam("preset", "custom");
+            setParam("from", e.target.value);
+          }}
+          type="date"
+          className="bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground"
+        />
+        <input
+          value={to}
+          onChange={(e) => {
+            setParam("preset", "custom");
+            setParam("to", e.target.value);
+          }}
+          type="date"
+          className="bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground"
+        />
       </div>
 
       {analytics.isLoading && (

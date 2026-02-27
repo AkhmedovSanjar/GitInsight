@@ -38,7 +38,6 @@ public sealed class SyncExecutionService(
             return;
         }
 
-        var since = connection.LastSyncAt;
         string token;
         try
         {
@@ -56,7 +55,7 @@ public sealed class SyncExecutionService(
 
         try
         {
-            var remoteRepos = await gitHubApiClient.ListRepositoriesAsync(token, 1, 100, cancellationToken);
+            var remoteRepos = await FetchAllRepositoriesAsync(token, cancellationToken);
             var domainRepos = remoteRepos.Select(x => new Repository
             {
                 Id = Guid.NewGuid(),
@@ -80,6 +79,8 @@ public sealed class SyncExecutionService(
 
             var totalIssues = 0;
             var totalProjects = 0;
+            job.ItemsSynced = 0;
+            await syncJobs.UpdateAsync(job, cancellationToken);
 
             foreach (var owner in owners)
             {
@@ -99,6 +100,8 @@ public sealed class SyncExecutionService(
 
                     await gitHubProjects.UpsertRangeAsync(mappedProjects, cancellationToken);
                     totalProjects += mappedProjects.Count;
+                    job.ItemsSynced = domainRepos.Count + totalIssues + totalProjects;
+                    await syncJobs.UpdateAsync(job, cancellationToken);
                 }
             }
 
@@ -110,7 +113,7 @@ public sealed class SyncExecutionService(
                     continue;
                 }
 
-                var remoteIssues = await gitHubApiClient.ListIssuesAsync(token, parts[0], parts[1], since, cancellationToken);
+                var remoteIssues = await FetchAllIssuesAsync(token, parts[0], parts[1], cancellationToken);
                 if (remoteIssues.Count == 0)
                 {
                     continue;
@@ -131,6 +134,8 @@ public sealed class SyncExecutionService(
 
                 await issues.UpsertRangeAsync(mapped, cancellationToken);
                 totalIssues += mapped.Count;
+                job.ItemsSynced = domainRepos.Count + totalIssues + totalProjects;
+                await syncJobs.UpdateAsync(job, cancellationToken);
             }
 
             connection.LastSyncAt = DateTimeOffset.UtcNow;
@@ -149,5 +154,57 @@ public sealed class SyncExecutionService(
             await syncJobs.UpdateAsync(job, cancellationToken);
             throw;
         }
+    }
+
+    private async Task<IReadOnlyList<GitHubRepository>> FetchAllRepositoriesAsync(string token, CancellationToken cancellationToken)
+    {
+        const int pageSize = 100;
+        var page = 1;
+        var results = new List<GitHubRepository>();
+
+        while (true)
+        {
+            var chunk = await gitHubApiClient.ListRepositoriesAsync(token, page, pageSize, cancellationToken);
+            if (chunk.Count == 0)
+            {
+                break;
+            }
+
+            results.AddRange(chunk);
+            if (chunk.Count < pageSize)
+            {
+                break;
+            }
+
+            page++;
+        }
+
+        return results;
+    }
+
+    private async Task<IReadOnlyList<GitHubIssue>> FetchAllIssuesAsync(string token, string owner, string repo, CancellationToken cancellationToken)
+    {
+        const int pageSize = 100;
+        var page = 1;
+        var results = new List<GitHubIssue>();
+
+        while (true)
+        {
+            var chunk = await gitHubApiClient.ListIssuesAsync(token, owner, repo, since: null, page, pageSize, cancellationToken);
+            if (chunk.Count == 0)
+            {
+                break;
+            }
+
+            results.AddRange(chunk);
+            if (chunk.Count < pageSize)
+            {
+                break;
+            }
+
+            page++;
+        }
+
+        return results;
     }
 }

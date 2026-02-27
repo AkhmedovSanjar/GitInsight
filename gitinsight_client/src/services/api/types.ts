@@ -59,6 +59,7 @@ export interface RepositoryDto {
   language?: string | null;
   issuesCount: number;
   projectsCount: number;
+  lastSyncAt?: string | null;
 }
 
 export interface IssueDto {
