@@ -1,15 +1,18 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { useQueries } from "@tanstack/react-query";
 import MetricCard from "@/components/data-display/MetricCard";
 import StatusBadge from "@/components/data-display/StatusBadge";
 import PageHeader from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
-import { CircleDot, GitBranch, Clock, Bug, RefreshCw, Plus } from "lucide-react";
+import { CircleDot, GitBranch, Clock, Bug, RefreshCw, Plus, Search, Layers, TrendingUp, Zap } from "lucide-react";
 import {
-  AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
-  BarChart, Bar,
+  LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
+  PieChart, Pie, Cell, BarChart, Bar,
 } from "recharts";
-import { useState } from "react";
-import { useConnections, useRepositories, useRepositoryAnalytics, useSyncJobs, useTriggerSync } from "@/hooks/useGitInsight";
+import { useConnections, useRepositories, useSyncJobs, useTriggerSync } from "@/hooks/useGitInsight";
+import { gitInsightApi } from "@/services/api/gitInsightApi";
+
+type RangePreset = "all" | "1y" | "6m" | "1m" | "custom";
 
 const chartTooltipStyle = {
   contentStyle: {
@@ -21,32 +24,192 @@ const chartTooltipStyle = {
   },
 };
 
+function getPresetRange(preset: Exclude<RangePreset, "custom">): { from: string; to: string } {
+  const now = new Date();
+  const to = now.toISOString().slice(0, 10);
+
+  if (preset === "all") {
+    return { from: "1970-01-01", to };
+  }
+
+  const fromDate = new Date(now);
+  if (preset === "1y") {
+    fromDate.setFullYear(now.getFullYear() - 1);
+  } else if (preset === "6m") {
+    fromDate.setMonth(now.getMonth() - 6);
+  } else {
+    fromDate.setMonth(now.getMonth() - 1);
+  }
+
+  return { from: fromDate.toISOString().slice(0, 10), to };
+}
+
 const Overview = () => {
   const repositoriesQuery = useRepositories();
   const syncJobsQuery = useSyncJobs();
   const connectionsQuery = useConnections();
   const triggerSync = useTriggerSync();
   const [syncError, setSyncError] = useState<string | null>(null);
+  const [repoSearch, setRepoSearch] = useState("");
+  const [showRepoPicker, setShowRepoPicker] = useState(false);
+  const [selectedRepoIds, setSelectedRepoIds] = useState<string[]>([]);
+  const [preset, setPreset] = useState<RangePreset>("1y");
+  const [from, setFrom] = useState(() => getPresetRange("1y").from);
+  const [to, setTo] = useState(() => getPresetRange("1y").to);
 
-  const repoId = repositoriesQuery.data?.[0]?.id;
-  const from = new Date(Date.now() - 56 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
-  const to = new Date().toISOString().slice(0, 10);
-  const analytics = useRepositoryAnalytics(repoId, from, to);
+  const repositories = repositoriesQuery.data || [];
 
-  const activity = useMemo(() => (repositoriesQuery.data || []).map((r) => ({
-    name: r.name,
-    issues: Math.max(1, Math.round((r.starCount + 1) * 0.8)),
-    prs: Math.max(1, Math.round((r.forkCount + 1) * 0.7)),
-  })), [repositoriesQuery.data]);
+  useEffect(() => {
+    if (repositories.length > 0 && selectedRepoIds.length === 0) {
+      setSelectedRepoIds(repositories.map((x) => x.id));
+    }
+  }, [repositories, selectedRepoIds.length]);
+
+  const visibleRepos = useMemo(() => {
+    const term = repoSearch.trim().toLowerCase();
+    if (!term) {
+      return repositories;
+    }
+    return repositories.filter((r) => r.fullName.toLowerCase().includes(term) || r.name.toLowerCase().includes(term));
+  }, [repoSearch, repositories]);
+
+  const selectedRepos = useMemo(
+    () => repositories.filter((x) => selectedRepoIds.includes(x.id)),
+    [repositories, selectedRepoIds]
+  );
+
+  const velocityQueries = useQueries({
+    queries: selectedRepoIds.map((repoId) => ({
+      queryKey: ["overviewAnalytics", "velocity", repoId, from, to],
+      queryFn: () => gitInsightApi.getVelocity(repoId, from, to),
+      enabled: Boolean(repoId),
+    })),
+  });
+  const bugDensityQueries = useQueries({
+    queries: selectedRepoIds.map((repoId) => ({
+      queryKey: ["overviewAnalytics", "bugDensity", repoId],
+      queryFn: () => gitInsightApi.getBugDensity(repoId),
+      enabled: Boolean(repoId),
+    })),
+  });
+  const cycleTimeQueries = useQueries({
+    queries: selectedRepoIds.map((repoId) => ({
+      queryKey: ["overviewAnalytics", "cycleTime", repoId, from, to],
+      queryFn: () => gitInsightApi.getCycleTime(repoId, from, to),
+      enabled: Boolean(repoId),
+    })),
+  });
+  const workloadQueries = useQueries({
+    queries: selectedRepoIds.map((repoId) => ({
+      queryKey: ["overviewAnalytics", "workload", repoId],
+      queryFn: () => gitInsightApi.getWorkload(repoId),
+      enabled: Boolean(repoId),
+    })),
+  });
+  const healthQueries = useQueries({
+    queries: selectedRepoIds.map((repoId) => ({
+      queryKey: ["overviewAnalytics", "health", repoId],
+      queryFn: () => gitInsightApi.getHealth(repoId),
+      enabled: Boolean(repoId),
+    })),
+  });
 
   const recentSync = useMemo(() => (syncJobsQuery.data || []).slice(0, 5), [syncJobsQuery.data]);
   const hasActiveSync = (syncJobsQuery.data || []).some((job) => {
     const status = job.status.toLowerCase();
     return status === "pending" || status === "running";
   });
-
-  const openIssues = analytics.workload.reduce((sum, item) => sum + item.openIssues, 0);
   const reposSynced = syncJobsQuery.data?.filter((job) => job.status.toLowerCase() === "completed").length || 0;
+
+  const velocity = useMemo(() => {
+    const byDate = new Map<string, { date: string; issuesOpened: number; issuesClosed: number }>();
+    for (const query of velocityQueries) {
+      for (const point of query.data || []) {
+        const existing = byDate.get(point.date) || { date: point.date, issuesOpened: 0, issuesClosed: 0 };
+        existing.issuesOpened += point.issuesOpened;
+        existing.issuesClosed += point.issuesClosed;
+        byDate.set(point.date, existing);
+      }
+    }
+
+    return Array.from(byDate.values()).sort((a, b) => a.date.localeCompare(b.date));
+  }, [velocityQueries]);
+
+  const workload = useMemo(() => {
+    const map = new Map<string, { assignee: string; openIssues: number; closedIssues: number }>();
+    for (const query of workloadQueries) {
+      for (const row of query.data || []) {
+        const key = row.assignee || "unknown";
+        const existing = map.get(key) || { assignee: key, openIssues: 0, closedIssues: 0 };
+        existing.openIssues += row.openIssues;
+        existing.closedIssues += row.closedIssues;
+        map.set(key, existing);
+      }
+    }
+
+    return Array.from(map.values()).sort((a, b) => (b.openIssues + b.closedIssues) - (a.openIssues + a.closedIssues));
+  }, [workloadQueries]);
+
+  const openIssues = workload.reduce((sum, item) => sum + item.openIssues, 0);
+
+  const bugSummary = useMemo(() => {
+    const bugCount = bugDensityQueries.reduce((sum, q) => sum + (q.data?.bugCount || 0), 0);
+    const totalCount = bugDensityQueries.reduce((sum, q) => sum + (q.data?.totalCount || 0), 0);
+    const ratio = totalCount > 0 ? bugCount / totalCount : 0;
+    return { bugCount, totalCount, ratio };
+  }, [bugDensityQueries]);
+
+  const cycleSummary = useMemo(() => {
+    const rows = cycleTimeQueries.map((q) => q.data).filter((x): x is NonNullable<typeof x> => Boolean(x));
+    if (rows.length === 0) {
+      return null;
+    }
+
+    const avg = rows.reduce((sum, x) => sum + x.averageDays, 0) / rows.length;
+    const median = rows.reduce((sum, x) => sum + x.medianDays, 0) / rows.length;
+    const p90 = rows.reduce((sum, x) => sum + x.p90Days, 0) / rows.length;
+    return { averageDays: avg, medianDays: median, p90Days: p90 };
+  }, [cycleTimeQueries]);
+
+  const healthScore = useMemo(() => {
+    const rows = healthQueries.map((q) => q.data).filter((x): x is NonNullable<typeof x> => Boolean(x));
+    if (rows.length === 0) {
+      return null;
+    }
+
+    return rows.reduce((sum, x) => sum + x.score, 0) / rows.length;
+  }, [healthQueries]);
+
+  const throughput = velocity.reduce((acc, point) => acc + point.issuesClosed, 0);
+
+  const pieData = useMemo(() => {
+    if (bugSummary.totalCount <= 0) {
+      return [{ name: "No Data", value: 100, color: "hsl(220 10% 35%)" }];
+    }
+
+    return [
+      { name: "Bug", value: bugSummary.bugCount, color: "hsl(0 72% 55%)" },
+      { name: "Non-Bug", value: Math.max(0, bugSummary.totalCount - bugSummary.bugCount), color: "hsl(175 75% 42%)" },
+    ];
+  }, [bugSummary]);
+
+  const cycleBars = useMemo(() => {
+    if (!cycleSummary) {
+      return [];
+    }
+    return [
+      { range: "Average", count: Number(cycleSummary.averageDays.toFixed(2)) },
+      { range: "Median", count: Number(cycleSummary.medianDays.toFixed(2)) },
+      { range: "P90", count: Number(cycleSummary.p90Days.toFixed(2)) },
+    ];
+  }, [cycleSummary]);
+
+  const analyticsLoading = [...velocityQueries, ...bugDensityQueries, ...cycleTimeQueries, ...workloadQueries, ...healthQueries].some((q) => q.isLoading);
+  const analyticsError = [...velocityQueries, ...bugDensityQueries, ...cycleTimeQueries, ...workloadQueries, ...healthQueries].some((q) => q.isError);
+
+  const toggleRepo = (id: string) => {
+    setSelectedRepoIds((current) => current.includes(id) ? current.filter((x) => x !== id) : [...current, id]);
+  };
 
   return (
     <div className="animate-slide-in">
@@ -88,57 +251,137 @@ const Overview = () => {
 
       {syncError && <div className="text-sm text-warning mb-3">{syncError}</div>}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <MetricCard title="Open Issues" value={String(openIssues)} icon={<CircleDot className="h-4 w-4" />} status="info" />
-        <MetricCard title="Avg Cycle Time" value={analytics.cycleTime ? `${analytics.cycleTime.averageDays.toFixed(1)}d` : "-"} icon={<Clock className="h-4 w-4" />} status="success" />
-        <MetricCard title="Bug Density" value={analytics.bugDensity ? `${(analytics.bugDensity.ratio * 100).toFixed(1)}%` : "-"} icon={<Bug className="h-4 w-4" />} status="warning" />
-        <MetricCard title="Repos Synced" value={`${reposSynced}/${repositoriesQuery.data?.length || 0}`} icon={<GitBranch className="h-4 w-4" />} status="success" />
+      <div className="glass-panel rounded-lg p-3 mb-4 flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setShowRepoPicker((x) => !x)}>
+          <Layers className="h-3.5 w-3.5" /> Repositories ({selectedRepoIds.length})
+        </Button>
+        <Button size="sm" variant="outline" onClick={() => setSelectedRepoIds(repositories.map((x) => x.id))}>All</Button>
+        <Button size="sm" variant="outline" onClick={() => setSelectedRepoIds([])}>None</Button>
+        <select
+          value={preset}
+          onChange={(e) => {
+            const next = e.target.value as RangePreset;
+            setPreset(next);
+            if (next !== "custom") {
+              const range = getPresetRange(next);
+              setFrom(range.from);
+              setTo(range.to);
+            }
+          }}
+          className="bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground"
+        >
+          <option value="all">All time</option>
+          <option value="1y">1 year</option>
+          <option value="6m">6 months</option>
+          <option value="1m">1 month</option>
+          <option value="custom">Custom</option>
+        </select>
+        <input
+          type="date"
+          value={from}
+          onChange={(e) => { setPreset("custom"); setFrom(e.target.value); }}
+          className="bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground"
+        />
+        <input
+          type="date"
+          value={to}
+          onChange={(e) => { setPreset("custom"); setTo(e.target.value); }}
+          className="bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground"
+        />
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
-        <div className="lg:col-span-2 glass-panel rounded-lg p-5">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-medium text-foreground">Issue Velocity</h3>
-            <span className="text-xs text-muted-foreground">Last 8 weeks</span>
+      {showRepoPicker && (
+        <div className="glass-panel rounded-lg p-3 mb-4">
+          <div className="flex items-center gap-2 mb-2">
+            <Search className="h-3.5 w-3.5 text-muted-foreground" />
+            <input
+              value={repoSearch}
+              onChange={(event) => setRepoSearch(event.target.value)}
+              type="text"
+              placeholder="Search repositories..."
+              className="bg-input border border-border rounded-md px-3 py-1.5 text-sm text-foreground w-72"
+            />
           </div>
-          <ResponsiveContainer width="100%" height={240}>
-            <AreaChart data={analytics.velocity}>
-              <defs>
-                <linearGradient id="openedGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="hsl(210 80% 55%)" stopOpacity={0.3} />
-                  <stop offset="95%" stopColor="hsl(210 80% 55%)" stopOpacity={0} />
-                </linearGradient>
-                <linearGradient id="closedGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="5%" stopColor="hsl(152 65% 42%)" stopOpacity={0.3} />
-                  <stop offset="95%" stopColor="hsl(152 65% 42%)" stopOpacity={0} />
-                </linearGradient>
-              </defs>
+          <div className="max-h-56 overflow-auto grid grid-cols-1 md:grid-cols-2 gap-1">
+            {visibleRepos.map((repo) => (
+              <label key={repo.id} className="text-sm text-foreground inline-flex items-center gap-2">
+                <input type="checkbox" checked={selectedRepoIds.includes(repo.id)} onChange={() => toggleRepo(repo.id)} />
+                {repo.fullName}
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <MetricCard title="Open Issues" value={String(openIssues)} icon={<CircleDot className="h-4 w-4" />} status="info" />
+        <MetricCard title="Avg Cycle Time" value={cycleSummary ? `${cycleSummary.averageDays.toFixed(1)}d` : "-"} icon={<Clock className="h-4 w-4" />} status="success" />
+        <MetricCard title="Bug Density" value={bugSummary.totalCount > 0 ? `${(bugSummary.ratio * 100).toFixed(1)}%` : "-"} icon={<Bug className="h-4 w-4" />} status="warning" />
+        <MetricCard title="Repos Synced" value={`${reposSynced}/${repositories.length}`} icon={<GitBranch className="h-4 w-4" />} status="success" />
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <MetricCard title="Health Score" value={healthScore !== null ? healthScore.toFixed(1) : "-"} icon={<TrendingUp className="h-4 w-4" />} status="success" />
+        <MetricCard title="Throughput" value={throughput.toString()} icon={<Zap className="h-4 w-4" />} status="success" />
+        <MetricCard title="Selected Repositories" value={String(selectedRepos.length)} icon={<Layers className="h-4 w-4" />} status="info" />
+        <MetricCard title="Analytics Status" value={analyticsError ? "Error" : analyticsLoading ? "Loading" : "Ready"} icon={<RefreshCw className="h-4 w-4" />} status={analyticsError ? "warning" : "success"} />
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
+        <div className="glass-panel rounded-lg p-5">
+          <h3 className="text-sm font-medium text-foreground mb-4">Team Velocity</h3>
+          <ResponsiveContainer width="100%" height={260}>
+            <LineChart data={velocity}>
               <CartesianGrid strokeDasharray="3 3" stroke="hsl(228 15% 18%)" />
               <XAxis dataKey="date" tick={{ fontSize: 11, fill: "hsl(220 10% 55%)" }} axisLine={false} tickLine={false} />
               <YAxis tick={{ fontSize: 11, fill: "hsl(220 10% 55%)" }} axisLine={false} tickLine={false} />
               <Tooltip {...chartTooltipStyle} />
-              <Area type="monotone" dataKey="issuesOpened" stroke="hsl(210 80% 55%)" fill="url(#openedGrad)" strokeWidth={2} />
-              <Area type="monotone" dataKey="issuesClosed" stroke="hsl(152 65% 42%)" fill="url(#closedGrad)" strokeWidth={2} />
-            </AreaChart>
+              <Line type="monotone" dataKey="issuesOpened" stroke="hsl(210 80% 55%)" strokeWidth={2.5} dot={{ fill: "hsl(210 80% 55%)", r: 3 }} />
+              <Line type="monotone" dataKey="issuesClosed" stroke="hsl(175 75% 42%)" strokeWidth={2.5} dot={{ fill: "hsl(175 75% 42%)", r: 3 }} />
+            </LineChart>
           </ResponsiveContainer>
         </div>
 
         <div className="glass-panel rounded-lg p-5">
-          <h3 className="text-sm font-medium text-foreground mb-4">Repo Activity</h3>
-          <ResponsiveContainer width="100%" height={240}>
-            <BarChart data={activity} layout="vertical" barGap={2}>
-              <CartesianGrid strokeDasharray="3 3" stroke="hsl(228 15% 18%)" horizontal={false} />
-              <XAxis type="number" tick={{ fontSize: 11, fill: "hsl(220 10% 55%)" }} axisLine={false} tickLine={false} />
-              <YAxis dataKey="name" type="category" tick={{ fontSize: 11, fill: "hsl(220 10% 55%)" }} axisLine={false} tickLine={false} width={70} />
+          <h3 className="text-sm font-medium text-foreground mb-4">Cycle Time Distribution</h3>
+          <ResponsiveContainer width="100%" height={260}>
+            <BarChart data={cycleBars}>
+              <CartesianGrid strokeDasharray="3 3" stroke="hsl(228 15% 18%)" />
+              <XAxis dataKey="range" tick={{ fontSize: 11, fill: "hsl(220 10% 55%)" }} axisLine={false} tickLine={false} />
+              <YAxis tick={{ fontSize: 11, fill: "hsl(220 10% 55%)" }} axisLine={false} tickLine={false} />
               <Tooltip {...chartTooltipStyle} />
-              <Bar dataKey="issues" fill="hsl(175 75% 42%)" radius={[0, 3, 3, 0]} barSize={10} />
-              <Bar dataKey="prs" fill="hsl(210 80% 55%)" radius={[0, 3, 3, 0]} barSize={10} />
+              <Bar dataKey="count" fill="hsl(210 80% 55%)" radius={[4, 4, 0, 0]} barSize={42} />
             </BarChart>
           </ResponsiveContainer>
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
+        <div className="glass-panel rounded-lg p-5">
+          <h3 className="text-sm font-medium text-foreground mb-4">Issues by Category</h3>
+          <div className="flex items-center gap-8">
+            <ResponsiveContainer width={220} height={200}>
+              <PieChart>
+                <Pie data={pieData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={55} outerRadius={85} strokeWidth={0}>
+                  {pieData.map((entry) => (
+                    <Cell key={entry.name} fill={entry.color} />
+                  ))}
+                </Pie>
+                <Tooltip {...chartTooltipStyle} />
+              </PieChart>
+            </ResponsiveContainer>
+            <div className="space-y-2">
+              {pieData.map((entry) => (
+                <div key={entry.name} className="flex items-center gap-2">
+                  <span className="h-2.5 w-2.5 rounded-full" style={{ background: entry.color }} />
+                  <span className="text-sm text-foreground">{entry.name}</span>
+                  <span className="text-sm text-muted-foreground">{entry.value}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
         <div className="lg:col-span-2 glass-panel rounded-lg p-5">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-sm font-medium text-foreground">Recent Sync Activity</h3>
@@ -157,22 +400,12 @@ const Overview = () => {
                   <div className="flex items-center gap-4">
                     <span className="text-xs text-muted-foreground">{s.itemsSynced} items</span>
                     <span className="text-xs text-muted-foreground">{s.startedAt ? new Date(s.startedAt).toLocaleTimeString() : "-"}</span>
-                    <StatusBadge status={badgeStatus as any} label={s.status} />
+                    <StatusBadge status={badgeStatus as never} label={s.status} />
                   </div>
                 </div>
               );
             })}
             {recentSync.length === 0 && <div className="text-xs text-muted-foreground">No sync jobs available yet.</div>}
-          </div>
-        </div>
-
-        <div className="glass-panel rounded-lg p-5">
-          <h3 className="text-sm font-medium text-foreground mb-4">System Health</h3>
-          <div className="space-y-3 text-sm">
-            <div className="flex items-center justify-between"><span className="text-muted-foreground">Repositories</span><span>{repositoriesQuery.data?.length || 0}</span></div>
-            <div className="flex items-center justify-between"><span className="text-muted-foreground">Connections</span><span>{connectionsQuery.data?.length || 0}</span></div>
-            <div className="flex items-center justify-between"><span className="text-muted-foreground">Sync Jobs</span><span>{syncJobsQuery.data?.length || 0}</span></div>
-            <div className="flex items-center justify-between"><span className="text-muted-foreground">Health Score</span><span>{analytics.health ? analytics.health.score.toFixed(1) : "-"}</span></div>
           </div>
         </div>
       </div>

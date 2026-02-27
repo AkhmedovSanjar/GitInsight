@@ -48,7 +48,6 @@ const AppShell = ({ children }: AppShellProps) => {
       { id: "repositories", label: "Repositories", path: "/repositories" },
       { id: "projects", label: "Projects", path: "/projects" },
       { id: "issues", label: "Issues", path: "/issues" },
-      { id: "analytics", label: "Analytics", path: "/analytics" },
       { id: "sync", label: "Sync", path: "/sync" },
       { id: "settings", label: "Settings", path: "/settings" },
     ],

@@ -4,7 +4,6 @@ import {
   GitBranch,
   FolderKanban,
   CircleDot,
-  BarChart3,
   RefreshCw,
   Settings,
   Folders,
@@ -22,7 +21,6 @@ const baseNavItems = [
   { title: "Repositories", path: "/repositories", icon: GitBranch },
   { title: "Projects", path: "/projects", icon: FolderKanban },
   { title: "Issues", path: "/issues", icon: CircleDot },
-  { title: "Analytics", path: "/analytics", icon: BarChart3 },
   { title: "Sync", path: "/sync", icon: RefreshCw },
   { title: "Settings", path: "/settings", icon: Settings },
 ];

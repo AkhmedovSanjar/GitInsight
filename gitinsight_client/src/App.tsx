@@ -9,7 +9,6 @@ import Dashboards from "./pages/Dashboards";
 import Repositories from "./pages/Repositories";
 import Projects from "./pages/Projects";
 import Issues from "./pages/Issues";
-import Analytics from "./pages/Analytics";
 import SyncJobs from "./pages/SyncJobs";
 import Settings from "./pages/Settings";
 import NotFound from "./pages/NotFound";
@@ -37,7 +36,6 @@ const ProtectedLayout = () => {
         <Route path="/repositories" element={<Repositories />} />
         <Route path="/projects" element={<Projects />} />
         <Route path="/issues" element={<Issues />} />
-        <Route path="/analytics" element={<Analytics />} />
         <Route path="/sync" element={<SyncJobs />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/admin/pending-users" element={canAccessAdminQueue ? <AdminPendingUsers /> : <Navigate to="/" replace />} />
