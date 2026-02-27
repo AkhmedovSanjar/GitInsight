@@ -35,6 +35,8 @@ type DateRange = { from: string; to: string; preset: RangePreset };
 type TileLayout = { w: number; h: number };
 const DASHBOARD_RANGE_STORAGE_KEY = "gitinsight.dashboardRanges.v1";
 const DASHBOARD_LAYOUT_STORAGE_KEY = "gitinsight.dashboardLayout.v1";
+const DASHBOARD_BOARD_STORAGE_KEY = "gitinsight.dashboardBoard.v1";
+type BoardViewState = { activeId: string; boardIds: string[]; search: string };
 
 const chartTypes = ["Bar", "Line", "Area", "StackedBar", "Pie", "Radar", "Contributors", "Velocity"] as const;
 
@@ -118,6 +120,28 @@ function readStoredLayout(): Record<string, TileLayout> {
   }
 }
 
+function readStoredBoardView(): BoardViewState {
+  if (typeof window === "undefined") {
+    return { activeId: "", boardIds: [], search: "" };
+  }
+
+  try {
+    const raw = window.localStorage.getItem(DASHBOARD_BOARD_STORAGE_KEY);
+    if (!raw) {
+      return { activeId: "", boardIds: [], search: "" };
+    }
+
+    const parsed = JSON.parse(raw) as Partial<BoardViewState>;
+    return {
+      activeId: typeof parsed.activeId === "string" ? parsed.activeId : "",
+      boardIds: Array.isArray(parsed.boardIds) ? parsed.boardIds.filter((x) => typeof x === "string") : [],
+      search: typeof parsed.search === "string" ? parsed.search : "",
+    };
+  } catch {
+    return { activeId: "", boardIds: [], search: "" };
+  }
+}
+
 const Dashboards = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const [mode, setMode] = useState<FormMode>(null);
@@ -131,11 +155,20 @@ const Dashboards = () => {
   const [selectedProjectIds, setSelectedProjectIds] = useState<string[]>([]);
   const [repositoryFilter, setRepositoryFilter] = useState("");
   const [projectFilter, setProjectFilter] = useState("");
-  const [selectedDashboardId, setSelectedDashboardId] = useState<string>(searchParams.get("active") || "");
-  const [selectedDashboardIds, setSelectedDashboardIds] = useState<string[]>(searchParams.get("board")?.split(",").filter(Boolean) || []);
+  const [selectedDashboardId, setSelectedDashboardId] = useState<string>(() => {
+    const stored = readStoredBoardView();
+    return searchParams.get("active") || stored.activeId || "";
+  });
+  const [selectedDashboardIds, setSelectedDashboardIds] = useState<string[]>(() => {
+    const fromQuery = searchParams.get("board")?.split(",").filter(Boolean) || [];
+    if (fromQuery.length > 0) {
+      return fromQuery;
+    }
+    return readStoredBoardView().boardIds;
+  });
   const [rangesByDashboard, setRangesByDashboard] = useState<Record<string, DateRange>>(readStoredRanges);
   const [layoutByDashboard, setLayoutByDashboard] = useState<Record<string, TileLayout>>(readStoredLayout);
-  const [dashboardSearch, setDashboardSearch] = useState(searchParams.get("q") || "");
+  const [dashboardSearch, setDashboardSearch] = useState(() => searchParams.get("q") || readStoredBoardView().search || "");
   const [draggedDashboardId, setDraggedDashboardId] = useState<string | null>(null);
   const [dragOverDashboardId, setDragOverDashboardId] = useState<string | null>(null);
 
@@ -229,6 +262,21 @@ const Dashboards = () => {
 
     window.localStorage.setItem(DASHBOARD_LAYOUT_STORAGE_KEY, JSON.stringify(layoutByDashboard));
   }, [layoutByDashboard]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") {
+      return;
+    }
+
+    window.localStorage.setItem(
+      DASHBOARD_BOARD_STORAGE_KEY,
+      JSON.stringify({
+        activeId: selectedDashboardId,
+        boardIds: selectedDashboardIds,
+        search: dashboardSearch,
+      } satisfies BoardViewState)
+    );
+  }, [dashboardSearch, selectedDashboardId, selectedDashboardIds]);
 
   useEffect(() => {
     if (mode === "edit" && selectedDashboard) {

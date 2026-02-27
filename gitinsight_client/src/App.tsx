@@ -21,14 +21,13 @@ const queryClient = new QueryClient();
 
 const ProtectedLayout = () => {
   const token = useAuthStore((s) => s.accessToken);
-  const role = useAuthStore((s) => s.role);
   const isPlatformAdmin = useAuthStore((s) => s.isPlatformAdmin);
 
   if (!token) {
     return <Navigate to="/login" replace />;
   }
 
-  const canAccessAdminQueue = role === "Admin" || isPlatformAdmin;
+  const canAccessAdminQueue = isPlatformAdmin;
 
   return (
     <AppShell>

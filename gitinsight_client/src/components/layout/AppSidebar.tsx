@@ -35,11 +35,10 @@ interface AppSidebarProps {
 const AppSidebar = ({ collapsed, onToggle }: AppSidebarProps) => {
   const location = useLocation();
   const tenantId = useAppConfigStore((state) => state.tenantId);
-  const role = useAuthStore((s) => s.role);
   const isPlatformAdmin = useAuthStore((s) => s.isPlatformAdmin);
 
   const navItems = [...baseNavItems];
-  if (role === "Admin" || isPlatformAdmin) {
+  if (isPlatformAdmin) {
     navItems.push({ title: "Admin", path: "/admin/pending-users", icon: ShieldCheck });
   }
 
