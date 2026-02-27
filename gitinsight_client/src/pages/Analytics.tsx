@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
+import { useSearchParams } from "react-router-dom";
 import PageHeader from "@/components/layout/PageHeader";
 import MetricCard from "@/components/data-display/MetricCard";
 import { Button } from "@/components/ui/button";
@@ -10,6 +11,8 @@ import {
 } from "recharts";
 import { useRepositories, useRepositoryAnalytics } from "@/hooks/useGitInsight";
 import { gitInsightApi } from "@/services/api/gitInsightApi";
+import { EmptyState, ErrorState, LoadingState } from "@/components/layout/PageState";
+import { toast } from "@/components/ui/sonner";
 
 const tooltipStyle = {
   contentStyle: {
@@ -34,12 +37,27 @@ function downloadBlob(blob: Blob, filename: string) {
 
 const Analytics = () => {
   const repositoriesQuery = useRepositories();
-  const [repoId, setRepoId] = useState("");
-  const [from, setFrom] = useState(new Date(Date.now() - 56 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10));
-  const [to, setTo] = useState(new Date().toISOString().slice(0, 10));
+  const [searchParams, setSearchParams] = useSearchParams();
+
+  const defaultFrom = new Date(Date.now() - 56 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const defaultTo = new Date().toISOString().slice(0, 10);
+
+  const repoId = searchParams.get("repoId") || "";
+  const from = searchParams.get("from") || defaultFrom;
+  const to = searchParams.get("to") || defaultTo;
 
   const selectedRepoId = repoId || repositoriesQuery.data?.[0]?.id;
   const analytics = useRepositoryAnalytics(selectedRepoId, from, to);
+
+  const setParam = (key: string, value?: string | null) => {
+    const next = new URLSearchParams(searchParams);
+    if (!value) {
+      next.delete(key);
+    } else {
+      next.set(key, value);
+    }
+    setSearchParams(next);
+  };
 
   const pieData = useMemo(() => {
     const total = analytics.bugDensity?.totalCount || 0;
@@ -76,7 +94,7 @@ const Analytics = () => {
       <PageHeader
         title="Analytics"
         description="Engineering metrics and performance insights"
-        actions={
+        actions={(
           <div className="flex items-center gap-2">
             <Button
               variant="outline"
@@ -86,6 +104,7 @@ const Analytics = () => {
               onClick={async () => {
                 const blob = await gitInsightApi.exportAnalytics("csv", selectedRepoId!, from, to);
                 downloadBlob(blob, `analytics-${selectedRepoId}.csv`);
+                toast.success("CSV export ready.");
               }}
             >
               <Download className="h-3.5 w-3.5" /> CSV
@@ -98,27 +117,42 @@ const Analytics = () => {
               onClick={async () => {
                 const blob = await gitInsightApi.exportAnalytics("pdf", selectedRepoId!, from, to);
                 downloadBlob(blob, `analytics-${selectedRepoId}.pdf`);
+                toast.success("PDF export ready.");
               }}
             >
               <Download className="h-3.5 w-3.5" /> PDF
             </Button>
           </div>
-        }
+        )}
       />
 
       <div className="flex items-center gap-3 mb-4">
         <select
           className="bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground"
           value={selectedRepoId || ""}
-          onChange={(event) => setRepoId(event.target.value)}
+          onChange={(event) => setParam("repoId", event.target.value)}
         >
           {(repositoriesQuery.data || []).map((repo) => (
             <option key={repo.id} value={repo.id}>{repo.fullName}</option>
           ))}
         </select>
-        <input value={from} onChange={(e) => setFrom(e.target.value)} type="date" className="bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground" />
-        <input value={to} onChange={(e) => setTo(e.target.value)} type="date" className="bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground" />
+        <input value={from} onChange={(e) => setParam("from", e.target.value)} type="date" className="bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground" />
+        <input value={to} onChange={(e) => setParam("to", e.target.value)} type="date" className="bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground" />
       </div>
+
+      {analytics.isLoading && (
+        <div className="mb-4">
+          <LoadingState title="Loading analytics" description="Crunching repository metrics." />
+        </div>
+      )}
+      {analytics.isError && (
+        <div className="mb-4">
+          <ErrorState title="Failed to load analytics" description="Check date range and repository sync health." onRetry={() => analytics.refetchAll()} />
+        </div>
+      )}
+      {!analytics.isLoading && !analytics.isError && !selectedRepoId && (
+        <EmptyState title="No repositories available" description="Add a connection and run sync to populate analytics." />
+      )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         <MetricCard title="Health Score" value={analytics.health ? analytics.health.score.toFixed(1) : "-"} icon={<TrendingUp className="h-4 w-4" />} status="success" />

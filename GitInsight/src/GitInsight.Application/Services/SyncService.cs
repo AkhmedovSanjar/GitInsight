@@ -10,6 +10,16 @@ public sealed class SyncService(ISyncJobRepository jobs) : ISyncService
 {
     public async Task<SyncJobDto> TriggerAsync(Guid tenantId, Guid connectionId, CancellationToken cancellationToken = default)
     {
+        var active = (await jobs.ListByTenantAsync(tenantId, cancellationToken))
+            .Where(x => x.ConnectionId == connectionId && (x.Status == SyncStatus.Pending || x.Status == SyncStatus.Running))
+            .OrderByDescending(x => x.StartedAt ?? DateTimeOffset.MinValue)
+            .FirstOrDefault();
+
+        if (active is not null)
+        {
+            return new SyncJobDto(active.Id, active.Status.ToString(), active.StartedAt, active.CompletedAt, active.ItemsSynced, active.ErrorMessage);
+        }
+
         var job = new SyncJob
         {
             Id = Guid.NewGuid(),

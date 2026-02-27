@@ -106,6 +106,10 @@ export const gitInsightApi = {
         scopes: ["repo", "read:user"],
       },
     }),
+  deactivateConnection: (id: string) =>
+    apiRequest<{ message: string; connectionId: string; cancelledJobs: number }>(`/api/connections/${id}/deactivate`, {
+      method: "POST",
+    }),
 
   listSyncJobs: () => apiRequest<SyncJobDto[]>("/api/sync/jobs"),
   triggerSync: (connectionId: string) =>

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import PageHeader from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import { ArrowRight, Folders, Gauge, Pencil, Plus, Trash2, Users } from "lucide-react";
@@ -34,6 +35,7 @@ type DateRange = { from: string; to: string };
 const chartTypes = ["Bar", "Line", "Area", "StackedBar", "Pie", "Radar", "Contributors", "Velocity"] as const;
 
 const Dashboards = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
   const [mode, setMode] = useState<FormMode>(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
@@ -43,10 +45,12 @@ const Dashboards = () => {
   const [showContributors, setShowContributors] = useState(true);
   const [selectedRepositoryIds, setSelectedRepositoryIds] = useState<string[]>([]);
   const [selectedProjectIds, setSelectedProjectIds] = useState<string[]>([]);
-  const [selectedDashboardId, setSelectedDashboardId] = useState<string>("");
-  const [selectedDashboardIds, setSelectedDashboardIds] = useState<string[]>([]);
+  const [repositoryFilter, setRepositoryFilter] = useState("");
+  const [projectFilter, setProjectFilter] = useState("");
+  const [selectedDashboardId, setSelectedDashboardId] = useState<string>(searchParams.get("active") || "");
+  const [selectedDashboardIds, setSelectedDashboardIds] = useState<string[]>(searchParams.get("board")?.split(",").filter(Boolean) || []);
   const [rangesByDashboard, setRangesByDashboard] = useState<Record<string, DateRange>>({});
-  const [dashboardSearch, setDashboardSearch] = useState("");
+  const [dashboardSearch, setDashboardSearch] = useState(searchParams.get("q") || "");
 
   const dashboardsQuery = useDashboards();
   const repositoriesQuery = useRepositories();
@@ -70,6 +74,20 @@ const Dashboards = () => {
       setSelectedDashboardIds([dashboards[0].id]);
     }
   }, [dashboards, selectedDashboardId]);
+
+  useEffect(() => {
+    const next = new URLSearchParams();
+    if (selectedDashboardId) {
+      next.set("active", selectedDashboardId);
+    }
+    if (selectedDashboardIds.length > 0) {
+      next.set("board", selectedDashboardIds.join(","));
+    }
+    if (dashboardSearch.trim()) {
+      next.set("q", dashboardSearch.trim());
+    }
+    setSearchParams(next, { replace: true });
+  }, [dashboardSearch, selectedDashboardId, selectedDashboardIds, setSearchParams]);
 
   useEffect(() => {
     setRangesByDashboard((current) => {
@@ -112,6 +130,30 @@ const Dashboards = () => {
     () => dashboards.filter((d) => selectedDashboardIds.includes(d.id)),
     [dashboards, selectedDashboardIds]
   );
+  const filteredRepositories = useMemo(() => {
+    const term = repositoryFilter.trim().toLowerCase();
+    if (!term) {
+      return repositories;
+    }
+
+    return repositories.filter((repo) =>
+      repo.fullName.toLowerCase().includes(term) ||
+      (repo.language || "").toLowerCase().includes(term)
+    );
+  }, [repositories, repositoryFilter]);
+
+  const filteredProjects = useMemo(() => {
+    const term = projectFilter.trim().toLowerCase();
+    if (!term) {
+      return projects;
+    }
+
+    return projects.filter((project) =>
+      project.title.toLowerCase().includes(term) ||
+      (project.repositoryFullName || "").toLowerCase().includes(term) ||
+      project.status.toLowerCase().includes(term)
+    );
+  }, [projectFilter, projects]);
 
   const boardMetricsQueries = useQueries({
     queries: selectedDashboardsForBoard.map((d) => ({
@@ -131,6 +173,8 @@ const Dashboards = () => {
     setShowContributors(true);
     setSelectedRepositoryIds([]);
     setSelectedProjectIds([]);
+    setRepositoryFilter("");
+    setProjectFilter("");
   };
 
   const toggleSelection = (current: string[], id: string, setter: (next: string[]) => void) => {
@@ -210,25 +254,43 @@ const Dashboards = () => {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div className="rounded-md border border-border p-3">
-              <div className="text-xs text-muted-foreground mb-2">Select repositories</div>
+              <div className="text-xs text-muted-foreground mb-2">Select repositories ({selectedRepositoryIds.length})</div>
+              <input
+                value={repositoryFilter}
+                onChange={(e) => setRepositoryFilter(e.target.value)}
+                placeholder="Search repositories..."
+                className="w-full bg-input border border-border rounded-md px-2 py-1.5 text-xs text-foreground mb-2"
+              />
               <div className="max-h-40 overflow-auto space-y-1">
-                {repositories.map((repo) => (
+                {filteredRepositories.map((repo) => (
                   <label key={repo.id} className="flex items-center gap-2 text-sm text-foreground">
                     <input type="checkbox" checked={selectedRepositoryIds.includes(repo.id)} onChange={() => toggleSelection(selectedRepositoryIds, repo.id, setSelectedRepositoryIds)} />
                     {repo.fullName}
                   </label>
                 ))}
+                {filteredRepositories.length === 0 && (
+                  <div className="text-xs text-muted-foreground">No repositories match your search.</div>
+                )}
               </div>
             </div>
             <div className="rounded-md border border-border p-3">
-              <div className="text-xs text-muted-foreground mb-2">Select projects</div>
+              <div className="text-xs text-muted-foreground mb-2">Select projects ({selectedProjectIds.length})</div>
+              <input
+                value={projectFilter}
+                onChange={(e) => setProjectFilter(e.target.value)}
+                placeholder="Search projects..."
+                className="w-full bg-input border border-border rounded-md px-2 py-1.5 text-xs text-foreground mb-2"
+              />
               <div className="max-h-40 overflow-auto space-y-1">
-                {projects.map((project) => (
+                {filteredProjects.map((project) => (
                   <label key={project.id} className="flex items-center gap-2 text-sm text-foreground">
                     <input type="checkbox" checked={selectedProjectIds.includes(project.id)} onChange={() => toggleSelection(selectedProjectIds, project.id, setSelectedProjectIds)} />
                     {project.title}
                   </label>
                 ))}
+                {filteredProjects.length === 0 && (
+                  <div className="text-xs text-muted-foreground">No projects match your search.</div>
+                )}
               </div>
             </div>
           </div>
@@ -459,12 +521,6 @@ const Dashboards = () => {
           );
         })}
       </div>
-
-      {selectedDashboardsForBoard.length === 0 && (
-        <div className="glass-panel rounded-lg p-6 text-sm text-muted-foreground">
-          Select one or more dashboards using the `Board` checkbox to display multiple chart panels.
-        </div>
-      )}
 
       {(dashboardsQuery.isLoading || repositoriesQuery.isLoading || projectsQuery.isLoading) && (
         <div className="text-sm text-muted-foreground mt-3">Loading dashboards data...</div>

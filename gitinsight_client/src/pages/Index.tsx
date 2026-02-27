@@ -40,6 +40,10 @@ const Overview = () => {
   })), [repositoriesQuery.data]);
 
   const recentSync = useMemo(() => (syncJobsQuery.data || []).slice(0, 5), [syncJobsQuery.data]);
+  const hasActiveSync = (syncJobsQuery.data || []).some((job) => {
+    const status = job.status.toLowerCase();
+    return status === "pending" || status === "running";
+  });
 
   const openIssues = analytics.workload.reduce((sum, item) => sum + item.openIssues, 0);
   const reposSynced = syncJobsQuery.data?.filter((job) => job.status.toLowerCase() === "completed").length || 0;
@@ -55,10 +59,15 @@ const Overview = () => {
               variant="outline"
               size="sm"
               className="gap-1.5"
-              disabled={triggerSync.isPending || !connectionsQuery.data?.[0]?.id}
+              disabled={triggerSync.isPending || !connectionsQuery.data?.[0]?.id || hasActiveSync}
               onClick={async () => {
                 const connectionId = connectionsQuery.data?.[0]?.id;
                 if (connectionId) {
+                  if (hasActiveSync) {
+                    setSyncError("A sync is already running. Wait for it to finish or cancel it first.");
+                    return;
+                  }
+
                   try {
                     setSyncError(null);
                     await triggerSync.mutateAsync(connectionId);

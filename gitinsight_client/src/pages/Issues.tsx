@@ -1,37 +1,87 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQueries } from "@tanstack/react-query";
+import { useSearchParams } from "react-router-dom";
 import PageHeader from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
-import { Search, CircleDot, Bug, Layers } from "lucide-react";
+import { Search, CircleDot, Bug, Layers, ArrowDownAZ, ArrowUpAZ } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { gitInsightApi } from "@/services/api/gitInsightApi";
 import { useRepositories } from "@/hooks/useGitInsight";
+import { EmptyState, ErrorState, LoadingState } from "@/components/layout/PageState";
 
 type FilterType = "all" | "open" | "closed";
+type SortField = "title" | "repoFullName" | "authorLogin" | "updatedAt";
+
+const PAGE_SIZE = 20;
 
 const Issues = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
   const repositoriesQuery = useRepositories();
   const repositories = repositoriesQuery.data || [];
-  const [filter, setFilter] = useState<FilterType>("all");
-  const [issueSearch, setIssueSearch] = useState("");
-  const [repoSearch, setRepoSearch] = useState("");
-  const [selectedRepoIds, setSelectedRepoIds] = useState<string[]>([]);
-  const [showRepoPicker, setShowRepoPicker] = useState(false);
   const [initializedRepos, setInitializedRepos] = useState(false);
 
+  const filter = (searchParams.get("filter") as FilterType) || "all";
+  const issueSearch = searchParams.get("q") || "";
+  const repoSearch = searchParams.get("rq") || "";
+  const showRepoPicker = searchParams.get("picker") === "1";
+  const sortField = (searchParams.get("sort") as SortField) || "updatedAt";
+  const sortAsc = searchParams.get("asc") === "1";
+  const page = Number(searchParams.get("page") || "1");
+
+  const selectedRepoIds = useMemo(() => {
+    const raw = searchParams.get("repos");
+    return raw ? raw.split(",").filter(Boolean) : [];
+  }, [searchParams]);
+
   useEffect(() => {
-    if (!initializedRepos && repositories.length > 0) {
-      setSelectedRepoIds(repositories.map((r) => r.id));
+    if (!initializedRepos && repositories.length > 0 && selectedRepoIds.length === 0) {
+      const next = new URLSearchParams(searchParams);
+      next.set("repos", repositories.map((r) => r.id).join(","));
+      setSearchParams(next, { replace: true });
       setInitializedRepos(true);
     }
-  }, [initializedRepos, repositories]);
+  }, [initializedRepos, repositories, searchParams, selectedRepoIds.length, setSearchParams]);
+
+  const updateParam = (key: string, value?: string | null) => {
+    const next = new URLSearchParams(searchParams);
+    if (!value) {
+      next.delete(key);
+    } else {
+      next.set(key, value);
+    }
+    if (key !== "page") {
+      next.set("page", "1");
+    }
+    setSearchParams(next);
+  };
+
+  const setSelectedRepoIds = (ids: string[]) => {
+    updateParam("repos", ids.length ? ids.join(",") : null);
+  };
+
+  const toggleSort = (field: SortField) => {
+    const next = new URLSearchParams(searchParams);
+    const currentField = (next.get("sort") as SortField) || "updatedAt";
+    const currentAsc = next.get("asc") === "1";
+    if (currentField === field) {
+      if (currentAsc) {
+        next.delete("asc");
+      } else {
+        next.set("asc", "1");
+      }
+    } else {
+      next.set("sort", field);
+      next.delete("asc");
+    }
+    next.set("page", "1");
+    setSearchParams(next);
+  };
 
   const visibleRepos = useMemo(() => {
     const term = repoSearch.trim().toLowerCase();
     if (!term) {
       return repositories;
     }
-
     return repositories.filter((r) => r.fullName.toLowerCase().includes(term));
   }, [repositories, repoSearch]);
 
@@ -69,6 +119,21 @@ const Issues = () => {
       });
   }, [allIssues, filter, issueSearch]);
 
+  const sortedIssues = useMemo(() => {
+    const list = [...filteredIssues];
+    list.sort((a, b) => {
+      const left = a[sortField];
+      const right = b[sortField];
+      const result = String(left ?? "").localeCompare(String(right ?? ""), undefined, { numeric: true, sensitivity: "base" });
+      return sortAsc ? result : -result;
+    });
+    return list;
+  }, [filteredIssues, sortAsc, sortField]);
+
+  const totalPages = Math.max(1, Math.ceil(sortedIssues.length / PAGE_SIZE));
+  const currentPage = Math.min(Math.max(page, 1), totalPages);
+  const pagedIssues = sortedIssues.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
+
   const counts = useMemo(() => {
     const isBug = (title: string) => title.toLowerCase().includes("bug");
     const total = allIssues.length;
@@ -82,11 +147,13 @@ const Issues = () => {
   }, [allIssues]);
 
   const toggleRepo = (id: string) => {
-    setSelectedRepoIds((current) => current.includes(id) ? current.filter((x) => x !== id) : [...current, id]);
+    const next = selectedRepoIds.includes(id) ? selectedRepoIds.filter((x) => x !== id) : [...selectedRepoIds, id];
+    setSelectedRepoIds(next);
   };
 
   const loading = repositoriesQuery.isLoading || issueQueries.some((q) => q.isLoading);
   const error = repositoriesQuery.isError || issueQueries.some((q) => q.isError);
+  const sortIcon = sortAsc ? <ArrowUpAZ className="h-3.5 w-3.5" /> : <ArrowDownAZ className="h-3.5 w-3.5" />;
 
   return (
     <div className="animate-slide-in">
@@ -104,7 +171,7 @@ const Issues = () => {
 
         <div className="glass-panel rounded-lg p-3 flex flex-wrap items-center gap-2">
           <div className="flex items-center gap-2">
-            <Button size="sm" variant="outline" onClick={() => setShowRepoPicker((v) => !v)}>
+            <Button size="sm" variant="outline" onClick={() => updateParam("picker", showRepoPicker ? null : "1")}>
               <Layers className="h-3.5 w-3.5 mr-1" /> Repositories ({selectedRepoIds.length})
             </Button>
             <Button size="sm" variant="outline" onClick={() => setSelectedRepoIds(repositories.map((r) => r.id))}>All</Button>
@@ -115,7 +182,7 @@ const Issues = () => {
             <Search className="h-3.5 w-3.5 text-muted-foreground" />
             <input
               value={issueSearch}
-              onChange={(event) => setIssueSearch(event.target.value)}
+              onChange={(event) => updateParam("q", event.target.value || null)}
               type="text"
               placeholder="Search issues, repo, author..."
               className="bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none w-64"
@@ -126,7 +193,7 @@ const Issues = () => {
             {(["all", "open", "closed"] as const).map((f) => (
               <button
                 key={f}
-                onClick={() => setFilter(f)}
+                onClick={() => updateParam("filter", f)}
                 className={cn(
                   "px-3 py-1.5 rounded text-xs font-medium transition-colors capitalize",
                   filter === f ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground"
@@ -144,7 +211,7 @@ const Issues = () => {
               <Search className="h-3.5 w-3.5 text-muted-foreground" />
               <input
                 value={repoSearch}
-                onChange={(event) => setRepoSearch(event.target.value)}
+                onChange={(event) => updateParam("rq", event.target.value || null)}
                 type="text"
                 placeholder="Search repositories..."
                 className="bg-input border border-border rounded-md px-3 py-1.5 text-sm text-foreground w-72"
@@ -162,43 +229,80 @@ const Issues = () => {
         )}
       </div>
 
-      {loading && <div className="text-sm text-muted-foreground mb-3">Loading issues...</div>}
-      {error && <div className="text-sm text-destructive mb-3">Failed to load issues.</div>}
+      {loading && (
+        <div className="mb-3">
+          <LoadingState title="Loading issues" description="Reading issue streams for selected repositories." />
+        </div>
+      )}
+      {error && (
+        <div className="mb-3">
+          <ErrorState title="Failed to load issues" description="Try refreshing repositories and sync jobs." onRetry={() => repositoriesQuery.refetch()} />
+        </div>
+      )}
 
-      <div className="glass-panel rounded-lg overflow-hidden">
-        <table className="w-full">
-          <thead>
-            <tr className="border-b border-border/50">
-              <th className="text-left text-xs font-medium text-muted-foreground px-5 py-2.5">Issue</th>
-              <th className="text-left text-xs font-medium text-muted-foreground px-5 py-2.5">Repository</th>
-              <th className="text-left text-xs font-medium text-muted-foreground px-5 py-2.5">Author</th>
-              <th className="text-right text-xs font-medium text-muted-foreground px-5 py-2.5">Updated</th>
-            </tr>
-          </thead>
-          <tbody>
-            {filteredIssues.map((issue) => (
-              <tr key={`${issue.repoId}:${issue.id}`} className="border-b border-border/30 hover:bg-accent/30 transition-colors">
-                <td className="px-5 py-3">
-                  <div className="flex items-center gap-2">
-                    <CircleDot className={cn("h-4 w-4", issue.state.toLowerCase() === "open" ? "text-success" : "text-muted-foreground")} />
-                    <div className="min-w-0">
-                      <div className="text-sm text-foreground truncate">{issue.title}</div>
-                      <div className="text-xs text-muted-foreground font-mono">#{issue.number}</div>
-                    </div>
-                    {issue.title.toLowerCase().includes("bug") && <Bug className="h-3.5 w-3.5 text-warning" />}
-                  </div>
-                </td>
-                <td className="px-5 py-3 text-sm text-muted-foreground">{issue.repoFullName}</td>
-                <td className="px-5 py-3 text-sm text-muted-foreground">{issue.authorLogin || "unknown"}</td>
-                <td className="px-5 py-3 text-right text-xs text-muted-foreground">{new Date(issue.updatedAt).toLocaleString()}</td>
+      {!loading && !error && sortedIssues.length === 0 && (
+        <EmptyState title="No issues found" description="Adjust filters or select additional repositories." />
+      )}
+
+      {sortedIssues.length > 0 && (
+        <div className="glass-panel rounded-lg overflow-hidden">
+          <table className="w-full">
+            <thead>
+              <tr className="border-b border-border/50">
+                <th className="text-left text-xs font-medium text-muted-foreground px-5 py-2.5">
+                  <button className="inline-flex items-center gap-1" onClick={() => toggleSort("title")}>
+                    Issue {sortField === "title" && sortIcon}
+                  </button>
+                </th>
+                <th className="text-left text-xs font-medium text-muted-foreground px-5 py-2.5">
+                  <button className="inline-flex items-center gap-1" onClick={() => toggleSort("repoFullName")}>
+                    Repository {sortField === "repoFullName" && sortIcon}
+                  </button>
+                </th>
+                <th className="text-left text-xs font-medium text-muted-foreground px-5 py-2.5">
+                  <button className="inline-flex items-center gap-1" onClick={() => toggleSort("authorLogin")}>
+                    Author {sortField === "authorLogin" && sortIcon}
+                  </button>
+                </th>
+                <th className="text-right text-xs font-medium text-muted-foreground px-5 py-2.5">
+                  <button className="inline-flex items-center gap-1" onClick={() => toggleSort("updatedAt")}>
+                    Updated {sortField === "updatedAt" && sortIcon}
+                  </button>
+                </th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-        {filteredIssues.length === 0 && (
-          <div className="px-5 py-6 text-sm text-muted-foreground">No issues for current repository selection/filters.</div>
-        )}
-      </div>
+            </thead>
+            <tbody>
+              {pagedIssues.map((issue) => (
+                <tr key={`${issue.repoId}:${issue.id}`} className="border-b border-border/30 hover:bg-accent/30 transition-colors">
+                  <td className="px-5 py-3">
+                    <div className="flex items-center gap-2">
+                      <CircleDot className={cn("h-4 w-4", issue.state.toLowerCase() === "open" ? "text-success" : "text-muted-foreground")} />
+                      <div className="min-w-0">
+                        <div className="text-sm text-foreground truncate">{issue.title}</div>
+                        <div className="text-xs text-muted-foreground font-mono">#{issue.number}</div>
+                      </div>
+                      {issue.title.toLowerCase().includes("bug") && <Bug className="h-3.5 w-3.5 text-warning" />}
+                    </div>
+                  </td>
+                  <td className="px-5 py-3 text-sm text-muted-foreground">{issue.repoFullName}</td>
+                  <td className="px-5 py-3 text-sm text-muted-foreground">{issue.authorLogin || "unknown"}</td>
+                  <td className="px-5 py-3 text-right text-xs text-muted-foreground">{new Date(issue.updatedAt).toLocaleString()}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <div className="flex items-center justify-between px-5 py-3 border-t border-border/50">
+            <div className="text-xs text-muted-foreground">
+              Showing {(currentPage - 1) * PAGE_SIZE + 1}-{Math.min(currentPage * PAGE_SIZE, sortedIssues.length)} of {sortedIssues.length}
+            </div>
+            <div className="flex items-center gap-2">
+              <Button size="sm" variant="outline" disabled={currentPage <= 1} onClick={() => updateParam("page", String(currentPage - 1))}>Prev</Button>
+              <span className="text-xs text-muted-foreground">Page {currentPage}/{totalPages}</span>
+              <Button size="sm" variant="outline" disabled={currentPage >= totalPages} onClick={() => updateParam("page", String(currentPage + 1))}>Next</Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

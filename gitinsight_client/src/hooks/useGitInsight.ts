@@ -160,6 +160,22 @@ export function useCreateConnection() {
   });
 }
 
+export function useDeactivateConnection() {
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: (id: string) => gitInsightApi.deactivateConnection(id),
+    onSuccess: async () => {
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["connections"] }),
+        queryClient.invalidateQueries({ queryKey: ["syncJobs"] }),
+        queryClient.invalidateQueries({ queryKey: ["repositories"] }),
+        queryClient.invalidateQueries({ queryKey: ["projects"] }),
+      ]);
+    },
+  });
+}
+
 export function useRepositoryIssues(repoId?: string) {
   const scopeKey = useDataScopeKey();
   return useQuery({

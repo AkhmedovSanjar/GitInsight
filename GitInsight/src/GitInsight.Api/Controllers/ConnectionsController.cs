@@ -10,7 +10,11 @@ namespace GitInsight.Api.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/connections")]
-public sealed class ConnectionsController(IGitHubConnectionRepository connections, ITenantContext tenantContext, IEncryptionService encryptionService) : ControllerBase
+public sealed class ConnectionsController(
+    IGitHubConnectionRepository connections,
+    ISyncJobRepository syncJobs,
+    ITenantContext tenantContext,
+    IEncryptionService encryptionService) : ControllerBase
 {
     [HttpPost]
     public async Task<ActionResult<ConnectionDto>> Create([FromBody] CreateConnectionRequest request, CancellationToken cancellationToken)
@@ -57,8 +61,57 @@ public sealed class ConnectionsController(IGitHubConnectionRepository connection
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
+        if (tenantContext.TenantId == Guid.Empty)
+        {
+            return BadRequest("Missing tenant context. Provide X-Tenant-Id header.");
+        }
+
+        await CancelActiveJobsAsync(id, cancellationToken);
         await connections.DeleteAsync(id, cancellationToken);
         return NoContent();
+    }
+
+    [HttpPost("{id:guid}/deactivate")]
+    public async Task<IActionResult> Deactivate(Guid id, CancellationToken cancellationToken)
+    {
+        if (tenantContext.TenantId == Guid.Empty)
+        {
+            return BadRequest("Missing tenant context. Provide X-Tenant-Id header.");
+        }
+
+        var connection = await connections.GetByIdAsync(id, cancellationToken);
+        if (connection is null)
+        {
+            return NotFound("Connection not found.");
+        }
+
+        var cancelledJobs = await CancelActiveJobsAsync(id, cancellationToken);
+        await connections.DeleteAsync(id, cancellationToken);
+
+        return Ok(new
+        {
+            Message = "Sync deactivated. Connection removed and active jobs cancelled.",
+            ConnectionId = id,
+            CancelledJobs = cancelledJobs
+        });
+    }
+
+    private async Task<int> CancelActiveJobsAsync(Guid connectionId, CancellationToken cancellationToken)
+    {
+        var jobs = await syncJobs.ListByTenantAsync(tenantContext.TenantId, cancellationToken);
+        var active = jobs
+            .Where(x => x.ConnectionId == connectionId && (x.Status == SyncStatus.Pending || x.Status == SyncStatus.Running))
+            .ToList();
+
+        foreach (var job in active)
+        {
+            job.Status = SyncStatus.Cancelled;
+            job.CompletedAt = DateTimeOffset.UtcNow;
+            job.ErrorMessage = "Cancelled because the sync connection was deactivated.";
+            await syncJobs.UpdateAsync(job, cancellationToken);
+        }
+
+        return active.Count;
     }
 }
 

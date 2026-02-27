@@ -1,6 +1,18 @@
 import PageHeader from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { useState } from "react";
 import { useActivatePendingUser, useAdminUsers, useDeactivateUser, useDeleteUserWithData, usePendingUsers } from "@/hooks/useGitInsight";
+import { toast } from "@/components/ui/sonner";
 
 const AdminPendingUsers = () => {
   const pending = usePendingUsers();
@@ -8,6 +20,7 @@ const AdminPendingUsers = () => {
   const activate = useActivatePendingUser();
   const deactivate = useDeactivateUser();
   const deleteUser = useDeleteUserWithData();
+  const [pendingDeleteUserId, setPendingDeleteUserId] = useState<string | null>(null);
 
   return (
     <div className="animate-slide-in">
@@ -88,11 +101,7 @@ const AdminPendingUsers = () => {
                       size="sm"
                       variant="destructive"
                       disabled={deleteUser.isPending}
-                      onClick={async () => {
-                        if (window.confirm(`Delete ${user.username} and tenant data?`)) {
-                          await deleteUser.mutateAsync(user.id);
-                        }
-                      }}
+                      onClick={() => setPendingDeleteUserId(user.id)}
                     >
                       Delete + Data
                     </Button>
@@ -106,6 +115,38 @@ const AdminPendingUsers = () => {
           <div className="px-5 py-5 text-sm text-muted-foreground">No users.</div>
         )}
       </div>
+
+      <AlertDialog open={Boolean(pendingDeleteUserId)} onOpenChange={(open) => !open && setPendingDeleteUserId(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete User And Tenant Data?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This permanently removes the user and related tenant data.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={async () => {
+                if (!pendingDeleteUserId) {
+                  return;
+                }
+
+                try {
+                  await deleteUser.mutateAsync(pendingDeleteUserId);
+                  toast.success("User and data deleted.");
+                } catch (error) {
+                  toast.error(error instanceof Error ? error.message : "Delete failed.");
+                } finally {
+                  setPendingDeleteUserId(null);
+                }
+              }}
+            >
+              Delete
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

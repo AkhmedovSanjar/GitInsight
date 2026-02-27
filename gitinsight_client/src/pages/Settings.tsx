@@ -1,10 +1,21 @@
 import PageHeader from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { toast } from "@/components/ui/sonner";
 import { Building2, Link2, Shield, FileText, Save, CheckCircle2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useState } from "react";
 import { useAppConfigStore } from "@/store/useAppConfigStore";
-import { useConnections, useCreateConnection } from "@/hooks/useGitInsight";
+import { useConnections, useCreateConnection, useDeactivateConnection } from "@/hooks/useGitInsight";
 
 const tabs = [
   { id: "general", label: "General", icon: Building2 },
@@ -25,9 +36,11 @@ const Settings = () => {
 
   const connectionsQuery = useConnections();
   const createConnection = useCreateConnection();
+  const deactivateConnection = useDeactivateConnection();
   const [githubToken, setGithubToken] = useState("");
   const [githubLogin, setGithubLogin] = useState("");
   const [connectionNotice, setConnectionNotice] = useState<string | null>(null);
+  const [pendingDeactivateConnectionId, setPendingDeactivateConnectionId] = useState<string | null>(null);
 
   return (
     <div className="animate-slide-in">
@@ -140,7 +153,19 @@ const Settings = () => {
                       <div className="text-xs text-muted-foreground">@{connection.gitHubLogin} · scopes {connection.scopes.join(", ") || "none"}</div>
                     </div>
                   </div>
-                  <div className="text-xs text-muted-foreground">{new Date(connection.createdAt).toLocaleString()}</div>
+                  <div className="flex items-center gap-3">
+                    <div className="text-xs text-muted-foreground">{new Date(connection.createdAt).toLocaleString()}</div>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={deactivateConnection.isPending}
+                      onClick={async () => {
+                        setPendingDeactivateConnectionId(connection.id);
+                      }}
+                    >
+                      Deactivate Sync
+                    </Button>
+                  </div>
                 </div>
               ))}
               {connectionsQuery.isLoading && <div className="text-sm text-muted-foreground">Loading connections...</div>}
@@ -165,6 +190,41 @@ const Settings = () => {
           )}
         </div>
       </div>
+
+      <AlertDialog open={Boolean(pendingDeactivateConnectionId)} onOpenChange={(open) => !open && setPendingDeactivateConnectionId(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Deactivate Sync Connection?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will remove the selected connection and cancel any active jobs using it.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={async () => {
+                if (!pendingDeactivateConnectionId) {
+                  return;
+                }
+
+                try {
+                  await deactivateConnection.mutateAsync(pendingDeactivateConnectionId);
+                  setConnectionNotice("Sync deactivated for selected connection.");
+                  toast.success("Connection deactivated.");
+                } catch (error) {
+                  const message = error instanceof Error ? error.message : "Unable to deactivate sync.";
+                  setConnectionNotice(message);
+                  toast.error(message);
+                } finally {
+                  setPendingDeactivateConnectionId(null);
+                }
+              }}
+            >
+              Deactivate
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 };

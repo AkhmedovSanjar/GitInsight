@@ -23,13 +23,20 @@ public sealed class SyncExecutionService(
         var job = await syncJobs.GetByIdAsync(jobId, cancellationToken)
             ?? throw new InvalidOperationException("Sync job not found.");
 
-        if (job.Status is SyncStatus.Cancelled or SyncStatus.Completed)
+        if (job.Status is SyncStatus.Cancelled or SyncStatus.Completed or SyncStatus.Running)
         {
             return;
         }
 
-        var connection = await connections.GetByIdAsync(job.ConnectionId, cancellationToken)
-            ?? throw new InvalidOperationException("GitHub connection not found.");
+        var connection = await connections.GetByIdAsync(job.ConnectionId, cancellationToken);
+        if (connection is null)
+        {
+            job.Status = SyncStatus.Cancelled;
+            job.CompletedAt = DateTimeOffset.UtcNow;
+            job.ErrorMessage = "Sync connection is inactive or deleted.";
+            await syncJobs.UpdateAsync(job, cancellationToken);
+            return;
+        }
 
         var since = connection.LastSyncAt;
         string token;

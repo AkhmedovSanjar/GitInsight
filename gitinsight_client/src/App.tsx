@@ -21,10 +21,14 @@ const queryClient = new QueryClient();
 
 const ProtectedLayout = () => {
   const token = useAuthStore((s) => s.accessToken);
+  const role = useAuthStore((s) => s.role);
+  const isPlatformAdmin = useAuthStore((s) => s.isPlatformAdmin);
 
   if (!token) {
     return <Navigate to="/login" replace />;
   }
+
+  const canAccessAdminQueue = role === "Admin" || isPlatformAdmin;
 
   return (
     <AppShell>
@@ -37,7 +41,7 @@ const ProtectedLayout = () => {
         <Route path="/analytics" element={<Analytics />} />
         <Route path="/sync" element={<SyncJobs />} />
         <Route path="/settings" element={<Settings />} />
-        <Route path="/admin/pending-users" element={<AdminPendingUsers />} />
+        <Route path="/admin/pending-users" element={canAccessAdminQueue ? <AdminPendingUsers /> : <Navigate to="/" replace />} />
         <Route path="*" element={<NotFound />} />
       </Routes>
     </AppShell>

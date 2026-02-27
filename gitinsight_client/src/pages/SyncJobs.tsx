@@ -1,7 +1,8 @@
 import PageHeader from "@/components/layout/PageHeader";
 import StatusBadge from "@/components/data-display/StatusBadge";
 import { Button } from "@/components/ui/button";
-import { RefreshCw, Clock, CheckCircle2, XCircle, AlertTriangle } from "lucide-react";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { RefreshCw, Clock, CheckCircle2, XCircle, AlertTriangle, Activity, ShieldCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useCancelSync, useConnections, useSyncJobs, useTriggerSync } from "@/hooks/useGitInsight";
 import { useState } from "react";
@@ -12,8 +13,45 @@ const SyncJobs = () => {
   const triggerSync = useTriggerSync();
   const cancelSync = useCancelSync();
   const [actionError, setActionError] = useState<string | null>(null);
+  const [selectedJobId, setSelectedJobId] = useState<string | null>(null);
 
   const jobs = jobsQuery.data || [];
+  const hasActiveSync = jobs.some((x) => {
+    const status = x.status.toLowerCase();
+    return status === "pending" || status === "running";
+  });
+  const selectedJob = jobs.find((x) => x.id === selectedJobId) || null;
+
+  const finishedJobs = jobs.filter((x) => {
+    const status = x.status.toLowerCase();
+    return status === "completed" || status === "failed" || status === "cancelled";
+  });
+  const completedJobs = jobs.filter((x) => x.status.toLowerCase() === "completed");
+  const failedJobs = jobs.filter((x) => x.status.toLowerCase() === "failed");
+  const lastSuccess = completedJobs
+    .filter((x) => x.completedAt)
+    .sort((a, b) => new Date(b.completedAt || 0).getTime() - new Date(a.completedAt || 0).getTime())[0];
+  const lastFailure = failedJobs
+    .filter((x) => x.completedAt)
+    .sort((a, b) => new Date(b.completedAt || 0).getTime() - new Date(a.completedAt || 0).getTime())[0];
+
+  const successRate = finishedJobs.length > 0
+    ? Math.round((completedJobs.length / finishedJobs.length) * 100)
+    : 0;
+  const avgDurationMinutes = completedJobs
+    .map((x) => {
+      if (!x.startedAt || !x.completedAt) {
+        return null;
+      }
+
+      const durationMs = new Date(x.completedAt).getTime() - new Date(x.startedAt).getTime();
+      return durationMs > 0 ? durationMs / 60000 : null;
+    })
+    .filter((x): x is number => x !== null);
+  const avgDuration = avgDurationMinutes.length > 0
+    ? `${(avgDurationMinutes.reduce((sum, n) => sum + n, 0) / avgDurationMinutes.length).toFixed(1)}m`
+    : "-";
+
   const counts = {
     completed: jobs.filter((x) => x.status.toLowerCase() === "completed").length,
     running: jobs.filter((x) => x.status.toLowerCase() === "running" || x.status.toLowerCase() === "pending").length,
@@ -30,10 +68,15 @@ const SyncJobs = () => {
           <Button
             size="sm"
             className="gap-1.5"
-            disabled={triggerSync.isPending || !connectionsQuery.data?.[0]?.id}
+            disabled={triggerSync.isPending || !connectionsQuery.data?.[0]?.id || hasActiveSync}
             onClick={async () => {
               const connectionId = connectionsQuery.data?.[0]?.id;
               if (connectionId) {
+                if (hasActiveSync) {
+                  setActionError("A sync is already running. Wait for it to finish or cancel it first.");
+                  return;
+                }
+
                 try {
                   setActionError(null);
                   await triggerSync.mutateAsync(connectionId);
@@ -72,6 +115,37 @@ const SyncJobs = () => {
         ))}
       </div>
 
+      <div className="glass-panel rounded-lg p-4 mb-6">
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="text-sm font-medium text-foreground">Sync Health</h3>
+          <div className="text-xs text-muted-foreground">Based on {finishedJobs.length} finished jobs</div>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+          <div className="rounded-md border border-border bg-accent/30 p-3">
+            <div className="text-xs text-muted-foreground mb-1">Success Rate</div>
+            <div className="text-xl font-semibold text-foreground">{successRate}%</div>
+          </div>
+          <div className="rounded-md border border-border bg-accent/30 p-3">
+            <div className="text-xs text-muted-foreground mb-1">Avg Duration</div>
+            <div className="text-xl font-semibold text-foreground">{avgDuration}</div>
+          </div>
+          <div className="rounded-md border border-border bg-accent/30 p-3">
+            <div className="text-xs text-muted-foreground mb-1">Last Success</div>
+            <div className="text-sm font-medium text-foreground">{lastSuccess?.completedAt ? new Date(lastSuccess.completedAt).toLocaleString() : "-"}</div>
+          </div>
+          <div className="rounded-md border border-border bg-accent/30 p-3">
+            <div className="text-xs text-muted-foreground mb-1">Last Failure</div>
+            <div className="text-sm font-medium text-foreground">{lastFailure?.completedAt ? new Date(lastFailure.completedAt).toLocaleString() : "-"}</div>
+          </div>
+        </div>
+        {lastFailure?.errorMessage && (
+          <div className="mt-3 text-xs text-warning flex items-start gap-2">
+            <AlertTriangle className="h-4 w-4 mt-0.5" />
+            <span>{lastFailure.errorMessage}</span>
+          </div>
+        )}
+      </div>
+
       <div className="glass-panel rounded-lg overflow-hidden">
         <div className="px-5 py-3 border-b border-border">
           <h3 className="text-sm font-medium text-foreground">Sync Jobs</h3>
@@ -100,16 +174,21 @@ const SyncJobs = () => {
                   <td className="px-5 py-3 text-right"><span className="text-xs text-muted-foreground">{j.startedAt ? new Date(j.startedAt).toLocaleString() : "-"}</span></td>
                   <td className="px-5 py-3 text-right"><span className="text-xs text-muted-foreground">{j.errorMessage || "-"}</span></td>
                   <td className="px-5 py-3 text-right">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={status === "completed" || status === "cancelled" || cancelSync.isPending}
-                      onClick={async () => {
-                        await cancelSync.mutateAsync(j.id);
-                      }}
-                    >
-                      Cancel
-                    </Button>
+                    <div className="flex items-center justify-end gap-2">
+                      <Button variant="outline" size="sm" onClick={() => setSelectedJobId(j.id)}>
+                        Details
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={status === "completed" || status === "cancelled" || cancelSync.isPending}
+                        onClick={async () => {
+                          await cancelSync.mutateAsync(j.id);
+                        }}
+                      >
+                        Cancel
+                      </Button>
+                    </div>
                   </td>
                 </tr>
               );
@@ -123,6 +202,57 @@ const SyncJobs = () => {
           </div>
         )}
       </div>
+
+      <Sheet open={Boolean(selectedJob)} onOpenChange={(open) => setSelectedJobId(open ? selectedJobId : null)}>
+        <SheetContent side="right" className="w-[560px] sm:w-[560px]">
+          <SheetHeader>
+            <SheetTitle>Sync Job Details</SheetTitle>
+            <SheetDescription>Inspect status, timing, and error context for this sync run.</SheetDescription>
+          </SheetHeader>
+
+          {selectedJob && (
+            <div className="mt-6 space-y-4">
+              <div className="rounded-md border border-border bg-accent/30 p-4">
+                <div className="text-xs text-muted-foreground mb-1">Job ID</div>
+                <div className="text-sm font-mono text-foreground break-all">{selectedJob.id}</div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="rounded-md border border-border bg-accent/30 p-3">
+                  <div className="text-xs text-muted-foreground mb-1 flex items-center gap-1"><Activity className="h-3.5 w-3.5" /> Status</div>
+                  <div className="text-sm font-medium text-foreground">{selectedJob.status}</div>
+                </div>
+                <div className="rounded-md border border-border bg-accent/30 p-3">
+                  <div className="text-xs text-muted-foreground mb-1 flex items-center gap-1"><ShieldCheck className="h-3.5 w-3.5" /> Items Synced</div>
+                  <div className="text-sm font-medium text-foreground">{selectedJob.itemsSynced}</div>
+                </div>
+                <div className="rounded-md border border-border bg-accent/30 p-3">
+                  <div className="text-xs text-muted-foreground mb-1">Started At</div>
+                  <div className="text-sm font-medium text-foreground">{selectedJob.startedAt ? new Date(selectedJob.startedAt).toLocaleString() : "-"}</div>
+                </div>
+                <div className="rounded-md border border-border bg-accent/30 p-3">
+                  <div className="text-xs text-muted-foreground mb-1">Completed At</div>
+                  <div className="text-sm font-medium text-foreground">{selectedJob.completedAt ? new Date(selectedJob.completedAt).toLocaleString() : "-"}</div>
+                </div>
+              </div>
+
+              <div className="rounded-md border border-border bg-accent/30 p-4">
+                <div className="text-xs text-muted-foreground mb-1">Duration</div>
+                <div className="text-sm font-medium text-foreground">
+                  {selectedJob.startedAt && selectedJob.completedAt
+                    ? `${((new Date(selectedJob.completedAt).getTime() - new Date(selectedJob.startedAt).getTime()) / 1000).toFixed(1)}s`
+                    : "-"}
+                </div>
+              </div>
+
+              <div className="rounded-md border border-border bg-accent/30 p-4">
+                <div className="text-xs text-muted-foreground mb-1">Error Message</div>
+                <div className="text-sm text-foreground whitespace-pre-wrap break-words">{selectedJob.errorMessage || "-"}</div>
+              </div>
+            </div>
+          )}
+        </SheetContent>
+      </Sheet>
     </div>
   );
 };
