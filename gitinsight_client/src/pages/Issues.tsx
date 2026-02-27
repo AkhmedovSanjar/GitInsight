@@ -278,7 +278,13 @@ const Issues = () => {
                     <div className="flex items-center gap-2">
                       <CircleDot className={cn("h-4 w-4", issue.state.toLowerCase() === "open" ? "text-success" : "text-muted-foreground")} />
                       <div className="min-w-0">
-                        <div className="text-sm text-foreground truncate">{issue.title}</div>
+                        {issue.url ? (
+                          <a href={issue.url} target="_blank" rel="noreferrer" className="text-sm text-primary hover:underline truncate block">
+                            {issue.title}
+                          </a>
+                        ) : (
+                          <div className="text-sm text-foreground truncate">{issue.title}</div>
+                        )}
                         <div className="text-xs text-muted-foreground font-mono">#{issue.number}</div>
                       </div>
                       {issue.title.toLowerCase().includes("bug") && <Bug className="h-3.5 w-3.5 text-warning" />}

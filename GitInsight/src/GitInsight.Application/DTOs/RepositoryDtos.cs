@@ -21,5 +21,6 @@ public sealed record IssueDto(
     bool IsPullRequest,
     string AuthorLogin,
     DateTimeOffset UpdatedAt,
-    IReadOnlyList<string> Labels);
+    IReadOnlyList<string> Labels,
+    string? Url);
 public sealed record ProjectDto(Guid Id, string GitHubNodeId, string Title, string? Description, string Status, Guid? RepositoryId, string? RepositoryFullName, int IssuesCount);

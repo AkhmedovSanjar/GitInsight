@@ -27,8 +27,12 @@ public sealed class IssuesController(IIssueRepository issues) : ControllerBase
             issue.IsPullRequest,
             issue.AuthorLogin,
             issue.UpdatedAt,
-            issue.Labels.Select(x => x.Name).OrderBy(x => x).ToList()));
+            issue.Labels.Select(x => x.Name).OrderBy(x => x).ToList(),
+            BuildGitHubIssueUrl(issue.Repository?.FullName, issue.Number)));
     }
+
+    private static string? BuildGitHubIssueUrl(string? fullName, int number)
+        => string.IsNullOrWhiteSpace(fullName) ? null : $"https://github.com/{fullName}/issues/{number}";
 }
 
 

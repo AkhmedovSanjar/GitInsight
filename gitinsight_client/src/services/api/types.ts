@@ -75,6 +75,7 @@ export interface IssueDto {
   authorLogin: string;
   updatedAt: string;
   labels: string[];
+  url?: string | null;
 }
 
 export interface LabelDto {

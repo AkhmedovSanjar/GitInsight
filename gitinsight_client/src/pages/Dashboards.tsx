@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { ArrowDown, ArrowUp, Copy, Pencil, Plus, Trash2, Users } from "lucide-react";
 import {
   Area,
@@ -374,6 +375,8 @@ const Dashboards = () => {
       label.name.toLowerCase().includes(term) ||
       (label.description || "").toLowerCase().includes(term));
   }, [labelFilter, labels, selectedRepositoryIds]);
+  const isLabelSelectionRequired = labelFilterMode !== "AllIssues";
+  const isDashboardFormValid = name.trim().length > 0 && (!isLabelSelectionRequired || selectedLabelIds.length > 0);
 
   const boardMetricsQueries = useQueries({
     queries: selectedDashboardsForBoard.map((d) => ({
@@ -560,113 +563,143 @@ const Dashboards = () => {
 
       </div>
 
-      {mode && (
-        <div className="glass-panel rounded-lg p-4 mb-4 space-y-4">
-          <div className="text-sm font-medium text-foreground">{mode === "create" ? "Create Dashboard" : "Edit Dashboard"}</div>
+      <Dialog open={Boolean(mode)} onOpenChange={(open) => { if (!open) setMode(null); }}>
+        <DialogContent className="max-w-5xl max-h-[85vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>{mode === "create" ? "Create Dashboard" : "Edit Dashboard"}</DialogTitle>
+            <DialogDescription>
+              Pick chart behavior, scope (repositories/projects), and optional label filters.
+            </DialogDescription>
+          </DialogHeader>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Dashboard name" className="bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground" />
-            <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Description" className="bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground" />
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
-            <select value={dashboardType} onChange={(e) => setDashboardType(e.target.value)} className="bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground">
-              <option value="Overview">Overview</option>
-              <option value="Quantity">Quantity</option>
-              <option value="Delivery">Delivery</option>
-              <option value="Quality">Quality</option>
-              <option value="Team">Team</option>
-            </select>
-            <select value={chartType} onChange={(e) => setChartType(e.target.value)} className="bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground">
-              {chartTypes.map((value) => <option key={value} value={value}>{value}</option>)}
-            </select>
-            <select value={issueType} onChange={(e) => setIssueType(e.target.value)} className="bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground">
-              <option value="All">All issues</option>
-              <option value="Open">Open only</option>
-              <option value="Closed">Closed only</option>
-              <option value="Bug">Bugs</option>
-              <option value="PullRequest">Pull requests</option>
-            </select>
-            <select value={labelFilterMode} onChange={(e) => setLabelFilterMode(e.target.value as LabelFilterMode)} className="bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground">
-              <option value="AllIssues">All labels</option>
-              <option value="AnySelectedLabel">Any selected label</option>
-              <option value="OnlySelectedLabel">Only selected labels</option>
-            </select>
-            <label className="flex items-center gap-2 text-sm text-foreground px-2">
-              <input type="checkbox" checked={showContributors} onChange={(e) => setShowContributors(e.target.checked)} />
-              Show contributors
-            </label>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-            <div className="rounded-md border border-border p-3">
-              <div className="text-xs text-muted-foreground mb-2">Select repositories ({selectedRepositoryIds.length})</div>
-              <input
-                value={repositoryFilter}
-                onChange={(e) => setRepositoryFilter(e.target.value)}
-                placeholder="Search repositories..."
-                className="w-full bg-input border border-border rounded-md px-2 py-1.5 text-xs text-foreground mb-2"
-              />
-              <div className="max-h-40 overflow-auto space-y-1">
-                {filteredRepositories.map((repo) => (
-                  <label key={repo.id} className="flex items-center gap-2 text-sm text-foreground">
-                    <input type="checkbox" checked={selectedRepositoryIds.includes(repo.id)} onChange={() => toggleSelection(selectedRepositoryIds, repo.id, setSelectedRepositoryIds)} />
-                    {repo.fullName}
-                  </label>
-                ))}
-                {filteredRepositories.length === 0 && (
-                  <div className="text-xs text-muted-foreground">No repositories match your search.</div>
-                )}
+          <div className="space-y-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div>
+                <div className="text-xs text-muted-foreground mb-1">Dashboard name</div>
+                <input value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Core Bugs" className="w-full bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground" />
+              </div>
+              <div>
+                <div className="text-xs text-muted-foreground mb-1">Description</div>
+                <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Optional context" className="w-full bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground" />
               </div>
             </div>
-            <div className="rounded-md border border-border p-3">
-              <div className="text-xs text-muted-foreground mb-2">Select projects ({selectedProjectIds.length})</div>
-              <input
-                value={projectFilter}
-                onChange={(e) => setProjectFilter(e.target.value)}
-                placeholder="Search projects..."
-                className="w-full bg-input border border-border rounded-md px-2 py-1.5 text-xs text-foreground mb-2"
-              />
-              <div className="max-h-40 overflow-auto space-y-1">
-                {filteredProjects.map((project) => (
-                  <label key={project.id} className="flex items-center gap-2 text-sm text-foreground">
-                    <input type="checkbox" checked={selectedProjectIds.includes(project.id)} onChange={() => toggleSelection(selectedProjectIds, project.id, setSelectedProjectIds)} />
-                    {project.title}
-                  </label>
-                ))}
-                {filteredProjects.length === 0 && (
-                  <div className="text-xs text-muted-foreground">No projects match your search.</div>
-                )}
-              </div>
-            </div>
-          </div>
 
-          <div className="rounded-md border border-border p-3">
-            <div className="text-xs text-muted-foreground mb-2">Select labels ({selectedLabelIds.length})</div>
-            <input
-              value={labelFilter}
-              onChange={(e) => setLabelFilter(e.target.value)}
-              placeholder="Search labels..."
-              className="w-full bg-input border border-border rounded-md px-2 py-1.5 text-xs text-foreground mb-2"
-            />
-            <div className="max-h-40 overflow-auto grid grid-cols-1 md:grid-cols-2 gap-1">
-              {filteredLabels.map((label) => (
-                <label key={label.id} className="flex items-center gap-2 text-sm text-foreground">
-                  <input type="checkbox" checked={selectedLabelIds.includes(label.id)} onChange={() => toggleSelection(selectedLabelIds, label.id, setSelectedLabelIds)} />
-                  <span className="inline-block h-2.5 w-2.5 rounded-full border border-border" style={{ backgroundColor: `#${label.color}` }} />
-                  {label.name}
+            <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
+              <div>
+                <div className="text-xs text-muted-foreground mb-1">Dashboard type</div>
+                <select value={dashboardType} onChange={(e) => setDashboardType(e.target.value)} className="w-full bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground">
+                  <option value="Overview">Overview</option>
+                  <option value="Quantity">Quantity</option>
+                  <option value="Delivery">Delivery</option>
+                  <option value="Quality">Quality</option>
+                  <option value="Team">Team</option>
+                </select>
+              </div>
+              <div>
+                <div className="text-xs text-muted-foreground mb-1">Chart type</div>
+                <select value={chartType} onChange={(e) => setChartType(e.target.value)} className="w-full bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground">
+                  {chartTypes.map((value) => <option key={value} value={value}>{value}</option>)}
+                </select>
+              </div>
+              <div>
+                <div className="text-xs text-muted-foreground mb-1">Issue type</div>
+                <select value={issueType} onChange={(e) => setIssueType(e.target.value)} className="w-full bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground">
+                  <option value="All">All issues</option>
+                  <option value="Open">Open only</option>
+                  <option value="Closed">Closed only</option>
+                  <option value="Bug">Bugs</option>
+                  <option value="PullRequest">Pull requests</option>
+                </select>
+              </div>
+              <div>
+                <div className="text-xs text-muted-foreground mb-1">Label filter mode</div>
+                <select value={labelFilterMode} onChange={(e) => setLabelFilterMode(e.target.value as LabelFilterMode)} className="w-full bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground">
+                  <option value="AllIssues">All labels</option>
+                  <option value="AnySelectedLabel">Any selected label</option>
+                  <option value="OnlySelectedLabel">Only selected labels</option>
+                </select>
+              </div>
+              <div className="flex items-end">
+                <label className="flex items-center gap-2 text-sm text-foreground px-2 py-2">
+                  <input type="checkbox" checked={showContributors} onChange={(e) => setShowContributors(e.target.checked)} />
+                  Show contributors
                 </label>
-              ))}
-              {filteredLabels.length === 0 && (
-                <div className="text-xs text-muted-foreground">No labels match your search. Run sync if labels are missing.</div>
-              )}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              <div className="rounded-md border border-border p-3">
+                <div className="text-xs text-muted-foreground mb-2">Repositories ({selectedRepositoryIds.length})</div>
+                <input
+                  value={repositoryFilter}
+                  onChange={(e) => setRepositoryFilter(e.target.value)}
+                  placeholder="Search repositories..."
+                  className="w-full bg-input border border-border rounded-md px-2 py-1.5 text-xs text-foreground mb-2"
+                />
+                <div className="max-h-36 overflow-auto space-y-1">
+                  {filteredRepositories.map((repo) => (
+                    <label key={repo.id} className="flex items-center gap-2 text-sm text-foreground">
+                      <input type="checkbox" checked={selectedRepositoryIds.includes(repo.id)} onChange={() => toggleSelection(selectedRepositoryIds, repo.id, setSelectedRepositoryIds)} />
+                      {repo.fullName}
+                    </label>
+                  ))}
+                  {filteredRepositories.length === 0 && (
+                    <div className="text-xs text-muted-foreground">No repositories match your search.</div>
+                  )}
+                </div>
+              </div>
+              <div className="rounded-md border border-border p-3">
+                <div className="text-xs text-muted-foreground mb-2">Projects ({selectedProjectIds.length})</div>
+                <input
+                  value={projectFilter}
+                  onChange={(e) => setProjectFilter(e.target.value)}
+                  placeholder="Search projects..."
+                  className="w-full bg-input border border-border rounded-md px-2 py-1.5 text-xs text-foreground mb-2"
+                />
+                <div className="max-h-36 overflow-auto space-y-1">
+                  {filteredProjects.map((project) => (
+                    <label key={project.id} className="flex items-center gap-2 text-sm text-foreground">
+                      <input type="checkbox" checked={selectedProjectIds.includes(project.id)} onChange={() => toggleSelection(selectedProjectIds, project.id, setSelectedProjectIds)} />
+                      {project.title}
+                    </label>
+                  ))}
+                  {filteredProjects.length === 0 && (
+                    <div className="text-xs text-muted-foreground">No projects match your search.</div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="rounded-md border border-border p-3">
+              <div className="text-xs text-muted-foreground mb-2">
+                Labels ({selectedLabelIds.length}){isLabelSelectionRequired ? " - required for current mode" : ""}
+              </div>
+              <input
+                value={labelFilter}
+                onChange={(e) => setLabelFilter(e.target.value)}
+                placeholder="Search labels..."
+                className="w-full bg-input border border-border rounded-md px-2 py-1.5 text-xs text-foreground mb-2"
+              />
+              <div className="max-h-36 overflow-auto grid grid-cols-1 md:grid-cols-2 gap-1">
+                {filteredLabels.map((label) => (
+                  <label key={label.id} className="flex items-center gap-2 text-sm text-foreground">
+                    <input type="checkbox" checked={selectedLabelIds.includes(label.id)} onChange={() => toggleSelection(selectedLabelIds, label.id, setSelectedLabelIds)} />
+                    <span className="inline-block h-2.5 w-2.5 rounded-full border border-border" style={{ backgroundColor: `#${label.color}` }} />
+                    {label.name}
+                  </label>
+                ))}
+                {filteredLabels.length === 0 && (
+                  <div className="text-xs text-muted-foreground">No labels match your search. Run sync if labels are missing.</div>
+                )}
+              </div>
             </div>
           </div>
 
-          <div className="flex gap-2">
+          <DialogFooter>
+            <Button size="sm" variant="outline" onClick={() => setMode(null)}>Cancel</Button>
             <Button
               size="sm"
-              disabled={!name.trim() || createDashboard.isPending || updateDashboard.isPending}
+              disabled={!isDashboardFormValid || createDashboard.isPending || updateDashboard.isPending}
               onClick={async () => {
                 if (mode === "create") {
                   const created = await createDashboard.mutateAsync({
@@ -700,12 +733,11 @@ const Dashboards = () => {
                 setMode(null);
               }}
             >
-              {mode === "create" ? "Create Dashboard" : "Save Dashboard"}
+              {mode === "create" ? "Create Dashboard" : "Save Changes"}
             </Button>
-            <Button size="sm" variant="outline" onClick={() => setMode(null)}>Cancel</Button>
-          </div>
-        </div>
-      )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <div className="grid grid-cols-12 gap-4 auto-rows-[120px]">
         {selectedDashboardsForBoard.map((dashboard, index) => {
@@ -1024,25 +1056,38 @@ const Dashboards = () => {
                 </>
               )}
 
-              <div className="mt-3">
-                <div className="text-xs text-muted-foreground mb-2">Issues ({issueList?.total ?? 0})</div>
-                {issuesQuery?.isLoading && <div className="text-xs text-muted-foreground">Loading issues...</div>}
-                <div className="space-y-1">
-                  {(issueList?.items || []).map((issue) => (
-                    <div key={issue.id} className="rounded border border-border px-2 py-1">
-                      <div className="text-xs text-foreground">#{issue.number} {issue.title}</div>
-                      <div className="text-[11px] text-muted-foreground flex flex-wrap gap-1 mt-1">
-                        {(issue.labels || []).length > 0 ? issue.labels.map((label) => (
-                          <span key={`${issue.id}-${label}`} className="rounded border border-border px-1.5 py-0.5">{label}</span>
-                        )) : <span>No labels</span>}
+              {resolvedChartType === "issues" && (
+                <div className="mt-3">
+                  <div className="text-xs text-muted-foreground mb-2">Issues ({issueList?.total ?? 0})</div>
+                  {issuesQuery?.isLoading && <div className="text-xs text-muted-foreground">Loading issues...</div>}
+                  <div className="space-y-1">
+                    {(issueList?.items || []).map((issue) => (
+                      <div key={issue.id} className="rounded border border-border px-2 py-1">
+                        {issue.url ? (
+                          <a
+                            href={issue.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="text-xs text-primary hover:underline"
+                          >
+                            #{issue.number} {issue.title}
+                          </a>
+                        ) : (
+                          <div className="text-xs text-foreground">#{issue.number} {issue.title}</div>
+                        )}
+                        <div className="text-[11px] text-muted-foreground flex flex-wrap gap-1 mt-1">
+                          {(issue.labels || []).length > 0 ? issue.labels.map((label) => (
+                            <span key={`${issue.id}-${label}`} className="rounded border border-border px-1.5 py-0.5">{label}</span>
+                          )) : <span>No labels</span>}
+                        </div>
                       </div>
-                    </div>
-                  ))}
-                  {issueList && issueList.items.length === 0 && (
-                    <div className="text-xs text-muted-foreground">No issues for current label filter.</div>
-                  )}
+                    ))}
+                    {issueList && issueList.items.length === 0 && (
+                      <div className="text-xs text-muted-foreground">No issues for current label filter.</div>
+                    )}
+                  </div>
                 </div>
-              </div>
+              )}
             </div>
           );
         })}

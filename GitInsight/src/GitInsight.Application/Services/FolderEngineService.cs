@@ -89,9 +89,13 @@ public sealed class FolderEngineService(
                 x.IsPullRequest,
                 x.AuthorLogin,
                 x.UpdatedAt,
-                x.Labels.Select(y => y.Name).OrderBy(y => y).ToList()))
+                x.Labels.Select(y => y.Name).OrderBy(y => y).ToList(),
+                BuildGitHubIssueUrl(x.Repository?.FullName, x.Number)))
             .ToList();
     }
+
+    private static string? BuildGitHubIssueUrl(string? fullName, int number)
+        => string.IsNullOrWhiteSpace(fullName) ? null : $"https://github.com/{fullName}/issues/{number}";
 
     private static DashboardFolder? ResolveRepositoryFolder(DashboardFolder folder, IReadOnlyList<DashboardFolder> dashboardFolders)
     {
