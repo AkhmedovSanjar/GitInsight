@@ -136,6 +136,8 @@ const Dashboards = () => {
   const [rangesByDashboard, setRangesByDashboard] = useState<Record<string, DateRange>>(readStoredRanges);
   const [layoutByDashboard, setLayoutByDashboard] = useState<Record<string, TileLayout>>(readStoredLayout);
   const [dashboardSearch, setDashboardSearch] = useState(searchParams.get("q") || "");
+  const [draggedDashboardId, setDraggedDashboardId] = useState<string | null>(null);
+  const [dragOverDashboardId, setDragOverDashboardId] = useState<string | null>(null);
 
   const dashboardsQuery = useDashboards();
   const repositoriesQuery = useRepositories();
@@ -253,10 +255,12 @@ const Dashboards = () => {
       d.dashboardType.toLowerCase().includes(term));
   }, [dashboardSearch, dashboards]);
 
-  const selectedDashboardsForBoard = useMemo(
-    () => dashboards.filter((d) => selectedDashboardIds.includes(d.id)),
-    [dashboards, selectedDashboardIds]
-  );
+  const selectedDashboardsForBoard = useMemo(() => {
+    const byId = new Map(dashboards.map((d) => [d.id, d]));
+    return selectedDashboardIds
+      .map((id) => byId.get(id))
+      .filter((d): d is NonNullable<typeof d> => Boolean(d));
+  }, [dashboards, selectedDashboardIds]);
   const filteredRepositories = useMemo(() => {
     const term = repositoryFilter.trim().toLowerCase();
     if (!term) {
@@ -346,6 +350,25 @@ const Dashboards = () => {
       }
       const to = Math.max(0, Math.min(current.length - 1, from + step));
       if (to === from) {
+        return current;
+      }
+
+      const next = [...current];
+      const [item] = next.splice(from, 1);
+      next.splice(to, 0, item);
+      return next;
+    });
+  };
+
+  const moveDashboardByDrop = (targetId: string) => {
+    if (!draggedDashboardId || draggedDashboardId === targetId) {
+      return;
+    }
+
+    setSelectedDashboardIds((current) => {
+      const from = current.indexOf(draggedDashboardId);
+      const to = current.indexOf(targetId);
+      if (from < 0 || to < 0) {
         return current;
       }
 
@@ -590,8 +613,34 @@ const Dashboards = () => {
           return (
             <div
               key={dashboard.id}
-              className="glass-panel rounded-lg p-4 h-full overflow-auto"
+              className={`glass-panel rounded-lg p-4 h-full overflow-auto ${dragOverDashboardId === dashboard.id ? "ring-2 ring-primary/60" : ""}`}
               style={{ gridColumn: `span ${tile.w}`, gridRow: `span ${tile.h}` }}
+              draggable
+              onDragStart={() => {
+                setDraggedDashboardId(dashboard.id);
+                setDragOverDashboardId(null);
+              }}
+              onDragOver={(e) => {
+                e.preventDefault();
+                if (dragOverDashboardId !== dashboard.id) {
+                  setDragOverDashboardId(dashboard.id);
+                }
+              }}
+              onDragLeave={() => {
+                if (dragOverDashboardId === dashboard.id) {
+                  setDragOverDashboardId(null);
+                }
+              }}
+              onDrop={(e) => {
+                e.preventDefault();
+                moveDashboardByDrop(dashboard.id);
+                setDraggedDashboardId(null);
+                setDragOverDashboardId(null);
+              }}
+              onDragEnd={() => {
+                setDraggedDashboardId(null);
+                setDragOverDashboardId(null);
+              }}
             >
               <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <div>
