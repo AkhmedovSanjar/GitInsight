@@ -26,6 +26,11 @@ public sealed class DashboardService(
             .Distinct()
             .Select(x => x.ToString())
             .ToArray();
+        var labelIds = (request.LabelIds ?? [])
+            .Where(x => x != Guid.Empty)
+            .Distinct()
+            .Select(x => x.ToString())
+            .ToArray();
 
         var dashboard = new Dashboard
         {
@@ -36,6 +41,8 @@ public sealed class DashboardService(
             DashboardType = string.IsNullOrWhiteSpace(request.DashboardType) ? "Overview" : request.DashboardType,
             ChartType = string.IsNullOrWhiteSpace(request.ChartType) ? "Bar" : request.ChartType,
             IssueType = string.IsNullOrWhiteSpace(request.IssueType) ? "All" : request.IssueType,
+            LabelFilterMode = NormalizeLabelFilterMode(request.LabelFilterMode),
+            LabelIds = labelIds,
             ShowContributors = request.ShowContributors,
             RepositoryIds = repositoryIds,
             ProjectIds = projectIds,
@@ -61,6 +68,12 @@ public sealed class DashboardService(
         dashboard.DashboardType = string.IsNullOrWhiteSpace(request.DashboardType) ? "Overview" : request.DashboardType;
         dashboard.ChartType = string.IsNullOrWhiteSpace(request.ChartType) ? "Bar" : request.ChartType;
         dashboard.IssueType = string.IsNullOrWhiteSpace(request.IssueType) ? "All" : request.IssueType;
+        dashboard.LabelFilterMode = NormalizeLabelFilterMode(request.LabelFilterMode);
+        dashboard.LabelIds = (request.LabelIds ?? [])
+            .Where(x => x != Guid.Empty)
+            .Distinct()
+            .Select(x => x.ToString())
+            .ToArray();
         dashboard.ShowContributors = request.ShowContributors;
         dashboard.RepositoryIds = (request.RepositoryIds ?? [])
             .Where(x => x != Guid.Empty)
@@ -130,6 +143,8 @@ public sealed class DashboardService(
             string.IsNullOrWhiteSpace(x.DashboardType) ? "Overview" : x.DashboardType,
             string.IsNullOrWhiteSpace(x.ChartType) ? "Bar" : x.ChartType,
             string.IsNullOrWhiteSpace(x.IssueType) ? "All" : x.IssueType,
+            NormalizeLabelFilterMode(x.LabelFilterMode),
+            x.LabelIds.Length,
             x.ShowContributors,
             x.RepositoryIds.Length,
             x.ProjectIds.Length,
@@ -144,49 +159,9 @@ public sealed class DashboardService(
             return null;
         }
 
-        var selectedRepositories = dashboard.RepositoryIds
-            .Select(TryParseGuid)
-            .Where(x => x.HasValue)
-            .Select(x => x!.Value)
-            .Distinct()
-            .ToHashSet();
-
-        var selectedProjects = dashboard.ProjectIds
-            .Select(TryParseGuid)
-            .Where(x => x.HasValue)
-            .Select(x => x!.Value)
-            .Distinct()
-            .ToArray();
-
-        if (selectedProjects.Length > 0)
-        {
-            var projectEntities = await projects.ListByIdsAsync(dashboard.TenantId, selectedProjects, cancellationToken);
-            foreach (var repositoryId in projectEntities.Where(x => x.RepositoryId.HasValue).Select(x => x.RepositoryId!.Value))
-            {
-                selectedRepositories.Add(repositoryId);
-            }
-        }
-
-        IReadOnlyList<Guid> effectiveRepositoryIds;
-        if (selectedRepositories.Count > 0)
-        {
-            effectiveRepositoryIds = selectedRepositories.ToArray();
-        }
-        else
-        {
-            var tenantRepositories = await repositories.ListByTenantAsync(dashboard.TenantId, cancellationToken);
-            effectiveRepositoryIds = tenantRepositories.Select(x => x.Id).ToArray();
-        }
-
+        var (effectiveRepositoryIds, selectedProjects) = await ResolveScopeAsync(dashboard, cancellationToken);
         var rawIssues = await issues.ListByRepositoryIdsAsync(effectiveRepositoryIds, cancellationToken);
-        var filteredIssues = dashboard.IssueType.ToLowerInvariant() switch
-        {
-            "open" => rawIssues.Where(x => x.State == IssueState.Open).ToList(),
-            "closed" => rawIssues.Where(x => x.State == IssueState.Closed).ToList(),
-            "pullrequest" => rawIssues.Where(x => x.IsPullRequest).ToList(),
-            "bug" => rawIssues.Where(x => x.Labels.Any(y => y.Name.Contains("bug", StringComparison.OrdinalIgnoreCase))).ToList(),
-            _ => rawIssues.ToList()
-        };
+        var filteredIssues = ApplyDashboardIssueFilters(rawIssues, dashboard);
 
         var counts = new DashboardIssueCountsDto(
             filteredIssues.Count,
@@ -237,6 +212,50 @@ public sealed class DashboardService(
             velocity);
     }
 
+    public async Task<DashboardIssuesDto?> GetDashboardIssuesAsync(
+        Guid dashboardId,
+        string mode = "configured",
+        Guid? labelId = null,
+        int skip = 0,
+        int take = 100,
+        CancellationToken cancellationToken = default)
+    {
+        var dashboard = await dashboards.GetByIdAsync(dashboardId, cancellationToken);
+        if (dashboard is null)
+        {
+            return null;
+        }
+
+        var (effectiveRepositoryIds, _) = await ResolveScopeAsync(dashboard, cancellationToken);
+        var rawIssues = await issues.ListByRepositoryIdsAsync(effectiveRepositoryIds, cancellationToken);
+        var filtered = string.Equals(mode, "all", StringComparison.OrdinalIgnoreCase)
+            ? ApplyIssueTypeFilter(rawIssues, dashboard.IssueType)
+            : ApplyDashboardIssueFilters(rawIssues, dashboard);
+
+        if (labelId.HasValue && labelId.Value != Guid.Empty)
+        {
+            filtered = filtered.Where(x => x.Labels.Any(y => y.Id == labelId.Value)).ToList();
+        }
+
+        var total = filtered.Count;
+        var items = filtered
+            .OrderByDescending(x => x.UpdatedAt)
+            .Skip(Math.Max(0, skip))
+            .Take(Math.Clamp(take, 1, 500))
+            .Select(x => new IssueDto(
+                x.Id,
+                x.Number,
+                x.Title,
+                x.State.ToString(),
+                x.IsPullRequest,
+                x.AuthorLogin,
+                x.UpdatedAt,
+                x.Labels.Select(y => y.Name).OrderBy(y => y).ToList()))
+            .ToList();
+
+        return new DashboardIssuesDto(dashboardId, total, items);
+    }
+
     public Task DeleteDashboardAsync(Guid dashboardId, CancellationToken cancellationToken = default)
         => dashboards.DeleteAsync(dashboardId, cancellationToken);
 
@@ -253,6 +272,11 @@ public sealed class DashboardService(
             .Where(x => x.HasValue)
             .Select(x => x!.Value)
             .ToArray();
+        var labelIds = dashboard.LabelIds
+            .Select(TryParseGuid)
+            .Where(x => x.HasValue)
+            .Select(x => x!.Value)
+            .ToArray();
 
         return new DashboardDto(
             dashboard.Id,
@@ -261,12 +285,106 @@ public sealed class DashboardService(
             string.IsNullOrWhiteSpace(dashboard.DashboardType) ? "Overview" : dashboard.DashboardType,
             string.IsNullOrWhiteSpace(dashboard.ChartType) ? "Bar" : dashboard.ChartType,
             string.IsNullOrWhiteSpace(dashboard.IssueType) ? "All" : dashboard.IssueType,
+            NormalizeLabelFilterMode(dashboard.LabelFilterMode),
+            labelIds,
             dashboard.ShowContributors,
             repositoryIds,
             projectIds,
             dashboard.CreatedAt,
             dashboard.UpdatedAt,
             roots);
+    }
+
+    private async Task<(IReadOnlyList<Guid> RepositoryIds, Guid[] ProjectIds)> ResolveScopeAsync(Dashboard dashboard, CancellationToken cancellationToken)
+    {
+        var selectedRepositories = dashboard.RepositoryIds
+            .Select(TryParseGuid)
+            .Where(x => x.HasValue)
+            .Select(x => x!.Value)
+            .Distinct()
+            .ToHashSet();
+
+        var selectedProjects = dashboard.ProjectIds
+            .Select(TryParseGuid)
+            .Where(x => x.HasValue)
+            .Select(x => x!.Value)
+            .Distinct()
+            .ToArray();
+
+        if (selectedProjects.Length > 0)
+        {
+            var projectEntities = await projects.ListByIdsAsync(dashboard.TenantId, selectedProjects, cancellationToken);
+            foreach (var repositoryId in projectEntities.Where(x => x.RepositoryId.HasValue).Select(x => x.RepositoryId!.Value))
+            {
+                selectedRepositories.Add(repositoryId);
+            }
+        }
+
+        if (selectedRepositories.Count > 0)
+        {
+            return (selectedRepositories.ToArray(), selectedProjects);
+        }
+
+        var tenantRepositories = await repositories.ListByTenantAsync(dashboard.TenantId, cancellationToken);
+        return (tenantRepositories.Select(x => x.Id).ToArray(), selectedProjects);
+    }
+
+    private static List<Issue> ApplyDashboardIssueFilters(IReadOnlyList<Issue> source, Dashboard dashboard)
+    {
+        var filtered = ApplyIssueTypeFilter(source, dashboard.IssueType);
+        var selectedLabelIds = dashboard.LabelIds
+            .Select(TryParseGuid)
+            .Where(x => x.HasValue)
+            .Select(x => x!.Value)
+            .Distinct()
+            .ToHashSet();
+
+        if (selectedLabelIds.Count == 0)
+        {
+            return filtered;
+        }
+
+        var mode = NormalizeLabelFilterMode(dashboard.LabelFilterMode);
+        if (string.Equals(mode, "OnlySelectedLabel", StringComparison.OrdinalIgnoreCase))
+        {
+            return filtered
+                .Where(x => selectedLabelIds.All(id => x.Labels.Any(y => y.Id == id)))
+                .ToList();
+        }
+
+        if (string.Equals(mode, "AnySelectedLabel", StringComparison.OrdinalIgnoreCase))
+        {
+            return filtered
+                .Where(x => x.Labels.Any(y => selectedLabelIds.Contains(y.Id)))
+                .ToList();
+        }
+
+        return filtered;
+    }
+
+    private static List<Issue> ApplyIssueTypeFilter(IReadOnlyList<Issue> source, string issueType)
+        => issueType.ToLowerInvariant() switch
+        {
+            "open" => source.Where(x => x.State == IssueState.Open).ToList(),
+            "closed" => source.Where(x => x.State == IssueState.Closed).ToList(),
+            "pullrequest" => source.Where(x => x.IsPullRequest).ToList(),
+            "bug" => source.Where(x => x.Labels.Any(y => y.Name.Contains("bug", StringComparison.OrdinalIgnoreCase))).ToList(),
+            _ => source.ToList()
+        };
+
+    private static string NormalizeLabelFilterMode(string? value)
+    {
+        if (string.Equals(value, "AnySelectedLabel", StringComparison.OrdinalIgnoreCase))
+        {
+            return "AnySelectedLabel";
+        }
+
+        if (string.Equals(value, "OnlySelectedLabel", StringComparison.OrdinalIgnoreCase))
+        {
+            return "OnlySelectedLabel";
+        }
+
+        return "AllIssues";
     }
 
     private static Guid? TryParseGuid(string value)

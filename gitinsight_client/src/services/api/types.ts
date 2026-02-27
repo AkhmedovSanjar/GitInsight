@@ -5,6 +5,8 @@ export interface DashboardSummaryDto {
   dashboardType: string;
   chartType: string;
   issueType: string;
+  labelFilterMode: string;
+  labelCount: number;
   showContributors: boolean;
   repositoryCount: number;
   projectCount: number;
@@ -18,6 +20,8 @@ export interface DashboardDto {
   dashboardType: string;
   chartType: string;
   issueType: string;
+  labelFilterMode: string;
+  labelIds: string[];
   showContributors: boolean;
   repositoryIds: string[];
   projectIds: string[];
@@ -70,6 +74,21 @@ export interface IssueDto {
   isPullRequest: boolean;
   authorLogin: string;
   updatedAt: string;
+  labels: string[];
+}
+
+export interface LabelDto {
+  id: string;
+  name: string;
+  color: string;
+  description?: string | null;
+  repositoryId: string;
+}
+
+export interface DashboardIssuesDto {
+  dashboardId: string;
+  total: number;
+  items: IssueDto[];
 }
 
 export interface SyncJobDto {

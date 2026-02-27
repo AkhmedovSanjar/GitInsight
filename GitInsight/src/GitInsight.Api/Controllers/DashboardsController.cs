@@ -46,6 +46,19 @@ public sealed class DashboardsController(IDashboardService dashboards, ITenantCo
         return dto is null ? NotFound() : Ok(dto);
     }
 
+    [HttpGet("{id:guid}/issues")]
+    public async Task<ActionResult<DashboardIssuesDto>> GetIssues(
+        Guid id,
+        [FromQuery] string mode = "configured",
+        [FromQuery] Guid? labelId = null,
+        [FromQuery] int skip = 0,
+        [FromQuery] int take = 100,
+        CancellationToken cancellationToken = default)
+    {
+        var dto = await dashboards.GetDashboardIssuesAsync(id, mode, labelId, skip, take, cancellationToken);
+        return dto is null ? NotFound() : Ok(dto);
+    }
+
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {

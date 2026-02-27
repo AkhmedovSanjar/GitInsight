@@ -53,7 +53,9 @@ public sealed class EfIssueRepository(GitInsightDbContext db) : IIssueRepository
     {
         foreach (var issue in issues)
         {
-            var existing = await db.Issues.FirstOrDefaultAsync(x => x.RepositoryId == issue.RepositoryId && x.GitHubId == issue.GitHubId, cancellationToken);
+            var existing = await db.Issues
+                .Include(x => x.Labels)
+                .FirstOrDefaultAsync(x => x.RepositoryId == issue.RepositoryId && x.GitHubId == issue.GitHubId, cancellationToken);
             if (existing is null)
             {
                 db.Issues.Add(issue);
@@ -63,9 +65,18 @@ public sealed class EfIssueRepository(GitInsightDbContext db) : IIssueRepository
                 existing.Title = issue.Title;
                 existing.Body = issue.Body;
                 existing.State = issue.State;
+                existing.IsPullRequest = issue.IsPullRequest;
+                existing.AuthorLogin = issue.AuthorLogin;
                 existing.AssigneeLogins = issue.AssigneeLogins;
+                existing.CreatedAt = issue.CreatedAt;
                 existing.UpdatedAt = issue.UpdatedAt;
                 existing.ClosedAt = issue.ClosedAt;
+                existing.MilestoneId = issue.MilestoneId;
+                existing.Labels.Clear();
+                foreach (var label in issue.Labels)
+                {
+                    existing.Labels.Add(label);
+                }
             }
         }
 

@@ -14,6 +14,8 @@ public sealed class DashboardConfiguration : IEntityTypeConfiguration<Dashboard>
         builder.Property(x => x.DashboardType).HasMaxLength(100).HasDefaultValue("Overview");
         builder.Property(x => x.ChartType).HasMaxLength(50).HasDefaultValue("Bar");
         builder.Property(x => x.IssueType).HasMaxLength(100).HasDefaultValue("All");
+        builder.Property(x => x.LabelFilterMode).HasMaxLength(50).HasDefaultValue("AllIssues");
+        builder.Property(x => x.LabelIds).HasDefaultValue(Array.Empty<string>());
         builder.Property(x => x.RepositoryIds).HasDefaultValue(Array.Empty<string>());
         builder.Property(x => x.ProjectIds).HasDefaultValue(Array.Empty<string>());
     }

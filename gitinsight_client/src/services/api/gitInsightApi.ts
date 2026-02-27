@@ -5,10 +5,12 @@ import type {
   ConnectionDto,
   DashboardDto,
   DashboardDynamicMetricsDto,
+  DashboardIssuesDto,
   CycleTimeDto,
   DashboardSummaryDto,
   HealthScoreDto,
   IssueDto,
+  LabelDto,
   LoginResponse,
   PendingUserDto,
   ProjectDto,
@@ -26,6 +28,8 @@ export const gitInsightApi = {
     dashboardType: string;
     chartType: string;
     issueType: string;
+    labelFilterMode: string;
+    labelIds: string[];
     showContributors: boolean;
     repositoryIds: string[];
     projectIds: string[];
@@ -38,6 +42,8 @@ export const gitInsightApi = {
         dashboardType: payload.dashboardType,
         chartType: payload.chartType,
         issueType: payload.issueType,
+        labelFilterMode: payload.labelFilterMode,
+        labelIds: payload.labelIds,
         showContributors: payload.showContributors,
         repositoryIds: payload.repositoryIds,
         projectIds: payload.projectIds,
@@ -51,6 +57,8 @@ export const gitInsightApi = {
     dashboardType: string;
     chartType: string;
     issueType: string;
+    labelFilterMode: string;
+    labelIds: string[];
     showContributors: boolean;
     repositoryIds: string[];
     projectIds: string[];
@@ -63,6 +71,8 @@ export const gitInsightApi = {
         dashboardType: payload.dashboardType,
         chartType: payload.chartType,
         issueType: payload.issueType,
+        labelFilterMode: payload.labelFilterMode,
+        labelIds: payload.labelIds,
         showContributors: payload.showContributors,
         repositoryIds: payload.repositoryIds,
         projectIds: payload.projectIds,
@@ -75,6 +85,17 @@ export const gitInsightApi = {
   getDashboardMetrics: (dashboardId: string, from?: string, to?: string) =>
     apiRequest<DashboardDynamicMetricsDto>(`/api/dashboards/${dashboardId}/metrics`, {
       query: { from, to },
+    }),
+  getDashboardIssues: (dashboardId: string, mode = "configured", labelId?: string, skip = 0, take = 50) =>
+    apiRequest<DashboardIssuesDto>(`/api/dashboards/${dashboardId}/issues`, {
+      query: { mode, labelId, skip, take },
+    }),
+  listLabels: (repositoryIds?: string[], search?: string) =>
+    apiRequest<LabelDto[]>("/api/labels", {
+      query: {
+        repositoryIds: repositoryIds && repositoryIds.length > 0 ? repositoryIds.join(",") : undefined,
+        search,
+      },
     }),
 
   register: (payload: { companyName: string; companySlug: string; username: string; password: string }) =>

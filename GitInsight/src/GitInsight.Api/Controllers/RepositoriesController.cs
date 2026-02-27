@@ -71,7 +71,15 @@ public sealed class RepositoriesController(
     public async Task<ActionResult<IReadOnlyList<IssueDto>>> ListIssues(Guid repoId, [FromQuery] int skip = 0, [FromQuery] int take = 100, CancellationToken cancellationToken = default)
     {
         var entities = await issues.ListByRepositoryAsync(repoId, skip, take, cancellationToken);
-        return Ok(entities.Select(x => new IssueDto(x.Id, x.Number, x.Title, x.State.ToString(), x.IsPullRequest, x.AuthorLogin, x.UpdatedAt)).ToList());
+        return Ok(entities.Select(x => new IssueDto(
+            x.Id,
+            x.Number,
+            x.Title,
+            x.State.ToString(),
+            x.IsPullRequest,
+            x.AuthorLogin,
+            x.UpdatedAt,
+            x.Labels.Select(y => y.Name).OrderBy(y => y).ToList())).ToList());
     }
 }
 

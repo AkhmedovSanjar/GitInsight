@@ -19,7 +19,19 @@ public sealed class GitHubRestClient(HttpClient httpClient) : IGitHubApiClient
         return SendListAsync<IssueResponse, GitHubIssue>(
             $"/repos/{owner}/{repo}/issues?state=all&page={page}&per_page={perPage}{sinceQuery}",
             token,
-            x => new GitHubIssue(x.Id, x.Number, x.Title, x.State, x.User.Login, x.Updated_At),
+            x => new GitHubIssue(
+                x.Id,
+                x.Number,
+                x.Title,
+                x.Body,
+                x.State,
+                x.User.Login,
+                x.Pull_Request is not null,
+                (x.Assignees ?? []).Select(a => a.Login).Where(login => !string.IsNullOrWhiteSpace(login)).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+                x.Created_At,
+                x.Updated_At,
+                x.Closed_At,
+                (x.Labels ?? []).Select(label => new GitHubIssueLabel(label.Id, label.Name, label.Color, label.Description)).ToList()),
             cancellationToken);
     }
 
@@ -107,5 +119,19 @@ public sealed class GitHubRestClient(HttpClient httpClient) : IGitHubApiClient
 
     private sealed record UserResponse(long Id, string Login);
     private sealed record RepositoryResponse(long Id, string Name, string Full_Name, bool Private);
-    private sealed record IssueResponse(long Id, int Number, string Title, string State, UserResponse User, DateTimeOffset Updated_At);
+    private sealed record IssueResponse(
+        long Id,
+        int Number,
+        string Title,
+        string? Body,
+        string State,
+        UserResponse User,
+        List<AssigneeResponse>? Assignees,
+        List<LabelResponse>? Labels,
+        JsonElement? Pull_Request,
+        DateTimeOffset Created_At,
+        DateTimeOffset Updated_At,
+        DateTimeOffset? Closed_At);
+    private sealed record AssigneeResponse(string Login);
+    private sealed record LabelResponse(long Id, string Name, string Color, string? Description);
 }

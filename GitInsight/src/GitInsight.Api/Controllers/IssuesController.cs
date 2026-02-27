@@ -19,7 +19,15 @@ public sealed class IssuesController(IIssueRepository issues) : ControllerBase
             return NotFound();
         }
 
-        return Ok(new IssueDto(issue.Id, issue.Number, issue.Title, issue.State.ToString(), issue.IsPullRequest, issue.AuthorLogin, issue.UpdatedAt));
+        return Ok(new IssueDto(
+            issue.Id,
+            issue.Number,
+            issue.Title,
+            issue.State.ToString(),
+            issue.IsPullRequest,
+            issue.AuthorLogin,
+            issue.UpdatedAt,
+            issue.Labels.Select(x => x.Name).OrderBy(x => x).ToList()));
     }
 }
 

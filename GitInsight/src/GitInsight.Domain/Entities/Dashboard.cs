@@ -11,6 +11,8 @@ public sealed class Dashboard : ITenantScopedEntity
     public string DashboardType { get; set; } = "Overview";
     public string ChartType { get; set; } = "Bar";
     public string IssueType { get; set; } = "All";
+    public string LabelFilterMode { get; set; } = "AllIssues";
+    public string[] LabelIds { get; set; } = [];
     public bool ShowContributors { get; set; }
     public string[] RepositoryIds { get; set; } = [];
     public string[] ProjectIds { get; set; } = [];

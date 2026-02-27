@@ -27,6 +27,29 @@ public sealed class EfLabelRepository(GitInsightDbContext db) : ILabelRepository
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task UpsertRangeAsync(IEnumerable<Label> labels, CancellationToken cancellationToken = default)
+    {
+        foreach (var label in labels)
+        {
+            var existing = await db.Labels.FirstOrDefaultAsync(
+                x => x.RepositoryId == label.RepositoryId && x.GitHubId == label.GitHubId,
+                cancellationToken);
+
+            if (existing is null)
+            {
+                db.Labels.Add(label);
+            }
+            else
+            {
+                existing.Name = label.Name;
+                existing.Color = label.Color;
+                existing.Description = label.Description;
+            }
+        }
+
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
     public async Task DeleteByGitHubIdAsync(Guid repositoryId, long gitHubId, CancellationToken cancellationToken = default)
     {
         var existing = await db.Labels.FirstOrDefaultAsync(x => x.RepositoryId == repositoryId && x.GitHubId == gitHubId, cancellationToken);
@@ -37,5 +60,33 @@ public sealed class EfLabelRepository(GitInsightDbContext db) : ILabelRepository
 
         db.Labels.Remove(existing);
         await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Label>> ListByRepositoryIdsAsync(IReadOnlyCollection<Guid> repositoryIds, CancellationToken cancellationToken = default)
+    {
+        if (repositoryIds.Count == 0)
+        {
+            return [];
+        }
+
+        return await db.Labels
+            .Where(x => repositoryIds.Contains(x.RepositoryId))
+            .OrderBy(x => x.Name)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<IReadOnlyList<Label>> ListByTenantAsync(Guid tenantId, string? search = null, CancellationToken cancellationToken = default)
+    {
+        var query = db.Labels.AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var term = search.Trim();
+            query = query.Where(x => EF.Functions.ILike(x.Name, $"%{term}%"));
+        }
+
+        return await query
+            .OrderBy(x => x.Name)
+            .ToListAsync(cancellationToken);
     }
 }

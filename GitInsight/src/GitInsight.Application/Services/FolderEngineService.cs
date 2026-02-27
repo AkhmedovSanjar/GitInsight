@@ -81,7 +81,15 @@ public sealed class FolderEngineService(
         var filtered = ApplyFolderFilter(folder, allIssues);
 
         return filtered
-            .Select(x => new IssueDto(x.Id, x.Number, x.Title, x.State.ToString(), x.IsPullRequest, x.AuthorLogin, x.UpdatedAt))
+            .Select(x => new IssueDto(
+                x.Id,
+                x.Number,
+                x.Title,
+                x.State.ToString(),
+                x.IsPullRequest,
+                x.AuthorLogin,
+                x.UpdatedAt,
+                x.Labels.Select(y => y.Name).OrderBy(y => y).ToList()))
             .ToList();
     }
 

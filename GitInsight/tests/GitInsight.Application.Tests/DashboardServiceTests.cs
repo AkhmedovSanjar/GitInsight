@@ -21,7 +21,7 @@ public sealed class DashboardServiceTests
 
         var result = await service.CreateDashboardAsync(
             Guid.NewGuid(),
-            new CreateDashboardRequest("Main", null, "Overview", "Bar", "All", true, [], []));
+            new CreateDashboardRequest("Main", null, "Overview", "Bar", "All", "AllIssues", [], true, [], []));
 
         result.Name.Should().Be("Main");
     }

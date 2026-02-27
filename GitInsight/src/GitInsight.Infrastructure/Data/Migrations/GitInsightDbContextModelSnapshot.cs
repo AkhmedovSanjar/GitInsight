@@ -92,6 +92,19 @@ namespace GitInsight.Infrastructure.Data.Migrations
                         .HasColumnType("character varying(100)")
                         .HasDefaultValue("All");
 
+                    b.Property<string>("LabelFilterMode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasDefaultValue("AllIssues");
+
+                    b.PrimitiveCollection<string[]>("LabelIds")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasDefaultValue(new string[0]);
+
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasColumnType("text");

@@ -50,6 +50,8 @@ export function useCreateDashboard() {
       dashboardType: string;
       chartType: string;
       issueType: string;
+      labelFilterMode: string;
+      labelIds: string[];
       showContributors: boolean;
       repositoryIds: string[];
       projectIds: string[];
@@ -90,6 +92,8 @@ export function useUpdateDashboard() {
       dashboardType: string;
       chartType: string;
       issueType: string;
+      labelFilterMode: string;
+      labelIds: string[];
       showContributors: boolean;
       repositoryIds: string[];
       projectIds: string[];
@@ -132,6 +136,14 @@ export function useProjects() {
   return useQuery({
     queryKey: ["projects", ...scopeKey],
     queryFn: gitInsightApi.listProjects,
+  });
+}
+
+export function useLabels(repositoryIds?: string[], search?: string) {
+  const scopeKey = useDataScopeKey();
+  return useQuery({
+    queryKey: ["labels", repositoryIds, search, ...scopeKey],
+    queryFn: () => gitInsightApi.listLabels(repositoryIds, search),
   });
 }
 

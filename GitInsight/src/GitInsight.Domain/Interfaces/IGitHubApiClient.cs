@@ -10,5 +10,18 @@ public interface IGitHubApiClient
 
 public sealed record GitHubUser(long Id, string Login);
 public sealed record GitHubRepository(long Id, string Name, string FullName, bool IsPrivate);
-public sealed record GitHubIssue(long Id, int Number, string Title, string State, string AuthorLogin, DateTimeOffset UpdatedAt);
+public sealed record GitHubIssue(
+    long Id,
+    int Number,
+    string Title,
+    string? Body,
+    string State,
+    string AuthorLogin,
+    bool IsPullRequest,
+    IReadOnlyList<string> AssigneeLogins,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt,
+    DateTimeOffset? ClosedAt,
+    IReadOnlyList<GitHubIssueLabel> Labels);
+public sealed record GitHubIssueLabel(long Id, string Name, string Color, string? Description);
 public sealed record GitHubProjectV2(string NodeId, string Title, string? Description, string Status);

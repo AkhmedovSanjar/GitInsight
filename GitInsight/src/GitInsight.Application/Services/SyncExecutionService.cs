@@ -11,6 +11,7 @@ public sealed class SyncExecutionService(
     ISyncJobRepository syncJobs,
     IGitHubConnectionRepository connections,
     IRepositoryRepository repositories,
+    ILabelRepository labels,
     IIssueRepository issues,
     IGitHubApiClient gitHubApiClient,
     IEncryptionService encryptionService,
@@ -119,6 +120,33 @@ public sealed class SyncExecutionService(
                     continue;
                 }
 
+                var mappedLabels = remoteIssues
+                    .SelectMany(x => x.Labels)
+                    .GroupBy(x => x.Id)
+                    .Select(x =>
+                    {
+                        var first = x.First();
+                        return new Label
+                        {
+                            Id = Guid.NewGuid(),
+                            RepositoryId = syncedRepo.Id,
+                            GitHubId = first.Id,
+                            Name = first.Name,
+                            Color = first.Color,
+                            Description = first.Description
+                        };
+                    })
+                    .ToList();
+
+                if (mappedLabels.Count > 0)
+                {
+                    await labels.UpsertRangeAsync(mappedLabels, cancellationToken);
+                }
+
+                var labelByGitHubId = (await labels.ListByRepositoryIdsAsync([syncedRepo.Id], cancellationToken))
+                    .GroupBy(x => x.GitHubId)
+                    .ToDictionary(x => x.Key, x => x.First());
+
                 var mapped = remoteIssues.Select(x => new Issue
                 {
                     Id = Guid.NewGuid(),
@@ -126,10 +154,19 @@ public sealed class SyncExecutionService(
                     GitHubId = x.Id,
                     Number = x.Number,
                     Title = x.Title,
+                    Body = x.Body,
                     State = string.Equals(x.State, "open", StringComparison.OrdinalIgnoreCase) ? IssueState.Open : IssueState.Closed,
                     AuthorLogin = x.AuthorLogin,
+                    IsPullRequest = x.IsPullRequest,
+                    AssigneeLogins = x.AssigneeLogins.ToArray(),
                     UpdatedAt = x.UpdatedAt,
-                    CreatedAt = x.UpdatedAt
+                    CreatedAt = x.CreatedAt,
+                    ClosedAt = x.ClosedAt,
+                    Labels = x.Labels
+                        .Where(y => labelByGitHubId.ContainsKey(y.Id))
+                        .Select(y => labelByGitHubId[y.Id])
+                        .DistinctBy(y => y.Id)
+                        .ToList()
                 }).ToList();
 
                 await issues.UpsertRangeAsync(mapped, cancellationToken);

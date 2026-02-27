@@ -26,18 +26,20 @@ import {
 } from "recharts";
 import { useQueries } from "@tanstack/react-query";
 import { gitInsightApi } from "@/services/api/gitInsightApi";
-import { useCreateDashboard, useDashboard, useDashboards, useDeleteDashboard, useProjects, useRepositories, useUpdateDashboard } from "@/hooks/useGitInsight";
+import { useCreateDashboard, useDashboard, useDashboards, useDeleteDashboard, useLabels, useProjects, useRepositories, useUpdateDashboard } from "@/hooks/useGitInsight";
 
 type FormMode = "create" | "edit" | null;
 type RangePreset = "all" | "1y" | "6m" | "1m" | "custom";
 type DateRange = { from: string; to: string; preset: RangePreset };
 type TileLayout = { w: number; h: number };
+type LabelFilterMode = "AllIssues" | "AnySelectedLabel" | "OnlySelectedLabel";
+type IssueListMode = "configured" | "all";
 const DASHBOARD_RANGE_STORAGE_KEY = "gitinsight.dashboardRanges.v1";
 const DASHBOARD_LAYOUT_STORAGE_KEY = "gitinsight.dashboardLayout.v1";
 const DASHBOARD_BOARD_STORAGE_KEY = "gitinsight.dashboardBoard.v1";
 type BoardViewState = { activeId: string; boardIds: string[]; search: string };
 
-const chartTypes = ["Bar", "Line", "Area", "StackedBar", "Pie", "Radar", "Contributors", "Velocity"] as const;
+const chartTypes = ["Bar", "Line", "Area", "StackedBar", "Pie", "Radar", "Contributors", "Velocity", "Issues"] as const;
 
 function getPresetRange(preset: Exclude<RangePreset, "custom">): { from: string; to: string } {
   const now = new Date();
@@ -149,6 +151,9 @@ const Dashboards = () => {
   const [dashboardType, setDashboardType] = useState("Overview");
   const [chartType, setChartType] = useState<string>("Bar");
   const [issueType, setIssueType] = useState("All");
+  const [labelFilterMode, setLabelFilterMode] = useState<LabelFilterMode>("AllIssues");
+  const [selectedLabelIds, setSelectedLabelIds] = useState<string[]>([]);
+  const [labelFilter, setLabelFilter] = useState("");
   const [showContributors, setShowContributors] = useState(true);
   const [selectedRepositoryIds, setSelectedRepositoryIds] = useState<string[]>([]);
   const [selectedProjectIds, setSelectedProjectIds] = useState<string[]>([]);
@@ -170,6 +175,8 @@ const Dashboards = () => {
   const [dashboardSearch, setDashboardSearch] = useState(() => searchParams.get("q") || readStoredBoardView().search || "");
   const [draggedDashboardId, setDraggedDashboardId] = useState<string | null>(null);
   const [dragOverDashboardId, setDragOverDashboardId] = useState<string | null>(null);
+  const [issueListModeByDashboard, setIssueListModeByDashboard] = useState<Record<string, IssueListMode>>({});
+  const [issueListLabelByDashboard, setIssueListLabelByDashboard] = useState<Record<string, string>>({});
 
   const dashboardsQuery = useDashboards();
   const repositoriesQuery = useRepositories();
@@ -178,11 +185,13 @@ const Dashboards = () => {
   const createDashboard = useCreateDashboard();
   const updateDashboard = useUpdateDashboard();
   const deleteDashboard = useDeleteDashboard();
+  const labelsQuery = useLabels();
 
   const dashboards = dashboardsQuery.data || [];
   const repositories = repositoriesQuery.data || [];
   const projects = projectsQuery.data || [];
   const selectedDashboard = selectedDashboardQuery.data;
+  const labels = labelsQuery.data || [];
 
   const defaultRange = getPresetRange("1y");
 
@@ -300,6 +309,8 @@ const Dashboards = () => {
       setDashboardType(selectedDashboard.dashboardType);
       setChartType(selectedDashboard.chartType || "Bar");
       setIssueType(selectedDashboard.issueType);
+      setLabelFilterMode((selectedDashboard.labelFilterMode || "AllIssues") as LabelFilterMode);
+      setSelectedLabelIds(selectedDashboard.labelIds || []);
       setShowContributors(selectedDashboard.showContributors);
       setSelectedRepositoryIds(selectedDashboard.repositoryIds || []);
       setSelectedProjectIds(selectedDashboard.projectIds || []);
@@ -350,6 +361,19 @@ const Dashboards = () => {
       project.status.toLowerCase().includes(term)
     );
   }, [projectFilter, projects]);
+  const filteredLabels = useMemo(() => {
+    const term = labelFilter.trim().toLowerCase();
+    const repositoryScoped = selectedRepositoryIds.length > 0
+      ? labels.filter((label) => selectedRepositoryIds.includes(label.repositoryId))
+      : labels;
+    if (!term) {
+      return repositoryScoped;
+    }
+
+    return repositoryScoped.filter((label) =>
+      label.name.toLowerCase().includes(term) ||
+      (label.description || "").toLowerCase().includes(term));
+  }, [labelFilter, labels, selectedRepositoryIds]);
 
   const boardMetricsQueries = useQueries({
     queries: selectedDashboardsForBoard.map((d) => ({
@@ -367,6 +391,14 @@ const Dashboards = () => {
       staleTime: 10000,
     })),
   });
+  const boardIssuesQueries = useQueries({
+    queries: selectedDashboardsForBoard.map((d) => ({
+      queryKey: ["dashboardBoardIssues", d.id, issueListModeByDashboard[d.id] || "configured", issueListLabelByDashboard[d.id] || ""],
+      queryFn: () => gitInsightApi.getDashboardIssues(d.id, issueListModeByDashboard[d.id] || "configured", issueListLabelByDashboard[d.id] || undefined, 0, 12),
+      enabled: Boolean(d.id),
+      staleTime: 10000,
+    })),
+  });
 
   const resetForm = () => {
     setName("");
@@ -374,6 +406,9 @@ const Dashboards = () => {
     setDashboardType("Overview");
     setChartType("Bar");
     setIssueType("All");
+    setLabelFilterMode("AllIssues");
+    setSelectedLabelIds([]);
+    setLabelFilter("");
     setShowContributors(true);
     setSelectedRepositoryIds([]);
     setSelectedProjectIds([]);
@@ -463,6 +498,8 @@ const Dashboards = () => {
       dashboardType: full.dashboardType,
       chartType: full.chartType,
       issueType: full.issueType,
+      labelFilterMode: full.labelFilterMode || "AllIssues",
+      labelIds: full.labelIds || [],
       showContributors: full.showContributors,
       repositoryIds: full.repositoryIds,
       projectIds: full.projectIds,
@@ -532,7 +569,7 @@ const Dashboards = () => {
             <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Description" className="bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground" />
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-5 gap-3">
             <select value={dashboardType} onChange={(e) => setDashboardType(e.target.value)} className="bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground">
               <option value="Overview">Overview</option>
               <option value="Quantity">Quantity</option>
@@ -549,6 +586,11 @@ const Dashboards = () => {
               <option value="Closed">Closed only</option>
               <option value="Bug">Bugs</option>
               <option value="PullRequest">Pull requests</option>
+            </select>
+            <select value={labelFilterMode} onChange={(e) => setLabelFilterMode(e.target.value as LabelFilterMode)} className="bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground">
+              <option value="AllIssues">All labels</option>
+              <option value="AnySelectedLabel">Any selected label</option>
+              <option value="OnlySelectedLabel">Only selected labels</option>
             </select>
             <label className="flex items-center gap-2 text-sm text-foreground px-2">
               <input type="checkbox" checked={showContributors} onChange={(e) => setShowContributors(e.target.checked)} />
@@ -599,6 +641,28 @@ const Dashboards = () => {
             </div>
           </div>
 
+          <div className="rounded-md border border-border p-3">
+            <div className="text-xs text-muted-foreground mb-2">Select labels ({selectedLabelIds.length})</div>
+            <input
+              value={labelFilter}
+              onChange={(e) => setLabelFilter(e.target.value)}
+              placeholder="Search labels..."
+              className="w-full bg-input border border-border rounded-md px-2 py-1.5 text-xs text-foreground mb-2"
+            />
+            <div className="max-h-40 overflow-auto grid grid-cols-1 md:grid-cols-2 gap-1">
+              {filteredLabels.map((label) => (
+                <label key={label.id} className="flex items-center gap-2 text-sm text-foreground">
+                  <input type="checkbox" checked={selectedLabelIds.includes(label.id)} onChange={() => toggleSelection(selectedLabelIds, label.id, setSelectedLabelIds)} />
+                  <span className="inline-block h-2.5 w-2.5 rounded-full border border-border" style={{ backgroundColor: `#${label.color}` }} />
+                  {label.name}
+                </label>
+              ))}
+              {filteredLabels.length === 0 && (
+                <div className="text-xs text-muted-foreground">No labels match your search. Run sync if labels are missing.</div>
+              )}
+            </div>
+          </div>
+
           <div className="flex gap-2">
             <Button
               size="sm"
@@ -611,6 +675,8 @@ const Dashboards = () => {
                     dashboardType,
                     chartType,
                     issueType,
+                    labelFilterMode,
+                    labelIds: selectedLabelIds,
                     showContributors,
                     repositoryIds: selectedRepositoryIds,
                     projectIds: selectedProjectIds,
@@ -624,6 +690,8 @@ const Dashboards = () => {
                     dashboardType,
                     chartType,
                     issueType,
+                    labelFilterMode,
+                    labelIds: selectedLabelIds,
                     showContributors,
                     repositoryIds: selectedRepositoryIds,
                     projectIds: selectedProjectIds,
@@ -643,8 +711,10 @@ const Dashboards = () => {
         {selectedDashboardsForBoard.map((dashboard, index) => {
           const metricsQuery = boardMetricsQueries[index];
           const detailQuery = boardDashboardDetailsQueries[index];
+          const issuesQuery = boardIssuesQueries[index];
           const dashboardDetail = detailQuery?.data;
           const metrics = metricsQuery?.data;
+          const issueList = issuesQuery?.data;
           const range = rangesByDashboard[dashboard.id] || { from: defaultRange.from, to: defaultRange.to, preset: "1y" };
           const tile = layoutByDashboard[dashboard.id] || { w: 6, h: 4 };
           const resolvedChartType = (dashboard.chartType || "Bar").toLowerCase();
@@ -659,6 +729,13 @@ const Dashboards = () => {
                 ? metrics.issueCounts.closed
                 : metrics.issueCounts.total
             : 0;
+          const listMode = issueListModeByDashboard[dashboard.id] || "configured";
+          const listLabelId = issueListLabelByDashboard[dashboard.id] || "";
+          const configuredLabelIds = dashboardDetail?.labelIds || [];
+          const configuredLabelNames = new Set(configuredLabelIds);
+          const labelOptions = labels
+            .filter((label) => configuredLabelIds.length === 0 || configuredLabelNames.has(label.id))
+            .map((label) => ({ id: label.id, name: label.name }));
 
           return (
             <div
@@ -696,7 +773,7 @@ const Dashboards = () => {
               <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <div>
                   <h3 className="text-sm font-medium text-foreground">{dashboard.name}</h3>
-                  <div className="text-xs text-muted-foreground">{dashboard.dashboardType} · {dashboard.chartType} · {dashboard.issueType}</div>
+                  <div className="text-xs text-muted-foreground">{dashboard.dashboardType} · {dashboard.chartType} · {dashboard.issueType} · {dashboard.labelFilterMode}</div>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
@@ -762,6 +839,8 @@ const Dashboards = () => {
                         dashboardType: dashboardDetail.dashboardType,
                         chartType: e.target.value,
                         issueType: dashboardDetail.issueType,
+                        labelFilterMode: dashboardDetail.labelFilterMode,
+                        labelIds: dashboardDetail.labelIds || [],
                         showContributors: dashboardDetail.showContributors,
                         repositoryIds: dashboardDetail.repositoryIds,
                         projectIds: dashboardDetail.projectIds,
@@ -770,6 +849,22 @@ const Dashboards = () => {
                     className="bg-input border border-border rounded-md px-2 py-1 text-xs text-foreground"
                   >
                     {chartTypes.map((value) => <option key={value} value={value}>{value}</option>)}
+                  </select>
+                  <select
+                    value={listMode}
+                    onChange={(e) => setIssueListModeByDashboard((current) => ({ ...current, [dashboard.id]: e.target.value as IssueListMode }))}
+                    className="bg-input border border-border rounded-md px-2 py-1 text-xs text-foreground"
+                  >
+                    <option value="configured">Issues by dashboard labels</option>
+                    <option value="all">All issues</option>
+                  </select>
+                  <select
+                    value={listLabelId}
+                    onChange={(e) => setIssueListLabelByDashboard((current) => ({ ...current, [dashboard.id]: e.target.value }))}
+                    className="bg-input border border-border rounded-md px-2 py-1 text-xs text-foreground"
+                  >
+                    <option value="">All labels</option>
+                    {labelOptions.map((label) => <option key={label.id} value={label.id}>{label.name}</option>)}
                   </select>
                   <select
                     value={range.preset}
@@ -815,6 +910,10 @@ const Dashboards = () => {
                         <div className="text-8xl font-bold text-foreground leading-none">{quantityCount}</div>
                         <div className="text-xs text-muted-foreground mt-3">{dashboard.name}</div>
                       </div>
+                    </div>
+                  ) : resolvedChartType === "issues" ? (
+                    <div className="rounded-md border border-border px-3 py-2 bg-accent/10 text-xs text-muted-foreground">
+                      Issues-focused view. Use filters above to show all issues or by selected labels.
                     </div>
                   ) : (
                     <>
@@ -924,6 +1023,26 @@ const Dashboards = () => {
                   )}
                 </>
               )}
+
+              <div className="mt-3">
+                <div className="text-xs text-muted-foreground mb-2">Issues ({issueList?.total ?? 0})</div>
+                {issuesQuery?.isLoading && <div className="text-xs text-muted-foreground">Loading issues...</div>}
+                <div className="space-y-1">
+                  {(issueList?.items || []).map((issue) => (
+                    <div key={issue.id} className="rounded border border-border px-2 py-1">
+                      <div className="text-xs text-foreground">#{issue.number} {issue.title}</div>
+                      <div className="text-[11px] text-muted-foreground flex flex-wrap gap-1 mt-1">
+                        {(issue.labels || []).length > 0 ? issue.labels.map((label) => (
+                          <span key={`${issue.id}-${label}`} className="rounded border border-border px-1.5 py-0.5">{label}</span>
+                        )) : <span>No labels</span>}
+                      </div>
+                    </div>
+                  ))}
+                  {issueList && issueList.items.length === 0 && (
+                    <div className="text-xs text-muted-foreground">No issues for current label filter.</div>
+                  )}
+                </div>
+              </div>
             </div>
           );
         })}

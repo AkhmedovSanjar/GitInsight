@@ -6,6 +6,8 @@ public sealed record CreateDashboardRequest(
     string DashboardType,
     string ChartType,
     string IssueType,
+    string LabelFilterMode,
+    Guid[]? LabelIds,
     bool ShowContributors,
     Guid[]? RepositoryIds,
     Guid[]? ProjectIds);
@@ -16,6 +18,8 @@ public sealed record UpdateDashboardRequest(
     string DashboardType,
     string ChartType,
     string IssueType,
+    string LabelFilterMode,
+    Guid[]? LabelIds,
     bool ShowContributors,
     Guid[]? RepositoryIds,
     Guid[]? ProjectIds);
@@ -27,6 +31,8 @@ public sealed record DashboardSummaryDto(
     string DashboardType,
     string ChartType,
     string IssueType,
+    string LabelFilterMode,
+    int LabelCount,
     bool ShowContributors,
     int RepositoryCount,
     int ProjectCount,
@@ -40,6 +46,8 @@ public sealed record DashboardDto(
     string DashboardType,
     string ChartType,
     string IssueType,
+    string LabelFilterMode,
+    Guid[] LabelIds,
     bool ShowContributors,
     Guid[] RepositoryIds,
     Guid[] ProjectIds,
@@ -49,6 +57,8 @@ public sealed record DashboardDto(
 
 public sealed record DashboardIssueCountsDto(int Total, int Open, int Closed, int PullRequests);
 public sealed record ContributorIssueCountDto(string Login, int OpenIssues, int ClosedIssues, int TotalIssues);
+public sealed record LabelDto(Guid Id, string Name, string Color, string? Description, Guid RepositoryId);
+public sealed record DashboardIssuesDto(Guid DashboardId, int Total, IReadOnlyList<IssueDto> Items);
 public sealed record DashboardDynamicMetricsDto(
     Guid DashboardId,
     int RepositoryCount,
