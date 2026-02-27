@@ -1,8 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
-import PageHeader from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
-import { ArrowDown, ArrowRight, ArrowUp, Copy, Folders, Pencil, Plus, Trash2, Users } from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, Pencil, Plus, Trash2, Users } from "lucide-react";
 import {
   Area,
   AreaChart,
@@ -190,9 +189,25 @@ const Dashboards = () => {
   useEffect(() => {
     if (!selectedDashboardId && dashboards.length > 0) {
       setSelectedDashboardId(dashboards[0].id);
-      setSelectedDashboardIds([dashboards[0].id]);
     }
   }, [dashboards, selectedDashboardId]);
+
+  useEffect(() => {
+    setSelectedDashboardIds((current) => {
+      const dashboardIds = dashboards.map((d) => d.id);
+      if (dashboardIds.length === 0) {
+        return [];
+      }
+      if (current.length === 0) {
+        return dashboardIds;
+      }
+
+      const available = new Set(dashboardIds);
+      const kept = current.filter((id) => available.has(id));
+      const appended = dashboardIds.filter((id) => !kept.includes(id));
+      return [...kept, ...appended];
+    });
+  }, [dashboards]);
 
   useEffect(() => {
     const next = new URLSearchParams();
@@ -305,10 +320,12 @@ const Dashboards = () => {
 
   const selectedDashboardsForBoard = useMemo(() => {
     const byId = new Map(dashboards.map((d) => [d.id, d]));
+    const visibleIds = new Set(visibleDashboards.map((d) => d.id));
     return selectedDashboardIds
       .map((id) => byId.get(id))
-      .filter((d): d is NonNullable<typeof d> => Boolean(d));
-  }, [dashboards, selectedDashboardIds]);
+      .filter((d): d is NonNullable<typeof d> => Boolean(d) && visibleIds.has(d.id));
+  }, [dashboards, selectedDashboardIds, visibleDashboards]);
+  const hasVisibleSelection = selectedDashboardsForBoard.some((d) => d.id === selectedDashboardId);
   const filteredRepositories = useMemo(() => {
     const term = repositoryFilter.trim().toLowerCase();
     if (!term) {
@@ -368,10 +385,6 @@ const Dashboards = () => {
     setter(current.includes(id) ? current.filter((x) => x !== id) : [...current, id]);
   };
 
-  const toggleDashboardBoardSelection = (id: string) => {
-    setSelectedDashboardIds((current) => current.includes(id) ? current.filter((x) => x !== id) : [...current, id]);
-  };
-
   const issueBreakdown = (metrics: { issueCounts: { open: number; closed: number; pullRequests: number } }) => [
     { name: "Open", value: metrics.issueCounts.open, fill: "#10b981" },
     { name: "Closed", value: metrics.issueCounts.closed, fill: "#3b82f6" },
@@ -427,33 +440,87 @@ const Dashboards = () => {
     });
   };
 
+  useEffect(() => {
+    if (visibleDashboards.length === 0) {
+      setSelectedDashboardId("");
+      return;
+    }
+
+    if (!visibleDashboards.some((d) => d.id === selectedDashboardId)) {
+      setSelectedDashboardId(visibleDashboards[0].id);
+    }
+  }, [selectedDashboardId, visibleDashboards]);
+
+  const handleDuplicateSelected = async () => {
+    if (!selectedDashboardId || !hasVisibleSelection) {
+      return;
+    }
+
+    const full = await gitInsightApi.getDashboardById(selectedDashboardId);
+    const duplicated = await createDashboard.mutateAsync({
+      name: `${full.name} Copy`,
+      description: full.description || undefined,
+      dashboardType: full.dashboardType,
+      chartType: full.chartType,
+      issueType: full.issueType,
+      showContributors: full.showContributors,
+      repositoryIds: full.repositoryIds,
+      projectIds: full.projectIds,
+    });
+    setSelectedDashboardId(duplicated.id);
+  };
+
+  const handleDeleteSelected = async () => {
+    if (!selectedDashboardId || !hasVisibleSelection) {
+      return;
+    }
+
+    const dashboardToDelete = dashboards.find((d) => d.id === selectedDashboardId);
+    if (!dashboardToDelete) {
+      return;
+    }
+
+    if (!window.confirm(`Delete dashboard '${dashboardToDelete.name}'?`)) {
+      return;
+    }
+
+    await deleteDashboard.mutateAsync(selectedDashboardId);
+    setSelectedDashboardIds((current) => current.filter((x) => x !== selectedDashboardId));
+    setSelectedDashboardId("");
+  };
+
   return (
     <div className="animate-slide-in">
-      <PageHeader
-        title="Dashboards"
-        description="Advanced dashboard board with per-dashboard charts and progress ranges"
-        actions={
-          <div className="flex gap-2">
-            <Button size="sm" variant="outline" className="gap-1.5" disabled={!selectedDashboardId} onClick={() => setMode("edit")}>
+      <div className="sticky top-14 z-10 mb-4 bg-background/95 pb-2 backdrop-blur supports-[backdrop-filter]:bg-background/80">
+        <div className="mb-3 grid grid-cols-1 gap-3 lg:grid-cols-[1fr_auto_1fr] lg:items-center">
+          <div className="lg:justify-self-start">
+            <h1 className="text-2xl font-semibold tracking-tight text-foreground">Dashboards</h1>
+            <p className="text-sm text-muted-foreground mt-1">Chart-first dashboard board with selection-based actions</p>
+          </div>
+          <div className="lg:justify-self-center">
+            <input
+              value={dashboardSearch}
+              onChange={(event) => setDashboardSearch(event.target.value)}
+              placeholder="Search charts..."
+              className="bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground w-full lg:w-[380px]"
+            />
+          </div>
+          <div className="flex flex-wrap gap-2 lg:justify-self-end lg:justify-end">
+            <Button size="sm" variant="outline" className="gap-1.5" disabled={!hasVisibleSelection || createDashboard.isPending} onClick={handleDuplicateSelected}>
+              <Copy className="h-3.5 w-3.5" /> Duplicate
+            </Button>
+            <Button size="sm" variant="outline" className="gap-1.5" disabled={!hasVisibleSelection} onClick={() => setMode("edit")}>
               <Pencil className="h-3.5 w-3.5" /> Edit
+            </Button>
+            <Button size="sm" variant="outline" className="gap-1.5" disabled={!hasVisibleSelection || deleteDashboard.isPending} onClick={handleDeleteSelected}>
+              <Trash2 className="h-3.5 w-3.5" /> Delete
             </Button>
             <Button size="sm" className="gap-1.5" onClick={() => { setMode("create"); resetForm(); }}>
               <Plus className="h-3.5 w-3.5" /> New Dashboard
             </Button>
           </div>
-        }
-      />
+        </div>
 
-      <div className="mb-4 glass-panel rounded-lg p-3 flex flex-wrap items-center gap-2">
-        <input
-          value={dashboardSearch}
-          onChange={(event) => setDashboardSearch(event.target.value)}
-          placeholder="Search dashboards..."
-          className="bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground w-64"
-        />
-        <span className="text-xs text-muted-foreground px-2">Board dashboards: {selectedDashboardIds.length}</span>
-        <Button size="sm" variant="outline" onClick={() => setSelectedDashboardIds(dashboards.map((x) => x.id))}>Select All</Button>
-        <Button size="sm" variant="outline" onClick={() => setSelectedDashboardIds(selectedDashboardId ? [selectedDashboardId] : [])}>Keep Active</Button>
       </div>
 
       {mode && (
@@ -572,71 +639,6 @@ const Dashboards = () => {
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-4">
-        {visibleDashboards.map((d) => (
-          <button key={d.id} onClick={() => setSelectedDashboardId(d.id)} className="glass-panel rounded-lg p-5 hover:border-primary/20 transition-colors group text-left">
-            <div className="flex items-start justify-between mb-3">
-              <div className="h-9 w-9 rounded-md bg-primary/10 flex items-center justify-center text-primary">
-                <Folders className="h-4 w-4" />
-              </div>
-              <div className="flex items-center gap-2">
-                <label className="text-xs text-muted-foreground inline-flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
-                <input type="checkbox" checked={selectedDashboardIds.includes(d.id)} onChange={() => toggleDashboardBoardSelection(d.id)} />
-                Board
-                </label>
-                <button
-                  type="button"
-                  onClick={async (event) => {
-                    event.stopPropagation();
-                    const full = await gitInsightApi.getDashboardById(d.id);
-                    const duplicated = await createDashboard.mutateAsync({
-                      name: `${full.name} Copy`,
-                      description: full.description || undefined,
-                      dashboardType: full.dashboardType,
-                      chartType: full.chartType,
-                      issueType: full.issueType,
-                      showContributors: full.showContributors,
-                      repositoryIds: full.repositoryIds,
-                      projectIds: full.projectIds,
-                    });
-                    setSelectedDashboardId(duplicated.id);
-                    setSelectedDashboardIds((current) => (current.includes(duplicated.id) ? current : [...current, duplicated.id]));
-                  }}
-                  className="text-muted-foreground hover:text-foreground"
-                  title="Duplicate dashboard"
-                >
-                  <Copy className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={async (event) => {
-                    event.stopPropagation();
-                    if (window.confirm(`Delete dashboard '${d.name}'?`)) {
-                      await deleteDashboard.mutateAsync(d.id);
-                      setSelectedDashboardIds((current) => current.filter((x) => x !== d.id));
-                      if (selectedDashboardId === d.id) {
-                        setSelectedDashboardId("");
-                      }
-                    }
-                  }}
-                  className="text-muted-foreground hover:text-destructive"
-                  title="Delete dashboard"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-            <h3 className="text-sm font-medium text-foreground mb-1">{d.name}</h3>
-            <div className="text-xs text-muted-foreground mb-2">{d.dashboardType} · {d.chartType} · {d.issueType}</div>
-            <div className="text-xs text-muted-foreground mb-4">{d.repositoryCount} repos · {d.projectCount} projects · Updated {new Date(d.updatedAt).toLocaleString()}</div>
-            <div className="flex items-center justify-between">
-              <span className="text-xs text-muted-foreground">Open Dashboard</span>
-              <ArrowRight className="h-3.5 w-3.5 text-muted-foreground group-hover:text-primary transition-colors" />
-            </div>
-          </button>
-        ))}
-      </div>
-
       <div className="grid grid-cols-12 gap-4 auto-rows-[120px]">
         {selectedDashboardsForBoard.map((dashboard, index) => {
           const metricsQuery = boardMetricsQueries[index];
@@ -661,9 +663,10 @@ const Dashboards = () => {
           return (
             <div
               key={dashboard.id}
-              className={`glass-panel rounded-lg p-4 h-full overflow-auto ${dragOverDashboardId === dashboard.id ? "ring-2 ring-primary/60" : ""}`}
+              className={`glass-panel rounded-lg p-4 h-full overflow-auto cursor-pointer ${selectedDashboardId === dashboard.id ? "ring-2 ring-primary" : ""} ${dragOverDashboardId === dashboard.id ? "ring-2 ring-primary/60" : ""}`}
               style={{ gridColumn: `span ${tile.w}`, gridRow: `span ${tile.h}` }}
               draggable
+              onClick={() => setSelectedDashboardId(dashboard.id)}
               onDragStart={() => {
                 setDraggedDashboardId(dashboard.id);
                 setDragOverDashboardId(null);
@@ -768,27 +771,6 @@ const Dashboards = () => {
                   >
                     {chartTypes.map((value) => <option key={value} value={value}>{value}</option>)}
                   </select>
-                  <button
-                    type="button"
-                    className="inline-flex items-center justify-center h-7 w-7 rounded border border-border text-muted-foreground hover:text-foreground hover:bg-accent"
-                    title="Duplicate dashboard"
-                    onClick={async () => {
-                      const full = await gitInsightApi.getDashboardById(dashboard.id);
-                      const duplicated = await createDashboard.mutateAsync({
-                        name: `${full.name} Copy`,
-                        description: full.description || undefined,
-                        dashboardType: full.dashboardType,
-                        chartType: full.chartType,
-                        issueType: full.issueType,
-                        showContributors: full.showContributors,
-                        repositoryIds: full.repositoryIds,
-                        projectIds: full.projectIds,
-                      });
-                      setSelectedDashboardIds((current) => (current.includes(duplicated.id) ? current : [...current, duplicated.id]));
-                    }}
-                  >
-                    <Copy className="h-3.5 w-3.5" />
-                  </button>
                   <select
                     value={range.preset}
                     onChange={(e) => {
@@ -946,6 +928,9 @@ const Dashboards = () => {
           );
         })}
       </div>
+      {selectedDashboardsForBoard.length === 0 && !dashboardsQuery.isLoading && (
+        <div className="text-sm text-muted-foreground mt-3">No charts match your search.</div>
+      )}
 
       {(dashboardsQuery.isLoading || repositoriesQuery.isLoading || projectsQuery.isLoading) && (
         <div className="text-sm text-muted-foreground mt-3">Loading dashboards data...</div>
