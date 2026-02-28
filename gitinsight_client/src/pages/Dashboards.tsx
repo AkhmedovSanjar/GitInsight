@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { ArrowDown, ArrowUp, Copy, Pencil, Plus, Trash2, Users } from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, Pencil, Plus, Trash2, Users, Columns3, Rows3, Rows2, Minimize2, Maximize2 } from "lucide-react";
 import {
   Area,
   AreaChart,
@@ -35,6 +36,8 @@ type DateRange = { from: string; to: string; preset: RangePreset };
 type TileLayout = { w: number; h: number };
 type LabelFilterMode = "AllIssues" | "AnySelectedLabel" | "OnlySelectedLabel";
 type IssueListMode = "configured" | "all";
+type BoardDensity = "compact" | "comfortable" | "spacious";
+type DashboardSort = "board" | "name" | "updated";
 const DASHBOARD_RANGE_STORAGE_KEY = "gitinsight.dashboardRanges.v1";
 const DASHBOARD_LAYOUT_STORAGE_KEY = "gitinsight.dashboardLayout.v1";
 const DASHBOARD_BOARD_STORAGE_KEY = "gitinsight.dashboardBoard.v1";
@@ -178,6 +181,9 @@ const Dashboards = () => {
   const [dragOverDashboardId, setDragOverDashboardId] = useState<string | null>(null);
   const [issueListModeByDashboard, setIssueListModeByDashboard] = useState<Record<string, IssueListMode>>({});
   const [issueListLabelByDashboard, setIssueListLabelByDashboard] = useState<Record<string, string>>({});
+  const [boardDensity, setBoardDensity] = useState<BoardDensity>("comfortable");
+  const [dashboardSort, setDashboardSort] = useState<DashboardSort>("board");
+  const [chartTypeFilter, setChartTypeFilter] = useState<string>("all");
 
   const dashboardsQuery = useDashboards();
   const repositoriesQuery = useRepositories();
@@ -320,15 +326,26 @@ const Dashboards = () => {
 
   const visibleDashboards = useMemo(() => {
     const term = dashboardSearch.trim().toLowerCase();
-    if (!term) {
-      return dashboards;
+    let filtered = !term
+      ? dashboards
+      : dashboards.filter((d) =>
+        d.name.toLowerCase().includes(term) ||
+        (d.description || "").toLowerCase().includes(term) ||
+        d.dashboardType.toLowerCase().includes(term));
+
+    if (chartTypeFilter !== "all") {
+      filtered = filtered.filter((d) => (d.chartType || "").toLowerCase() === chartTypeFilter.toLowerCase());
     }
 
-    return dashboards.filter((d) =>
-      d.name.toLowerCase().includes(term) ||
-      (d.description || "").toLowerCase().includes(term) ||
-      d.dashboardType.toLowerCase().includes(term));
-  }, [dashboardSearch, dashboards]);
+    if (dashboardSort === "name") {
+      return [...filtered].sort((a, b) => a.name.localeCompare(b.name));
+    }
+    if (dashboardSort === "updated") {
+      return [...filtered].sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
+    }
+
+    return filtered;
+  }, [chartTypeFilter, dashboardSearch, dashboardSort, dashboards]);
 
   const selectedDashboardsForBoard = useMemo(() => {
     const byId = new Map(dashboards.map((d) => [d.id, d]));
@@ -560,7 +577,31 @@ const Dashboards = () => {
             </Button>
           </div>
         </div>
-
+        <div className="glass-panel rounded-lg p-2.5 flex flex-wrap items-center gap-2">
+          <div className="text-xs text-muted-foreground px-2">Chart filter</div>
+          <Button size="sm" variant={chartTypeFilter === "all" ? "default" : "outline"} onClick={() => setChartTypeFilter("all")}>All</Button>
+          {chartTypes.map((type) => (
+            <Button key={type} size="sm" variant={chartTypeFilter.toLowerCase() === type.toLowerCase() ? "default" : "outline"} onClick={() => setChartTypeFilter(type)}>
+              {type}
+            </Button>
+          ))}
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            <div className="text-xs text-muted-foreground">Sort</div>
+            <Button size="sm" variant={dashboardSort === "board" ? "default" : "outline"} onClick={() => setDashboardSort("board")}>Board</Button>
+            <Button size="sm" variant={dashboardSort === "name" ? "default" : "outline"} onClick={() => setDashboardSort("name")}>Name</Button>
+            <Button size="sm" variant={dashboardSort === "updated" ? "default" : "outline"} onClick={() => setDashboardSort("updated")}>Updated</Button>
+            <div className="text-xs text-muted-foreground ml-2">Density</div>
+            <Button size="icon" variant={boardDensity === "compact" ? "default" : "outline"} onClick={() => setBoardDensity("compact")} title="Compact">
+              <Rows2 className="h-3.5 w-3.5" />
+            </Button>
+            <Button size="icon" variant={boardDensity === "comfortable" ? "default" : "outline"} onClick={() => setBoardDensity("comfortable")} title="Comfortable">
+              <Rows3 className="h-3.5 w-3.5" />
+            </Button>
+            <Button size="icon" variant={boardDensity === "spacious" ? "default" : "outline"} onClick={() => setBoardDensity("spacious")} title="Spacious">
+              <Columns3 className="h-3.5 w-3.5" />
+            </Button>
+          </div>
+        </div>
       </div>
 
       <Dialog open={Boolean(mode)} onOpenChange={(open) => { if (!open) setMode(null); }}>
@@ -739,7 +780,7 @@ const Dashboards = () => {
         </DialogContent>
       </Dialog>
 
-      <div className="grid grid-cols-12 gap-4 auto-rows-[120px]">
+      <div className={`grid grid-cols-12 gap-4 ${boardDensity === "compact" ? "auto-rows-[100px]" : boardDensity === "spacious" ? "auto-rows-[150px]" : "auto-rows-[120px]"}`}>
         {selectedDashboardsForBoard.map((dashboard, index) => {
           const metricsQuery = boardMetricsQueries[index];
           const detailQuery = boardDashboardDetailsQueries[index];
@@ -772,7 +813,7 @@ const Dashboards = () => {
           return (
             <div
               key={dashboard.id}
-              className={`glass-panel rounded-lg p-4 h-full overflow-auto cursor-pointer ${selectedDashboardId === dashboard.id ? "ring-2 ring-primary" : ""} ${dragOverDashboardId === dashboard.id ? "ring-2 ring-primary/60" : ""}`}
+              className={`glass-panel rounded-xl p-4 h-full overflow-auto cursor-pointer transition-all duration-200 hover:shadow-lg hover:border-primary/20 ${selectedDashboardId === dashboard.id ? "ring-2 ring-primary shadow-[0_0_0_1px_hsl(var(--primary)/0.25)]" : ""} ${dragOverDashboardId === dashboard.id ? "ring-2 ring-primary/60" : ""}`}
               style={{ gridColumn: `span ${tile.w}`, gridRow: `span ${tile.h}` }}
               draggable
               onClick={() => setSelectedDashboardId(dashboard.id)}
@@ -804,8 +845,13 @@ const Dashboards = () => {
             >
               <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                 <div>
-                  <h3 className="text-sm font-medium text-foreground">{dashboard.name}</h3>
-                  <div className="text-xs text-muted-foreground">{dashboard.dashboardType} · {dashboard.chartType} · {dashboard.issueType} · {dashboard.labelFilterMode}</div>
+                  <h3 className="text-sm font-semibold text-foreground">{dashboard.name}</h3>
+                  <div className="mt-1 flex flex-wrap gap-1.5">
+                    <Badge variant="outline">{dashboard.dashboardType}</Badge>
+                    <Badge variant="secondary">{dashboard.chartType}</Badge>
+                    <Badge variant="outline">{dashboard.issueType}</Badge>
+                    <Badge variant="outline">{dashboard.labelFilterMode}</Badge>
+                  </div>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
@@ -830,7 +876,7 @@ const Dashboards = () => {
                     title="Narrower"
                     onClick={() => updateTileLayout(dashboard.id, (current) => ({ ...current, w: current.w - 1 }))}
                   >
-                    W-
+                    <Minimize2 className="h-3.5 w-3.5" />
                   </button>
                   <button
                     type="button"
@@ -838,7 +884,7 @@ const Dashboards = () => {
                     title="Wider"
                     onClick={() => updateTileLayout(dashboard.id, (current) => ({ ...current, w: current.w + 1 }))}
                   >
-                    W+
+                    <Maximize2 className="h-3.5 w-3.5" />
                   </button>
                   <button
                     type="button"
@@ -1092,6 +1138,15 @@ const Dashboards = () => {
           );
         })}
       </div>
+      {dashboards.length === 0 && !dashboardsQuery.isLoading && (
+        <div className="glass-panel rounded-lg p-8 text-center">
+          <div className="text-base font-medium text-foreground mb-1">No dashboards yet</div>
+          <div className="text-sm text-muted-foreground mb-4">Create your first chart board to start tracking engineering flow.</div>
+          <Button size="sm" className="gap-1.5" onClick={() => { setMode("create"); resetForm(); }}>
+            <Plus className="h-3.5 w-3.5" /> Create Dashboard
+          </Button>
+        </div>
+      )}
       {selectedDashboardsForBoard.length === 0 && !dashboardsQuery.isLoading && (
         <div className="text-sm text-muted-foreground mt-3">No charts match your search.</div>
       )}
