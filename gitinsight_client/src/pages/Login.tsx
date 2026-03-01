@@ -1,11 +1,10 @@
 import { useMemo, useState } from "react";
-import { Navigate, useNavigate } from "react-router-dom";
+import { Navigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { useLogin, useRegister } from "@/hooks/useGitInsight";
 import { useAuthStore } from "@/store/useAuthStore";
 
 const Login = () => {
-  const navigate = useNavigate();
   const accessToken = useAuthStore((s) => s.accessToken);
   const login = useLogin();
   const register = useRegister();
@@ -62,7 +61,7 @@ const Login = () => {
                 setMessage(null);
                 try {
                   await login.mutateAsync({ username, password });
-                  navigate("/");
+                  window.location.replace("/");
                 } catch (err: any) {
                   setError(err?.message || "Login failed");
                 }

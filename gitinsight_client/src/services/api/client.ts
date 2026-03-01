@@ -45,6 +45,14 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   });
 
   if (!response.ok) {
+    if (response.status === 401 && auth.accessToken) {
+      useAuthStore.getState().clearAuth();
+      if (window.location.pathname !== "/login") {
+        window.location.replace("/login");
+      }
+      throw new Error("Unauthorized. Please sign in again.");
+    }
+
     const text = await response.text();
     throw new Error(text || `Request failed with status ${response.status}`);
   }
