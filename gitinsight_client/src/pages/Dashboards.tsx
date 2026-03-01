@@ -202,6 +202,7 @@ const Dashboards = () => {
   const labels = labelsQuery.data || [];
 
   const defaultRange = getPresetRange("1y");
+  const hasDashboardsLoaded = dashboardsQuery.isSuccess;
 
   useEffect(() => {
     if (!selectedDashboardId && dashboards.length > 0) {
@@ -210,6 +211,10 @@ const Dashboards = () => {
   }, [dashboards, selectedDashboardId]);
 
   useEffect(() => {
+    if (!hasDashboardsLoaded) {
+      return;
+    }
+
     setSelectedDashboardIds((current) => {
       const dashboardIds = dashboards.map((d) => d.id);
       if (dashboardIds.length === 0) {
@@ -224,7 +229,7 @@ const Dashboards = () => {
       const appended = dashboardIds.filter((id) => !kept.includes(id));
       return [...kept, ...appended];
     });
-  }, [dashboards]);
+  }, [dashboards, hasDashboardsLoaded]);
 
   useEffect(() => {
     const next = new URLSearchParams();
@@ -241,6 +246,10 @@ const Dashboards = () => {
   }, [dashboardSearch, selectedDashboardId, selectedDashboardIds, setSearchParams]);
 
   useEffect(() => {
+    if (!hasDashboardsLoaded) {
+      return;
+    }
+
     setRangesByDashboard((current) => {
       const next = { ...current };
       for (const dashboard of dashboards) {
@@ -258,7 +267,7 @@ const Dashboards = () => {
 
       return next;
     });
-  }, [dashboards, defaultRange.from, defaultRange.to]);
+  }, [dashboards, defaultRange.from, defaultRange.to, hasDashboardsLoaded]);
 
   useEffect(() => {
     if (typeof window === "undefined") {
@@ -269,6 +278,10 @@ const Dashboards = () => {
   }, [rangesByDashboard]);
 
   useEffect(() => {
+    if (!hasDashboardsLoaded) {
+      return;
+    }
+
     setLayoutByDashboard((current) => {
       const next = { ...current };
       for (const dashboard of dashboards) {
@@ -285,7 +298,7 @@ const Dashboards = () => {
 
       return next;
     });
-  }, [dashboards]);
+  }, [dashboards, hasDashboardsLoaded]);
 
   useEffect(() => {
     if (typeof window === "undefined") {
@@ -508,6 +521,10 @@ const Dashboards = () => {
   };
 
   useEffect(() => {
+    if (!hasDashboardsLoaded) {
+      return;
+    }
+
     if (visibleDashboards.length === 0) {
       setSelectedDashboardId("");
       return;
@@ -516,7 +533,7 @@ const Dashboards = () => {
     if (!visibleDashboards.some((d) => d.id === selectedDashboardId)) {
       setSelectedDashboardId(visibleDashboards[0].id);
     }
-  }, [selectedDashboardId, visibleDashboards]);
+  }, [selectedDashboardId, visibleDashboards, hasDashboardsLoaded]);
 
   const handleDuplicateSelected = async () => {
     if (!selectedDashboardId || !hasVisibleSelection) {
