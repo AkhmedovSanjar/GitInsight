@@ -34,7 +34,7 @@ type FormMode = "create" | "edit" | null;
 type RangePreset = "all" | "1y" | "6m" | "1m" | "custom";
 type DateRange = { from: string; to: string; preset: RangePreset };
 type TileLayout = { w: number; h: number };
-type LabelFilterMode = "AllIssues" | "AnySelectedLabel" | "OnlySelectedLabel";
+type LabelFilterMode = "AllIssues" | "AllLabels" | "AnySelectedLabel" | "OnlySelectedLabel";
 type IssueListMode = "configured" | "all";
 type BoardDensity = "compact" | "comfortable" | "spacious";
 type DashboardSort = "board" | "name" | "updated";
@@ -44,6 +44,7 @@ const DASHBOARD_BOARD_STORAGE_KEY = "gitinsight.dashboardBoard.v1";
 type BoardViewState = { activeId: string; boardIds: string[]; search: string };
 
 const chartTypes = ["Bar", "Line", "Area", "StackedBar", "Pie", "Radar", "Contributors", "Velocity", "Issues"] as const;
+const piePalette = ["#3b82f6", "#10b981", "#f59e0b", "#a855f7", "#06b6d4", "#ef4444", "#84cc16", "#f97316", "#22c55e", "#6366f1"];
 
 function getPresetRange(preset: Exclude<RangePreset, "custom">): { from: string; to: string } {
   const now = new Date();
@@ -392,7 +393,7 @@ const Dashboards = () => {
       label.name.toLowerCase().includes(term) ||
       (label.description || "").toLowerCase().includes(term));
   }, [labelFilter, labels, selectedRepositoryIds]);
-  const isLabelSelectionRequired = labelFilterMode !== "AllIssues";
+  const isLabelSelectionRequired = labelFilterMode === "AnySelectedLabel" || labelFilterMode === "OnlySelectedLabel";
   const isDashboardFormValid = name.trim().length > 0 && (!isLabelSelectionRequired || selectedLabelIds.length > 0);
 
   const boardMetricsQueries = useQueries({
@@ -440,11 +441,22 @@ const Dashboards = () => {
     setter(current.includes(id) ? current.filter((x) => x !== id) : [...current, id]);
   };
 
-  const issueBreakdown = (metrics: { issueCounts: { open: number; closed: number; pullRequests: number } }) => [
-    { name: "Open", value: metrics.issueCounts.open, fill: "#10b981" },
-    { name: "Closed", value: metrics.issueCounts.closed, fill: "#3b82f6" },
-    { name: "PRs", value: metrics.issueCounts.pullRequests, fill: "#a855f7" },
-  ];
+  const issueBreakdown = (metrics: { issueCounts: { open: number; closed: number; pullRequests: number } }) =>
+    [
+      { name: "Open", value: metrics.issueCounts.open, fill: "#10b981" },
+      { name: "Closed", value: metrics.issueCounts.closed, fill: "#3b82f6" },
+      ...(metrics.issueCounts.pullRequests > 0 ? [{ name: "PRs", value: metrics.issueCounts.pullRequests, fill: "#a855f7" }] : []),
+    ].filter((x) => x.value > 0);
+
+  const labelBreakdown = (metrics: { labelBreakdown?: Array<{ name: string; count: number }> }) =>
+    (metrics.labelBreakdown || [])
+      .filter((x) => x.count > 0)
+      .slice(0, 10)
+      .map((x, index) => ({
+        name: x.name,
+        value: x.count,
+        fill: piePalette[index % piePalette.length],
+      }));
 
   const updateTileLayout = (dashboardId: string, updater: (current: TileLayout) => TileLayout) => {
     setLayoutByDashboard((current) => {
@@ -655,7 +667,8 @@ const Dashboards = () => {
               <div>
                 <div className="text-xs text-muted-foreground mb-1">Label filter mode</div>
                 <select value={labelFilterMode} onChange={(e) => setLabelFilterMode(e.target.value as LabelFilterMode)} className="w-full bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground">
-                  <option value="AllIssues">All labels</option>
+                  <option value="AllIssues">No labels (status)</option>
+                  <option value="AllLabels">All labels</option>
                   <option value="AnySelectedLabel">Any selected label</option>
                   <option value="OnlySelectedLabel">Only selected labels</option>
                 </select>
@@ -794,7 +807,14 @@ const Dashboards = () => {
           const isQuantityDashboard = dashboard.dashboardType.toLowerCase() === "quantity" || resolvedChartType === "quantitycard";
           const velocity = metrics?.velocity || [];
           const contributors = (metrics?.contributors || []).slice(0, 7).map((x) => ({ name: x.login, total: x.totalIssues }));
-          const issues = metrics ? issueBreakdown(metrics) : [];
+          const issues = metrics
+            ? dashboard.labelFilterMode === "AllLabels"
+              ? (() => {
+                const labelData = labelBreakdown(metrics);
+                return labelData.length > 0 ? labelData : issueBreakdown(metrics);
+              })()
+              : issueBreakdown(metrics)
+            : [];
           const quantityCount = metrics
             ? dashboard.issueType.toLowerCase() === "open"
               ? metrics.issueCounts.open
@@ -1008,11 +1028,44 @@ const Dashboards = () => {
                         <ResponsiveContainer width="100%" height="100%">
                           {resolvedChartType === "pie" ? (
                             <PieChart>
-                              <Pie data={issues} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={100} label>
+                              <Pie
+                                data={issues}
+                                dataKey="value"
+                                nameKey="name"
+                                cx="50%"
+                                cy="52%"
+                                outerRadius={96}
+                                labelLine={false}
+                                label={({ cx, cy, midAngle, innerRadius, outerRadius, value }) => {
+                                  const rawValue = typeof value === "number" ? value : Number(value);
+                                  if (!Number.isFinite(rawValue) || rawValue <= 0) {
+                                    return null;
+                                  }
+
+                                  const radius = innerRadius + (outerRadius - innerRadius) * 0.62;
+                                  const radians = Math.PI / 180;
+                                  const x = cx + radius * Math.cos(-midAngle * radians);
+                                  const y = cy + radius * Math.sin(-midAngle * radians);
+
+                                  return (
+                                    <text
+                                      x={x}
+                                      y={y}
+                                      fill="#e2e8f0"
+                                      textAnchor="middle"
+                                      dominantBaseline="central"
+                                      fontSize={12}
+                                      fontWeight={600}
+                                    >
+                                      {rawValue}
+                                    </text>
+                                  );
+                                }}
+                              >
                                 {issues.map((item) => <Cell key={item.name} fill={item.fill} />)}
                               </Pie>
                               <Tooltip />
-                              <Legend />
+                              <Legend formatter={(value, entry: any) => `${value} (${entry?.payload?.value ?? 0})`} />
                             </PieChart>
                           ) : resolvedChartType === "radar" ? (
                             <RadarChart data={issues}>

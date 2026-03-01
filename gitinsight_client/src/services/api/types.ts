@@ -43,6 +43,11 @@ export interface ContributorIssueCountDto {
   totalIssues: number;
 }
 
+export interface LabelIssueCountDto {
+  name: string;
+  count: number;
+}
+
 export interface DashboardDynamicMetricsDto {
   dashboardId: string;
   repositoryCount: number;
@@ -50,6 +55,7 @@ export interface DashboardDynamicMetricsDto {
   issueCounts: DashboardIssueCountsDto;
   contributors: ContributorIssueCountDto[];
   velocity: VelocityDataPoint[];
+  labelBreakdown: LabelIssueCountDto[];
 }
 
 export interface RepositoryDto {

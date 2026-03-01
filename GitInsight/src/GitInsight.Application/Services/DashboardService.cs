@@ -202,6 +202,15 @@ public sealed class DashboardService(
         }
 
         var velocity = BuildVelocity(filteredIssues, rangeStart, rangeEnd);
+        var labelBreakdown = filteredIssues
+            .SelectMany(x => x.Labels.GroupBy(y => y.Id).Select(y => y.First()))
+            .Where(x => !string.IsNullOrWhiteSpace(x.Name))
+            .GroupBy(x => x.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(x => new LabelIssueCountDto(x.First().Name, x.Count()))
+            .OrderByDescending(x => x.Count)
+            .ThenBy(x => x.Name)
+            .Take(25)
+            .ToList();
 
         return new DashboardDynamicMetricsDto(
             dashboard.Id,
@@ -209,7 +218,8 @@ public sealed class DashboardService(
             selectedProjects.Length,
             counts,
             contributors,
-            velocity);
+            velocity,
+            labelBreakdown);
     }
 
     public async Task<DashboardIssuesDto?> GetDashboardIssuesAsync(
@@ -360,6 +370,11 @@ public sealed class DashboardService(
                 .ToList();
         }
 
+        if (string.Equals(mode, "AllLabels", StringComparison.OrdinalIgnoreCase))
+        {
+            return filtered;
+        }
+
         return filtered;
     }
 
@@ -383,6 +398,11 @@ public sealed class DashboardService(
         if (string.Equals(value, "OnlySelectedLabel", StringComparison.OrdinalIgnoreCase))
         {
             return "OnlySelectedLabel";
+        }
+
+        if (string.Equals(value, "AllLabels", StringComparison.OrdinalIgnoreCase))
+        {
+            return "AllLabels";
         }
 
         return "AllIssues";

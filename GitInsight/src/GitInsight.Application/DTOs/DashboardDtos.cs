@@ -57,6 +57,7 @@ public sealed record DashboardDto(
 
 public sealed record DashboardIssueCountsDto(int Total, int Open, int Closed, int PullRequests);
 public sealed record ContributorIssueCountDto(string Login, int OpenIssues, int ClosedIssues, int TotalIssues);
+public sealed record LabelIssueCountDto(string Name, int Count);
 public sealed record LabelDto(Guid Id, string Name, string Color, string? Description, Guid RepositoryId);
 public sealed record DashboardIssuesDto(Guid DashboardId, int Total, IReadOnlyList<IssueDto> Items);
 public sealed record DashboardDynamicMetricsDto(
@@ -65,7 +66,8 @@ public sealed record DashboardDynamicMetricsDto(
     int ProjectCount,
     DashboardIssueCountsDto IssueCounts,
     IReadOnlyList<ContributorIssueCountDto> Contributors,
-    IReadOnlyList<VelocityDataPoint> Velocity);
+    IReadOnlyList<VelocityDataPoint> Velocity,
+    IReadOnlyList<LabelIssueCountDto> LabelBreakdown);
 
 public sealed record FolderRuleSetDto(string[] GroupBy, string[] NestingOrder, string[] ExcludeLabels, int MaxDepth);
 public sealed record AddFolderRequest(Guid? ParentFolderId, string Name, string FolderType, string? FilterField, string? FilterOperator, string? FilterValue);
