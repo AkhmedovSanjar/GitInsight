@@ -20,4 +20,5 @@ public sealed class Repository : ITenantScopedEntity
     public ICollection<Issue> Issues { get; set; } = new List<Issue>();
     public ICollection<Label> Labels { get; set; } = new List<Label>();
     public ICollection<Milestone> Milestones { get; set; } = new List<Milestone>();
+    public ICollection<CommitActivity> CommitActivities { get; set; } = new List<CommitActivity>();
 }

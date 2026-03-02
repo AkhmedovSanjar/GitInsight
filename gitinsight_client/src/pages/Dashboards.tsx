@@ -43,7 +43,7 @@ const DASHBOARD_LAYOUT_STORAGE_KEY = "gitinsight.dashboardLayout.v1";
 const DASHBOARD_BOARD_STORAGE_KEY = "gitinsight.dashboardBoard.v1";
 type BoardViewState = { activeId: string; boardIds: string[]; search: string };
 
-const chartTypes = ["Bar", "Line", "Area", "StackedBar", "Pie", "Radar", "Contributors", "Velocity", "Issues"] as const;
+const chartTypes = ["Bar", "Line", "Area", "StackedBar", "Pie", "Radar", "Contributors", "Velocity", "Issues", "CommitsProgress", "LinesAddedProgress"] as const;
 const piePalette = ["#3b82f6", "#10b981", "#f59e0b", "#a855f7", "#06b6d4", "#ef4444", "#84cc16", "#f97316", "#22c55e", "#6366f1"];
 
 function getPresetRange(preset: Exclude<RangePreset, "custom">): { from: string; to: string } {
@@ -823,6 +823,7 @@ const Dashboards = () => {
           const resolvedChartType = (dashboard.chartType || "Bar").toLowerCase();
           const isQuantityDashboard = dashboard.dashboardType.toLowerCase() === "quantity" || resolvedChartType === "quantitycard";
           const velocity = metrics?.velocity || [];
+          const commitProgress = metrics?.commitProgress || [];
           const contributors = (metrics?.contributors || []).slice(0, 7).map((x) => ({ name: x.login, total: x.totalIssues }));
           const issues = metrics
             ? dashboard.labelFilterMode === "AllLabels"
@@ -1110,6 +1111,24 @@ const Dashboards = () => {
                               <Line type="monotone" dataKey="issuesOpened" stroke="#3b82f6" strokeWidth={2} />
                               <Line type="monotone" dataKey="issuesClosed" stroke="#10b981" strokeWidth={2} />
                             </LineChart>
+                          ) : resolvedChartType === "commitsprogress" ? (
+                            <LineChart data={commitProgress}>
+                              <CartesianGrid strokeDasharray="3 3" />
+                              <XAxis dataKey="date" />
+                              <YAxis />
+                              <Tooltip />
+                              <Legend />
+                              <Line type="monotone" dataKey="commits" stroke="#22c55e" strokeWidth={2.5} dot={false} name="Commits" />
+                            </LineChart>
+                          ) : resolvedChartType === "linesaddedprogress" ? (
+                            <BarChart data={commitProgress}>
+                              <CartesianGrid strokeDasharray="3 3" />
+                              <XAxis dataKey="date" />
+                              <YAxis />
+                              <Tooltip />
+                              <Legend />
+                              <Bar dataKey="linesAdded" fill="#3b82f6" radius={[4, 4, 0, 0]} name="Lines Added" />
+                            </BarChart>
                           ) : resolvedChartType === "area" ? (
                             <AreaChart data={velocity}>
                               <CartesianGrid strokeDasharray="3 3" />

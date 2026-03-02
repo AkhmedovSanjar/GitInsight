@@ -62,6 +62,106 @@ public sealed class GitHubRestClient(HttpClient httpClient) : IGitHubApiClient
         return result;
     }
 
+    public async Task<IReadOnlyList<GitHubCommitActivity>> ListCommitActivityAsync(string token, string owner, string repo, DateTimeOffset? since, CancellationToken cancellationToken = default)
+    {
+        var query = """
+            query($owner:String!, $name:String!, $since:GitTimestamp, $after:String) {
+              repository(owner:$owner, name:$name) {
+                defaultBranchRef {
+                  target {
+                    ... on Commit {
+                      history(first:100, since:$since, after:$after) {
+                        pageInfo { hasNextPage endCursor }
+                        nodes {
+                          oid
+                          committedDate
+                          additions
+                          deletions
+                          author {
+                            user { login }
+                            name
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            }
+            """;
+
+        var results = new List<GitHubCommitActivity>();
+        string? cursor = null;
+
+        while (true)
+        {
+            var requestPayload = new
+            {
+                query,
+                variables = new
+                {
+                    owner,
+                    name = repo,
+                    since = since?.UtcDateTime.ToString("O"),
+                    after = cursor
+                }
+            };
+
+            using var request = new HttpRequestMessage(HttpMethod.Post, "https://api.github.com/graphql");
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+            request.Headers.Accept.ParseAdd("application/vnd.github+json");
+            request.Headers.Add("X-GitHub-Api-Version", "2022-11-28");
+            request.Content = JsonContent.Create(requestPayload);
+
+            using var response = await httpClient.SendAsync(request, cancellationToken);
+            response.EnsureSuccessStatusCode();
+
+            using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
+            var historyNode = GetHistoryNode(doc.RootElement);
+            if (!historyNode.HasValue)
+            {
+                break;
+            }
+
+            var history = historyNode.Value;
+            if (!history.TryGetProperty("nodes", out var nodes) || nodes.ValueKind != JsonValueKind.Array)
+            {
+                break;
+            }
+
+            foreach (var node in nodes.EnumerateArray())
+            {
+                var sha = node.TryGetProperty("oid", out var shaNode) ? shaNode.GetString() : null;
+                var committed = node.TryGetProperty("committedDate", out var committedNode) ? committedNode.GetString() : null;
+                if (string.IsNullOrWhiteSpace(sha) || string.IsNullOrWhiteSpace(committed) || !DateTimeOffset.TryParse(committed, out var committedAt))
+                {
+                    continue;
+                }
+
+                var additions = node.TryGetProperty("additions", out var additionsNode) ? additionsNode.GetInt32() : 0;
+                var deletions = node.TryGetProperty("deletions", out var deletionsNode) ? deletionsNode.GetInt32() : 0;
+                var authorLogin = ResolveAuthor(node);
+
+                results.Add(new GitHubCommitActivity(sha, committedAt, additions, deletions, authorLogin));
+            }
+
+            if (!history.TryGetProperty("pageInfo", out var pageInfo) ||
+                !pageInfo.TryGetProperty("hasNextPage", out var hasNextPageNode) ||
+                !hasNextPageNode.GetBoolean())
+            {
+                break;
+            }
+
+            cursor = pageInfo.TryGetProperty("endCursor", out var endCursorNode) ? endCursorNode.GetString() : null;
+            if (string.IsNullOrWhiteSpace(cursor))
+            {
+                break;
+            }
+        }
+
+        return results;
+    }
+
     private static void ExtractProjects(JsonElement root, string ownerKind, List<GitHubProjectV2> result)
     {
         if (!root.TryGetProperty("data", out var data) ||
@@ -87,6 +187,51 @@ public sealed class GitHubRestClient(HttpClient httpClient) : IGitHubApiClient
 
             result.Add(new GitHubProjectV2(id, title, description, "active"));
         }
+    }
+
+    private static JsonElement? GetHistoryNode(JsonElement root)
+    {
+        if (!root.TryGetProperty("data", out var data) ||
+            !data.TryGetProperty("repository", out var repository) ||
+            repository.ValueKind == JsonValueKind.Null ||
+            !repository.TryGetProperty("defaultBranchRef", out var defaultBranchRef) ||
+            defaultBranchRef.ValueKind == JsonValueKind.Null ||
+            !defaultBranchRef.TryGetProperty("target", out var target) ||
+            target.ValueKind == JsonValueKind.Null ||
+            !target.TryGetProperty("history", out var history))
+        {
+            return null;
+        }
+
+        return history;
+    }
+
+    private static string ResolveAuthor(JsonElement node)
+    {
+        if (node.TryGetProperty("author", out var authorNode))
+        {
+            if (authorNode.TryGetProperty("user", out var userNode) &&
+                userNode.ValueKind != JsonValueKind.Null &&
+                userNode.TryGetProperty("login", out var loginNode))
+            {
+                var login = loginNode.GetString();
+                if (!string.IsNullOrWhiteSpace(login))
+                {
+                    return login;
+                }
+            }
+
+            if (authorNode.TryGetProperty("name", out var nameNode))
+            {
+                var name = nameNode.GetString();
+                if (!string.IsNullOrWhiteSpace(name))
+                {
+                    return name;
+                }
+            }
+        }
+
+        return "unknown";
     }
 
     private async Task<TOut> SendAsync<TIn, TOut>(string path, string token, Func<TIn, TOut> map, CancellationToken cancellationToken)

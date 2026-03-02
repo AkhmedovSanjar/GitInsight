@@ -317,8 +317,20 @@ export function useRepositoryAnalytics(repoId?: string, from?: string, to?: stri
     enabled,
   });
 
-  const isLoading = [velocity, bugDensity, cycleTime, workload, health].some((q) => q.isLoading);
-  const isError = [velocity, bugDensity, cycleTime, workload, health].some((q) => q.isError);
+  const commitsProgress = useQuery({
+    queryKey: ["analytics", "commitsProgress", repoId, from, to],
+    queryFn: () => gitInsightApi.getCommitsProgress(repoId!, from!, to!),
+    enabled,
+  });
+
+  const linesAddedProgress = useQuery({
+    queryKey: ["analytics", "linesAddedProgress", repoId, from, to],
+    queryFn: () => gitInsightApi.getLinesAddedProgress(repoId!, from!, to!),
+    enabled,
+  });
+
+  const isLoading = [velocity, bugDensity, cycleTime, workload, health, commitsProgress, linesAddedProgress].some((q) => q.isLoading);
+  const isError = [velocity, bugDensity, cycleTime, workload, health, commitsProgress, linesAddedProgress].some((q) => q.isError);
 
   return useMemo(
     () => ({
@@ -327,10 +339,20 @@ export function useRepositoryAnalytics(repoId?: string, from?: string, to?: stri
       cycleTime: cycleTime.data,
       workload: workload.data || [],
       health: health.data,
+      commitsProgress: commitsProgress.data || [],
+      linesAddedProgress: linesAddedProgress.data || [],
       isLoading,
       isError,
-      refetchAll: () => Promise.all([velocity.refetch(), bugDensity.refetch(), cycleTime.refetch(), workload.refetch(), health.refetch()]),
+      refetchAll: () => Promise.all([
+        velocity.refetch(),
+        bugDensity.refetch(),
+        cycleTime.refetch(),
+        workload.refetch(),
+        health.refetch(),
+        commitsProgress.refetch(),
+        linesAddedProgress.refetch(),
+      ]),
     }),
-    [bugDensity.data, cycleTime.data, health.data, isError, isLoading, velocity, workload, bugDensity, cycleTime, health]
+    [bugDensity.data, commitsProgress, cycleTime.data, health.data, isError, isLoading, linesAddedProgress, velocity, workload, bugDensity, cycleTime, health]
   );
 }

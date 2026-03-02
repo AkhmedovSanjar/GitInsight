@@ -26,6 +26,7 @@ public static class DependencyInjection
         services.AddScoped<IIssueRepository, EfIssueRepository>();
         services.AddScoped<IGitHubProjectRepository, EfGitHubProjectRepository>();
         services.AddScoped<ILabelRepository, EfLabelRepository>();
+        services.AddScoped<ICommitActivityRepository, EfCommitActivityRepository>();
         services.AddScoped<IMilestoneRepository, EfMilestoneRepository>();
         services.AddScoped<IDashboardRepository, EfDashboardRepository>();
         services.AddScoped<IDashboardFolderRepository, EfDashboardFolderRepository>();

@@ -56,6 +56,7 @@ export interface DashboardDynamicMetricsDto {
   contributors: ContributorIssueCountDto[];
   velocity: VelocityDataPoint[];
   labelBreakdown: LabelIssueCountDto[];
+  commitProgress: CommitProgressDataPoint[];
 }
 
 export interface RepositoryDto {
@@ -121,6 +122,12 @@ export interface VelocityDataPoint {
   date: string;
   issuesClosed: number;
   issuesOpened: number;
+}
+
+export interface CommitProgressDataPoint {
+  date: string;
+  commits: number;
+  linesAdded: number;
 }
 
 export interface BugDensityDto {

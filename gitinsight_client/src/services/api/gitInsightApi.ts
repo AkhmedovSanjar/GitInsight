@@ -16,6 +16,7 @@ import type {
   ProjectDto,
   RepositoryDto,
   SyncJobDto,
+  CommitProgressDataPoint,
   VelocityDataPoint,
   WorkloadDto,
 } from "@/services/api/types";
@@ -145,6 +146,14 @@ export const gitInsightApi = {
 
   getVelocity: (repositoryId: string, from: string, to: string) =>
     apiRequest<VelocityDataPoint[]>("/api/analytics/velocity", {
+      query: { repositoryId, from, to },
+    }),
+  getCommitsProgress: (repositoryId: string, from: string, to: string) =>
+    apiRequest<CommitProgressDataPoint[]>("/api/analytics/commits-progress", {
+      query: { repositoryId, from, to },
+    }),
+  getLinesAddedProgress: (repositoryId: string, from: string, to: string) =>
+    apiRequest<CommitProgressDataPoint[]>("/api/analytics/lines-added-progress", {
       query: { repositoryId, from, to },
     }),
   getBugDensity: (repositoryId: string) =>

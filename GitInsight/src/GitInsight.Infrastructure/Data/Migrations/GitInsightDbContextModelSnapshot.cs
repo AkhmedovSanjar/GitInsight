@@ -59,6 +59,49 @@ namespace GitInsight.Infrastructure.Data.Migrations
                     b.ToTable("audit_log", (string)null);
                 });
 
+            modelBuilder.Entity("GitInsight.Domain.Entities.CommitActivity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Additions")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("AuthorLogin")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset>("CommittedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Deletions")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("RepositoryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Sha")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RepositoryId", "CommittedAt");
+
+                    b.HasIndex("RepositoryId", "Sha")
+                        .IsUnique();
+
+                    b.HasIndex("TenantId", "CommittedAt");
+
+                    b.ToTable("CommitActivities");
+                });
+
             modelBuilder.Entity("GitInsight.Domain.Entities.Dashboard", b =>
                 {
                     b.Property<Guid>("Id")
@@ -542,6 +585,17 @@ namespace GitInsight.Infrastructure.Data.Migrations
                     b.ToTable("issue_labels");
                 });
 
+            modelBuilder.Entity("GitInsight.Domain.Entities.CommitActivity", b =>
+                {
+                    b.HasOne("GitInsight.Domain.Entities.Repository", "Repository")
+                        .WithMany("CommitActivities")
+                        .HasForeignKey("RepositoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Repository");
+                });
+
             modelBuilder.Entity("GitInsight.Domain.Entities.DashboardFolder", b =>
                 {
                     b.HasOne("GitInsight.Domain.Entities.Dashboard", "Dashboard")
@@ -675,6 +729,8 @@ namespace GitInsight.Infrastructure.Data.Migrations
 
             modelBuilder.Entity("GitInsight.Domain.Entities.Repository", b =>
                 {
+                    b.Navigation("CommitActivities");
+
                     b.Navigation("Issues");
 
                     b.Navigation("Labels");

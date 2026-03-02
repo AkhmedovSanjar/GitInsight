@@ -9,6 +9,7 @@ namespace GitInsight.Application.Services;
 public sealed class AnalyticsService(
     IRepositoryRepository repositories,
     IIssueRepository issues,
+    ICommitActivityRepository commitActivities,
     IDashboardRepository dashboards) : IAnalyticsService
 {
     public async Task<IReadOnlyList<VelocityDataPoint>> GetVelocityAsync(Guid repositoryId, DateTime from, DateTime to, CancellationToken cancellationToken = default)
@@ -197,6 +198,33 @@ public sealed class AnalyticsService(
 
         var fraction = position - left;
         return ordered[left] + (ordered[right] - ordered[left]) * fraction;
+    }
+
+    public async Task<IReadOnlyList<CommitProgressDataPoint>> GetCommitProgressAsync(Guid repositoryId, DateTime from, DateTime to, CancellationToken cancellationToken = default)
+    {
+        var commits = await commitActivities.ListByRepositoryAsync(repositoryId, from, to, cancellationToken);
+        return BuildCommitProgress(commits, from, to);
+    }
+
+    public async Task<IReadOnlyList<CommitProgressDataPoint>> GetLinesAddedProgressAsync(Guid repositoryId, DateTime from, DateTime to, CancellationToken cancellationToken = default)
+    {
+        var commits = await commitActivities.ListByRepositoryAsync(repositoryId, from, to, cancellationToken);
+        return BuildCommitProgress(commits, from, to);
+    }
+
+    private static IReadOnlyList<CommitProgressDataPoint> BuildCommitProgress(IReadOnlyList<CommitActivity> commits, DateTime from, DateTime to)
+    {
+        var points = new List<CommitProgressDataPoint>();
+        var start = from.Date;
+        var end = to.Date;
+        for (var day = start; day <= end; day = day.AddDays(1))
+        {
+            var dayEnd = day.AddDays(1);
+            var dayCommits = commits.Where(x => x.CommittedAt.UtcDateTime >= day && x.CommittedAt.UtcDateTime < dayEnd).ToList();
+            points.Add(new CommitProgressDataPoint(day, dayCommits.Count, dayCommits.Sum(x => x.Additions)));
+        }
+
+        return points;
     }
 }
 

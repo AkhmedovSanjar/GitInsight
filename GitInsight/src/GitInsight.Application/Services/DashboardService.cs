@@ -10,6 +10,7 @@ public sealed class DashboardService(
     IDashboardRepository dashboards,
     IDashboardFolderRepository folders,
     IIssueRepository issues,
+    ICommitActivityRepository commitActivities,
     IRepositoryRepository repositories,
     IGitHubProjectRepository projects) : IDashboardService
 {
@@ -202,6 +203,10 @@ public sealed class DashboardService(
         }
 
         var velocity = BuildVelocity(filteredIssues, rangeStart, rangeEnd);
+        var commitProgress = BuildCommitProgress(
+            await commitActivities.ListByRepositoryIdsAsync(effectiveRepositoryIds, rangeStart, rangeEnd.AddDays(1).AddTicks(-1), cancellationToken),
+            rangeStart,
+            rangeEnd);
         var labelBreakdown = filteredIssues
             .SelectMany(x => x.Labels.GroupBy(y => y.Id).Select(y => y.First()))
             .Where(x => !string.IsNullOrWhiteSpace(x.Name))
@@ -219,7 +224,8 @@ public sealed class DashboardService(
             counts,
             contributors,
             velocity,
-            labelBreakdown);
+            labelBreakdown,
+            commitProgress);
     }
 
     public async Task<DashboardIssuesDto?> GetDashboardIssuesAsync(
@@ -430,6 +436,25 @@ public sealed class DashboardService(
                 x.ClosedAt.Value.UtcDateTime.Date <= windowEnd);
 
             points.Add(new VelocityDataPoint(cursor, closed, opened));
+        }
+
+        return points;
+    }
+
+    private static IReadOnlyList<CommitProgressDataPoint> BuildCommitProgress(IReadOnlyList<CommitActivity> commits, DateTime from, DateTime to)
+    {
+        var points = new List<CommitProgressDataPoint>();
+        for (var cursor = from; cursor <= to; cursor = cursor.AddDays(1))
+        {
+            var dayEnd = cursor.AddDays(1);
+            var dayCommits = commits.Where(x =>
+                x.CommittedAt.UtcDateTime >= cursor &&
+                x.CommittedAt.UtcDateTime < dayEnd).ToList();
+
+            points.Add(new CommitProgressDataPoint(
+                cursor,
+                dayCommits.Count,
+                dayCommits.Sum(x => x.Additions)));
         }
 
         return points;

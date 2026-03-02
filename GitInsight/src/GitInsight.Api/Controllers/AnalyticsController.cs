@@ -13,6 +13,14 @@ public sealed class AnalyticsController(IAnalyticsService analyticsService, IAna
     public async Task<IActionResult> Velocity([FromQuery] Guid repositoryId, [FromQuery] DateTime from, [FromQuery] DateTime to, CancellationToken cancellationToken)
         => Ok(await analyticsService.GetVelocityAsync(repositoryId, from, to, cancellationToken));
 
+    [HttpGet("commits-progress")]
+    public async Task<IActionResult> CommitsProgress([FromQuery] Guid repositoryId, [FromQuery] DateTime from, [FromQuery] DateTime to, CancellationToken cancellationToken)
+        => Ok(await analyticsService.GetCommitProgressAsync(repositoryId, from, to, cancellationToken));
+
+    [HttpGet("lines-added-progress")]
+    public async Task<IActionResult> LinesAddedProgress([FromQuery] Guid repositoryId, [FromQuery] DateTime from, [FromQuery] DateTime to, CancellationToken cancellationToken)
+        => Ok(await analyticsService.GetLinesAddedProgressAsync(repositoryId, from, to, cancellationToken));
+
     [HttpGet("bug-density")]
     public async Task<IActionResult> BugDensity([FromQuery] Guid repositoryId, CancellationToken cancellationToken)
         => Ok(await analyticsService.GetBugDensityAsync(repositoryId, cancellationToken));

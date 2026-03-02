@@ -13,6 +13,7 @@ public sealed class GitInsightDbContext(DbContextOptions<GitInsightDbContext> op
     public DbSet<Repository> Repositories => Set<Repository>();
     public DbSet<Issue> Issues => Set<Issue>();
     public DbSet<Label> Labels => Set<Label>();
+    public DbSet<CommitActivity> CommitActivities => Set<CommitActivity>();
     public DbSet<Milestone> Milestones => Set<Milestone>();
     public DbSet<GitHubProject> GitHubProjects => Set<GitHubProject>();
     public DbSet<Dashboard> Dashboards => Set<Dashboard>();
@@ -29,6 +30,7 @@ public sealed class GitInsightDbContext(DbContextOptions<GitInsightDbContext> op
         modelBuilder.Entity<Repository>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
         modelBuilder.Entity<Issue>().HasQueryFilter(x => _tenantId == Guid.Empty || x.Repository!.TenantId == _tenantId);
         modelBuilder.Entity<Label>().HasQueryFilter(x => _tenantId == Guid.Empty || x.Repository!.TenantId == _tenantId);
+        modelBuilder.Entity<CommitActivity>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
         modelBuilder.Entity<Milestone>().HasQueryFilter(x => _tenantId == Guid.Empty || x.Repository!.TenantId == _tenantId);
         modelBuilder.Entity<GitHubProject>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
         modelBuilder.Entity<Dashboard>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);

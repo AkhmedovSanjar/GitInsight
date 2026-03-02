@@ -15,9 +15,10 @@ public sealed class DashboardServiceTests
         var dashboardRepo = new FakeDashboardRepository();
         var folderRepo = new FakeFolderRepository();
         var issueRepo = new FakeIssueRepository();
+        var commitRepo = new FakeCommitActivityRepository();
         var repositoryRepo = new FakeRepositoryRepository();
         var projectRepo = new FakeProjectRepository();
-        IDashboardService service = new DashboardService(dashboardRepo, folderRepo, issueRepo, repositoryRepo, projectRepo);
+        IDashboardService service = new DashboardService(dashboardRepo, folderRepo, issueRepo, commitRepo, repositoryRepo, projectRepo);
 
         var result = await service.CreateDashboardAsync(
             Guid.NewGuid(),
@@ -97,6 +98,18 @@ public sealed class DashboardServiceTests
             => Task.FromResult<IReadOnlyList<Repository>>([]);
 
         public Task UpsertRangeAsync(IEnumerable<Repository> repositories, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+    }
+
+    private sealed class FakeCommitActivityRepository : ICommitActivityRepository
+    {
+        public Task<IReadOnlyList<CommitActivity>> ListByRepositoryAsync(Guid repositoryId, DateTime from, DateTime to, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<CommitActivity>>([]);
+
+        public Task<IReadOnlyList<CommitActivity>> ListByRepositoryIdsAsync(IReadOnlyCollection<Guid> repositoryIds, DateTime from, DateTime to, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<CommitActivity>>([]);
+
+        public Task UpsertRangeAsync(IEnumerable<CommitActivity> commits, CancellationToken cancellationToken = default)
             => Task.CompletedTask;
     }
 

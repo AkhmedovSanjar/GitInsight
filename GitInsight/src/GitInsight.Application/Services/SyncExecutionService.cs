@@ -13,6 +13,7 @@ public sealed class SyncExecutionService(
     IRepositoryRepository repositories,
     ILabelRepository labels,
     IIssueRepository issues,
+    ICommitActivityRepository commitActivities,
     IGitHubApiClient gitHubApiClient,
     IEncryptionService encryptionService,
     IGitHubProjectRepository gitHubProjects) : ISyncExecutionService
@@ -80,6 +81,7 @@ public sealed class SyncExecutionService(
 
             var totalIssues = 0;
             var totalProjects = 0;
+            var totalCommits = 0;
             job.ItemsSynced = 0;
             await syncJobs.UpdateAsync(job, cancellationToken);
 
@@ -101,7 +103,7 @@ public sealed class SyncExecutionService(
 
                     await gitHubProjects.UpsertRangeAsync(mappedProjects, cancellationToken);
                     totalProjects += mappedProjects.Count;
-                    job.ItemsSynced = domainRepos.Count + totalIssues + totalProjects;
+                    job.ItemsSynced = domainRepos.Count + totalIssues + totalProjects + totalCommits;
                     await syncJobs.UpdateAsync(job, cancellationToken);
                 }
             }
@@ -171,7 +173,30 @@ public sealed class SyncExecutionService(
 
                 await issues.UpsertRangeAsync(mapped, cancellationToken);
                 totalIssues += mapped.Count;
-                job.ItemsSynced = domainRepos.Count + totalIssues + totalProjects;
+                job.ItemsSynced = domainRepos.Count + totalIssues + totalProjects + totalCommits;
+                await syncJobs.UpdateAsync(job, cancellationToken);
+
+                var commitSince = syncedRepo.LastSyncAt ?? DateTimeOffset.UtcNow.AddYears(-1);
+                var remoteCommits = await gitHubApiClient.ListCommitActivityAsync(token, parts[0], parts[1], commitSince, cancellationToken);
+                if (remoteCommits.Count > 0)
+                {
+                    var mappedCommits = remoteCommits.Select(x => new CommitActivity
+                    {
+                        Id = Guid.NewGuid(),
+                        TenantId = tenantId,
+                        RepositoryId = syncedRepo.Id,
+                        Sha = x.Sha,
+                        AuthorLogin = x.AuthorLogin,
+                        CommittedAt = x.CommittedAt,
+                        Additions = x.Additions,
+                        Deletions = x.Deletions
+                    }).ToList();
+
+                    await commitActivities.UpsertRangeAsync(mappedCommits, cancellationToken);
+                    totalCommits += mappedCommits.Count;
+                }
+
+                job.ItemsSynced = domainRepos.Count + totalIssues + totalProjects + totalCommits;
                 await syncJobs.UpdateAsync(job, cancellationToken);
             }
 
@@ -180,7 +205,7 @@ public sealed class SyncExecutionService(
 
             job.Status = SyncStatus.Completed;
             job.CompletedAt = DateTimeOffset.UtcNow;
-            job.ItemsSynced = domainRepos.Count + totalIssues + totalProjects;
+            job.ItemsSynced = domainRepos.Count + totalIssues + totalProjects + totalCommits;
             await syncJobs.UpdateAsync(job, cancellationToken);
         }
         catch (Exception ex)
