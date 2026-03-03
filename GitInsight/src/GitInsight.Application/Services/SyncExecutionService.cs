@@ -176,7 +176,9 @@ public sealed class SyncExecutionService(
                 job.ItemsSynced = domainRepos.Count + totalIssues + totalProjects + totalCommits;
                 await syncJobs.UpdateAsync(job, cancellationToken);
 
-                var commitSince = syncedRepo.LastSyncAt ?? DateTimeOffset.UtcNow.AddYears(-1);
+                // LastSyncAt is updated during repository upsert, so using it here can skip all commits.
+                // Pull a rolling history window and rely on SHA upsert deduplication.
+                var commitSince = DateTimeOffset.UtcNow.AddYears(-1);
                 var remoteCommits = await gitHubApiClient.ListCommitActivityAsync(token, parts[0], parts[1], commitSince, cancellationToken);
                 if (remoteCommits.Count > 0)
                 {

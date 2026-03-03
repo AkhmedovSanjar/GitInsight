@@ -821,9 +821,14 @@ const Dashboards = () => {
           const range = rangesByDashboard[dashboard.id] || { from: defaultRange.from, to: defaultRange.to, preset: "1y" };
           const tile = layoutByDashboard[dashboard.id] || { w: 6, h: 4 };
           const resolvedChartType = (dashboard.chartType || "Bar").toLowerCase();
+          const isCommitChart = resolvedChartType === "commitsprogress" || resolvedChartType === "linesaddedprogress";
           const isQuantityDashboard = dashboard.dashboardType.toLowerCase() === "quantity" || resolvedChartType === "quantitycard";
           const velocity = metrics?.velocity || [];
           const commitProgress = metrics?.commitProgress || [];
+          const totalCommits = commitProgress.reduce((sum, point) => sum + (point.commits || 0), 0);
+          const totalLinesAdded = commitProgress.reduce((sum, point) => sum + (point.linesAdded || 0), 0);
+          const activeCommitDays = commitProgress.filter((point) => (point.commits || 0) > 0).length;
+          const avgCommitsPerActiveDay = activeCommitDays > 0 ? totalCommits / activeCommitDays : 0;
           const contributors = (metrics?.contributors || []).slice(0, 7).map((x) => ({ name: x.login, total: x.totalIssues }));
           const issues = metrics
             ? dashboard.labelFilterMode === "AllLabels"
@@ -1033,13 +1038,23 @@ const Dashboards = () => {
                     </div>
                   ) : (
                     <>
-                      <div className="grid grid-cols-2 md:grid-cols-6 gap-2 mb-3">
+                      <div className={`grid gap-2 mb-3 ${isCommitChart ? "grid-cols-2 md:grid-cols-5" : "grid-cols-2 md:grid-cols-6"}`}>
                         <div className="rounded-md border border-border px-3 py-2"><div className="text-xs text-muted-foreground">Repos</div><div className="text-sm">{metrics.repositoryCount}</div></div>
                         <div className="rounded-md border border-border px-3 py-2"><div className="text-xs text-muted-foreground">Projects</div><div className="text-sm">{metrics.projectCount}</div></div>
-                        <div className="rounded-md border border-border px-3 py-2"><div className="text-xs text-muted-foreground">Total</div><div className="text-sm">{metrics.issueCounts.total}</div></div>
-                        <div className="rounded-md border border-border px-3 py-2"><div className="text-xs text-muted-foreground">Open</div><div className="text-sm">{metrics.issueCounts.open}</div></div>
-                        <div className="rounded-md border border-border px-3 py-2"><div className="text-xs text-muted-foreground">Closed</div><div className="text-sm">{metrics.issueCounts.closed}</div></div>
-                        <div className="rounded-md border border-border px-3 py-2"><div className="text-xs text-muted-foreground">PRs</div><div className="text-sm">{metrics.issueCounts.pullRequests}</div></div>
+                        {isCommitChart ? (
+                          <>
+                            <div className="rounded-md border border-border px-3 py-2"><div className="text-xs text-muted-foreground">Commits</div><div className="text-sm">{totalCommits}</div></div>
+                            <div className="rounded-md border border-border px-3 py-2"><div className="text-xs text-muted-foreground">Lines Added</div><div className="text-sm">{totalLinesAdded}</div></div>
+                            <div className="rounded-md border border-border px-3 py-2"><div className="text-xs text-muted-foreground">Avg/Active Day</div><div className="text-sm">{avgCommitsPerActiveDay.toFixed(1)}</div></div>
+                          </>
+                        ) : (
+                          <>
+                            <div className="rounded-md border border-border px-3 py-2"><div className="text-xs text-muted-foreground">Total</div><div className="text-sm">{metrics.issueCounts.total}</div></div>
+                            <div className="rounded-md border border-border px-3 py-2"><div className="text-xs text-muted-foreground">Open</div><div className="text-sm">{metrics.issueCounts.open}</div></div>
+                            <div className="rounded-md border border-border px-3 py-2"><div className="text-xs text-muted-foreground">Closed</div><div className="text-sm">{metrics.issueCounts.closed}</div></div>
+                            <div className="rounded-md border border-border px-3 py-2"><div className="text-xs text-muted-foreground">PRs</div><div className="text-sm">{metrics.issueCounts.pullRequests}</div></div>
+                          </>
+                        )}
                       </div>
 
                       <div className="h-72 w-full rounded-md border border-border p-2 bg-accent/20">
