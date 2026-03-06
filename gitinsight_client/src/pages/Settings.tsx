@@ -1,5 +1,7 @@
 import PageHeader from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
+import { useQuery } from "@tanstack/react-query";
+import { gitInsightApi } from "@/services/api/gitInsightApi";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -41,6 +43,12 @@ const Settings = () => {
   const [githubLogin, setGithubLogin] = useState("");
   const [connectionNotice, setConnectionNotice] = useState<string | null>(null);
   const [pendingDeactivateConnectionId, setPendingDeactivateConnectionId] = useState<string | null>(null);
+
+  const activityQuery = useQuery({
+    queryKey: ["activity"],
+    queryFn: () => gitInsightApi.listActivity(0, 50),
+    enabled: activeTab === "audit",
+  });
 
   return (
     <div className="animate-slide-in">
@@ -184,8 +192,30 @@ const Settings = () => {
           {activeTab === "audit" && (
             <div className="space-y-4">
               <h3 className="text-sm font-medium text-foreground">Audit Log</h3>
-              <p className="text-sm text-muted-foreground">Track actions performed by team members.</p>
-              <div className="text-xs text-muted-foreground italic">Audit log is available in the full version.</div>
+              <p className="text-sm text-muted-foreground mb-3">Track actions performed by team members.</p>
+              {activityQuery.isLoading && <div className="text-xs text-muted-foreground">Loading activity...</div>}
+              {activityQuery.isError && <div className="text-xs text-warning">Failed to load activity log.</div>}
+              <div className="space-y-1">
+                {(activityQuery.data ?? []).map((entry) => (
+                  <div key={entry.id} className="flex items-start gap-3 py-2 px-3 rounded-md hover:bg-accent/50 transition-colors">
+                    <div className="h-6 w-6 rounded-full bg-primary/10 flex items-center justify-center text-primary text-[10px] font-bold flex-shrink-0 mt-0.5">
+                      {(entry.performedBy || "S").slice(0, 1).toUpperCase()}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="text-xs text-foreground">
+                        <span className="font-medium">{entry.performedBy || "System"}</span>{" "}
+                        <span className="text-muted-foreground">{entry.action}</span>{" "}
+                        <span className="text-primary">{entry.entityType}</span>
+                      </div>
+                      {entry.details && <div className="text-[10px] text-muted-foreground truncate">{entry.details}</div>}
+                      <div className="text-[10px] text-muted-foreground">{new Date(entry.timestamp).toLocaleString()}</div>
+                    </div>
+                  </div>
+                ))}
+                {(activityQuery.data ?? []).length === 0 && !activityQuery.isLoading && (
+                  <div className="text-xs text-muted-foreground italic">No audit log entries found.</div>
+                )}
+              </div>
             </div>
           )}
         </div>

@@ -4,13 +4,16 @@ import MetricCard from "@/components/data-display/MetricCard";
 import StatusBadge from "@/components/data-display/StatusBadge";
 import PageHeader from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
-import { CircleDot, GitBranch, Clock, Bug, RefreshCw, Plus, Search, Layers, TrendingUp, Zap } from "lucide-react";
+import { CircleDot, GitBranch, Clock, Bug, RefreshCw, Plus, Search, Layers, TrendingUp, Zap, Download } from "lucide-react";
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   PieChart, Pie, Cell, BarChart, Bar,
 } from "recharts";
 import { useConnections, useRepositories, useSyncJobs, useTriggerSync } from "@/hooks/useGitInsight";
 import { gitInsightApi } from "@/services/api/gitInsightApi";
+import { AlertTriangle, ShieldAlert, ArrowUpRight } from "lucide-react";
+import OnboardingWizard, { useOnboardingComplete } from "@/components/onboarding/OnboardingWizard";
+import CommitHeatmap from "@/components/data-display/CommitHeatmap";
 
 type RangePreset = "all" | "1y" | "6m" | "1m" | "custom";
 
@@ -45,6 +48,9 @@ function getPresetRange(preset: Exclude<RangePreset, "custom">): { from: string;
 }
 
 const Overview = () => {
+  const onboardingComplete = useOnboardingComplete();
+  const [showOnboarding, setShowOnboarding] = useState(!onboardingComplete);
+
   const repositoriesQuery = useRepositories();
   const syncJobsQuery = useSyncJobs();
   const connectionsQuery = useConnections();
@@ -113,6 +119,48 @@ const Overview = () => {
       enabled: Boolean(repoId),
     })),
   });
+
+  const commitsQueries = useQueries({
+    queries: selectedRepoIds.map((repoId) => ({
+      queryKey: ["overviewAnalytics", "commitsProgress", repoId, from, to],
+      queryFn: () => gitInsightApi.getCommitsProgress(repoId, from, to),
+      enabled: Boolean(repoId),
+    })),
+  });
+
+  const commitHeatmapData = useMemo(() => {
+    const byDate = new Map<string, number>();
+    for (const query of commitsQueries) {
+      for (const point of query.data || []) {
+        byDate.set(point.date, (byDate.get(point.date) ?? 0) + point.commits);
+      }
+    }
+    return Array.from(byDate.entries()).map(([date, commits]) => ({ date, commits }));
+  }, [commitsQueries]);
+
+  const anomaliesQuery = useQueries({
+    queries: [{
+      queryKey: ["intelligence", "anomalies", from, to],
+      queryFn: () => gitInsightApi.getAnomalies(from, to),
+      enabled: selectedRepoIds.length > 0,
+      retry: false,
+    }],
+  });
+
+  const priorityQueries = useQueries({
+    queries: selectedRepoIds.slice(0, 3).map((repoId) => ({
+      queryKey: ["intelligence", "priorities", repoId],
+      queryFn: () => gitInsightApi.getPriorityScores(repoId),
+      enabled: Boolean(repoId),
+      retry: false,
+    })),
+  });
+
+  const anomalies = anomaliesQuery[0]?.data ?? [];
+  const topPriorities = useMemo(() => {
+    const all = priorityQueries.flatMap((q) => q.data ?? []);
+    return all.sort((a, b) => b.score - a.score).slice(0, 5);
+  }, [priorityQueries]);
 
   const recentSync = useMemo(() => (syncJobsQuery.data || []).slice(0, 5), [syncJobsQuery.data]);
   const hasActiveSync = (syncJobsQuery.data || []).some((job) => {
@@ -211,6 +259,10 @@ const Overview = () => {
     setSelectedRepoIds((current) => current.includes(id) ? current.filter((x) => x !== id) : [...current, id]);
   };
 
+  if (showOnboarding && !onboardingComplete) {
+    return <OnboardingWizard onComplete={() => setShowOnboarding(false)} />;
+  }
+
   return (
     <div className="animate-slide-in">
       <PageHeader
@@ -241,6 +293,25 @@ const Overview = () => {
               }}
             >
               <RefreshCw className="h-3.5 w-3.5" /> Sync All
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              className="gap-1.5"
+              disabled={selectedRepoIds.length === 0}
+              onClick={async () => {
+                try {
+                  const blob = await gitInsightApi.exportAnalytics("csv", selectedRepoIds[0], from, to);
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement("a");
+                  a.href = url;
+                  a.download = `gitinsight-analytics-${new Date().toISOString().slice(0, 10)}.csv`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                } catch { /* export may not be implemented yet */ }
+              }}
+            >
+              <Download className="h-3.5 w-3.5" /> Export CSV
             </Button>
             <Button size="sm" className="gap-1.5">
               <Plus className="h-3.5 w-3.5" /> New Dashboard
@@ -327,6 +398,12 @@ const Overview = () => {
         <MetricCard title="Analytics Status" value={analyticsError ? "Error" : analyticsLoading ? "Loading" : "Ready"} icon={<RefreshCw className="h-4 w-4" />} status={analyticsError ? "warning" : "success"} />
       </div>
 
+      {commitHeatmapData.length > 0 && (
+        <div className="mb-6">
+          <CommitHeatmap data={commitHeatmapData} />
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
         <div className="glass-panel rounded-lg p-5">
           <h3 className="text-sm font-medium text-foreground mb-4">Team Velocity</h3>
@@ -408,6 +485,47 @@ const Overview = () => {
             {recentSync.length === 0 && <div className="text-xs text-muted-foreground">No sync jobs available yet.</div>}
           </div>
         </div>
+      </div>
+
+      {/* Intelligence Panel */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
+        {anomalies.length > 0 && (
+          <div className="glass-panel rounded-lg p-5">
+            <div className="flex items-center gap-2 mb-4">
+              <ShieldAlert className="h-4 w-4 text-warning" />
+              <h3 className="text-sm font-medium text-foreground">Anomaly Alerts</h3>
+              <span className="text-xs text-muted-foreground">({anomalies.length})</span>
+            </div>
+            <div className="space-y-2">
+              {anomalies.slice(0, 5).map((a, i) => (
+                <div key={i} className="flex items-start gap-2 py-2 px-3 rounded-md bg-warning/5 border border-warning/20">
+                  <AlertTriangle className="h-3.5 w-3.5 text-warning mt-0.5 flex-shrink-0" />
+                  <div>
+                    <div className="text-xs text-foreground">{a.message}</div>
+                    <div className="text-[10px] text-muted-foreground mt-0.5">{a.type}</div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {topPriorities.length > 0 && (
+          <div className="glass-panel rounded-lg p-5">
+            <div className="flex items-center gap-2 mb-4">
+              <ArrowUpRight className="h-4 w-4 text-destructive" />
+              <h3 className="text-sm font-medium text-foreground">Top Priority Issues</h3>
+            </div>
+            <div className="space-y-1.5">
+              {topPriorities.map((p) => (
+                <div key={p.issueId} className="flex items-center justify-between py-2 px-3 rounded-md hover:bg-accent/50 transition-colors">
+                  <span className="text-xs text-foreground truncate flex-1 mr-3">{p.title}</span>
+                  <span className="text-xs font-mono text-warning flex-shrink-0">P{p.score >= 50 ? "0" : p.score >= 30 ? "1" : p.score >= 15 ? "2" : "3"} ({p.score})</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

@@ -19,6 +19,11 @@ import type {
   CommitProgressDataPoint,
   VelocityDataPoint,
   WorkloadDto,
+  SearchResultItem,
+  PriorityScoreDto,
+  AnomalyAlertDto,
+  LabelSuggestionDto,
+  AuditLogEntryDto,
 } from "@/services/api/types";
 
 export const gitInsightApi = {
@@ -193,4 +198,20 @@ export const gitInsightApi = {
     apiRequest<{ message: string; userId: string; tenantId: string }>(`/api/admin/users/${id}`, {
       method: "DELETE",
     }),
+
+  search: (q: string, limit = 20) =>
+    apiRequest<SearchResultItem[]>("/api/search", { query: { q, limit } }),
+
+  getPriorityScores: (repositoryId: string) =>
+    apiRequest<PriorityScoreDto[]>(`/api/intelligence/priorities/${repositoryId}`),
+  getAnomalies: (from: string, to: string) =>
+    apiRequest<AnomalyAlertDto[]>("/api/intelligence/anomalies", { query: { from, to } }),
+  suggestLabels: (issueTitle: string, issueBody: string) =>
+    apiRequest<LabelSuggestionDto[]>("/api/intelligence/suggest-labels", {
+      method: "POST",
+      body: { issueTitle, issueBody },
+    }),
+
+  listActivity: (skip = 0, take = 50) =>
+    apiRequest<AuditLogEntryDto[]>("/api/activity", { query: { skip, take } }),
 };

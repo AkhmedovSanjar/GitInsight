@@ -113,7 +113,22 @@ export function useDeleteDashboard() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (dashboardId: string) => gitInsightApi.deleteDashboard(dashboardId),
-    onSuccess: async () => {
+    onMutate: async (dashboardId) => {
+      await queryClient.cancelQueries({ queryKey: ["dashboards"] });
+      const previous = queryClient.getQueriesData({ queryKey: ["dashboards"] });
+      queryClient.setQueriesData<unknown[]>({ queryKey: ["dashboards"] }, (old) =>
+        old ? old.filter((d: any) => d.id !== dashboardId) : old
+      );
+      return { previous };
+    },
+    onError: (_err, _id, context) => {
+      if (context?.previous) {
+        for (const [key, data] of context.previous) {
+          queryClient.setQueryData(key, data);
+        }
+      }
+    },
+    onSettled: async () => {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["dashboards"] }),
         queryClient.invalidateQueries({ queryKey: ["dashboard"] }),

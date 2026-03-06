@@ -10,8 +10,8 @@ interface StateBoxProps {
 }
 
 const StateBox = ({ title, description, icon, action }: StateBoxProps) => (
-  <div className="glass-panel rounded-lg p-6 flex items-start gap-3">
-    <div className="h-9 w-9 rounded-md bg-accent flex items-center justify-center text-muted-foreground">
+  <div className="glass-panel rounded-lg p-6 flex items-start gap-3 animate-fade-in" role="status" aria-label={title}>
+    <div className="h-9 w-9 rounded-md bg-accent flex items-center justify-center text-muted-foreground" aria-hidden="true">
       {icon}
     </div>
     <div className="flex-1">

@@ -4,6 +4,62 @@
 
 @layer base {
   :root {
+    --background: 220 20% 97%;
+    --foreground: 228 25% 12%;
+
+    --card: 0 0% 100%;
+    --card-foreground: 228 25% 12%;
+
+    --popover: 0 0% 100%;
+    --popover-foreground: 228 25% 12%;
+
+    --primary: 175 75% 36%;
+    --primary-foreground: 0 0% 100%;
+
+    --secondary: 220 15% 92%;
+    --secondary-foreground: 228 20% 25%;
+
+    --muted: 220 15% 94%;
+    --muted-foreground: 220 10% 42%;
+
+    --accent: 220 15% 92%;
+    --accent-foreground: 228 20% 15%;
+
+    --destructive: 0 72% 50%;
+    --destructive-foreground: 0 0% 100%;
+
+    --success: 152 65% 36%;
+    --success-foreground: 0 0% 100%;
+
+    --warning: 38 92% 50%;
+    --warning-foreground: 38 90% 10%;
+
+    --info: 210 80% 50%;
+    --info-foreground: 0 0% 100%;
+
+    --border: 220 15% 88%;
+    --input: 220 15% 88%;
+    --ring: 175 75% 36%;
+
+    --radius: 0.5rem;
+
+    --sidebar-background: 220 18% 96%;
+    --sidebar-foreground: 220 10% 42%;
+    --sidebar-primary: 175 75% 36%;
+    --sidebar-primary-foreground: 0 0% 100%;
+    --sidebar-accent: 220 15% 92%;
+    --sidebar-accent-foreground: 228 20% 15%;
+    --sidebar-border: 220 15% 90%;
+    --sidebar-ring: 175 75% 36%;
+
+    --chart-1: 175 75% 36%;
+    --chart-2: 210 80% 50%;
+    --chart-3: 152 65% 36%;
+    --chart-4: 38 92% 50%;
+    --chart-5: 280 65% 55%;
+  }
+
+  .dark {
     --background: 228 25% 8%;
     --foreground: 220 15% 90%;
 
@@ -41,8 +97,6 @@
     --input: 228 15% 20%;
     --ring: 175 75% 42%;
 
-    --radius: 0.5rem;
-
     --sidebar-background: 228 22% 10%;
     --sidebar-foreground: 220 10% 65%;
     --sidebar-primary: 175 75% 42%;
@@ -65,12 +119,34 @@
     @apply border-border;
   }
 
+  html {
+    color-scheme: light;
+    transition: background-color 0.2s ease, color 0.2s ease;
+  }
+  html.dark {
+    color-scheme: dark;
+  }
+
   body {
     @apply bg-background text-foreground antialiased;
     font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   }
 
-  /* Custom scrollbar for dark theme */
+  /* Accessible focus rings */
+  :focus-visible {
+    @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background rounded-sm;
+  }
+
+  /* Skip to main content link for screen readers */
+  .sr-skip-link {
+    @apply absolute -top-10 left-4 z-50 bg-primary text-primary-foreground px-4 py-2 rounded-md text-sm font-medium;
+    transition: top 0.2s;
+  }
+  .sr-skip-link:focus {
+    @apply top-4;
+  }
+
+  /* Custom scrollbar */
   ::-webkit-scrollbar {
     width: 6px;
     height: 6px;
@@ -79,10 +155,16 @@
     background: transparent;
   }
   ::-webkit-scrollbar-thumb {
-    background: hsl(228 15% 25%);
+    background: hsl(220 15% 80%);
     border-radius: 3px;
   }
   ::-webkit-scrollbar-thumb:hover {
+    background: hsl(220 15% 70%);
+  }
+  .dark ::-webkit-scrollbar-thumb {
+    background: hsl(228 15% 25%);
+  }
+  .dark ::-webkit-scrollbar-thumb:hover {
     background: hsl(228 15% 35%);
   }
 }

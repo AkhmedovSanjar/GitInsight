@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(grep -E \"\\\\.\\(json|ts|tsx|js|jsx\\)$\")",
+      "Bash(npm install @microsoft/signalr)",
+      "Bash(grep \"\\\\.cs$\")"
+    ]
+  }
+}

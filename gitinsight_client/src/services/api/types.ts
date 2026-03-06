@@ -183,6 +183,14 @@ export interface AdminUserDto {
   createdAt: string;
 }
 
+export interface SearchResultItem {
+  type: "repository" | "dashboard" | "issue" | "project";
+  id: string;
+  title: string;
+  subtitle?: string | null;
+  url?: string | null;
+}
+
 export interface ProjectDto {
   id: string;
   gitHubNodeId: string;
@@ -192,4 +200,31 @@ export interface ProjectDto {
   repositoryId?: string | null;
   repositoryFullName?: string | null;
   issuesCount: number;
+}
+
+export interface PriorityScoreDto {
+  issueId: string;
+  title: string;
+  score: number;
+}
+
+export interface AnomalyAlertDto {
+  type: string;
+  message: string;
+  detectedAt: string;
+}
+
+export interface LabelSuggestionDto {
+  label: string;
+  confidence: number;
+}
+
+export interface AuditLogEntryDto {
+  id: string;
+  action: string;
+  entityType: string;
+  entityId: string;
+  performedBy: string;
+  timestamp: string;
+  details?: string | null;
 }

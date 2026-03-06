@@ -1,6 +1,7 @@
 using System.Net.Sockets;
 using System.Text;
 using GitInsight.Api.Background;
+using GitInsight.Api.Hubs;
 using GitInsight.Domain.Entities;
 using GitInsight.Domain.Enums;
 using GitInsight.Domain.Interfaces;
@@ -27,7 +28,8 @@ builder.Services.AddCors(options =>
                 "http://localhost:8080",
                 "https://localhost:8080")
             .AllowAnyHeader()
-            .AllowAnyMethod();
+            .AllowAnyMethod()
+            .AllowCredentials();
     });
 });
 
@@ -50,6 +52,19 @@ builder.Services
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtKey)),
             ClockSkew = TimeSpan.FromMinutes(1)
         };
+        options.Events = new JwtBearerEvents
+        {
+            OnMessageReceived = context =>
+            {
+                var accessToken = context.Request.Query["access_token"];
+                var path = context.HttpContext.Request.Path;
+                if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/hubs"))
+                {
+                    context.Token = accessToken;
+                }
+                return Task.CompletedTask;
+            }
+        };
     });
 
 builder.Services.AddAuthorization();
@@ -62,6 +77,10 @@ builder.Services.AddScoped<IWebhookEventProcessor, MilestoneWebhookEventProcesso
 builder.Services.AddScoped<IWebhookEventProcessor, ProjectsV2ItemWebhookEventProcessor>();
 builder.Services.AddHostedService<SyncBackgroundService>();
 builder.Services.AddHostedService<WebhookProcessingService>();
+
+builder.Services.AddSignalR();
+builder.Services.AddSingleton<INotificationService, NotificationService>();
+builder.Services.AddHealthChecks();
 
 var connectionString = builder.Configuration.GetConnectionString("PostgreSQL")
     ?? "Host=localhost;Port=5432;Database=gitinsight;Username=postgres;Password=postgres";
@@ -114,10 +133,13 @@ if (!app.Environment.IsDevelopment())
     app.UseHttpsRedirection();
 }
 app.UseCors("GitInsightClient");
+app.UseMiddleware<GitInsight.Api.Middleware.CorrelationIdMiddleware>();
 app.UseAuthentication();
 app.UseMiddleware<GitInsight.Api.Middleware.TenantResolverMiddleware>();
 app.UseAuthorization();
 app.MapControllers();
+app.MapHub<NotificationHub>("/hubs/notifications");
+app.MapHealthChecks("/health");
 
 app.Run();
 

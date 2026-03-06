@@ -1,3 +1,4 @@
+using GitInsight.Api.Hubs;
 using GitInsight.Application.Interfaces;
 using GitInsight.Domain.Enums;
 using GitInsight.Infrastructure.Data.Context;
@@ -7,6 +8,7 @@ namespace GitInsight.Api.Background;
 
 public sealed class SyncBackgroundService(
     IServiceScopeFactory scopeFactory,
+    INotificationService notifications,
     ILogger<SyncBackgroundService> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -31,11 +33,20 @@ public sealed class SyncBackgroundService(
                 {
                     try
                     {
+                        await notifications.SendToTenantAsync(job.TenantId, "sync:started",
+                            new { jobId = job.Id }, stoppingToken);
+
                         await executor.ExecuteJobAsync(job.TenantId, job.Id, stoppingToken);
+
+                        await notifications.SendToTenantAsync(job.TenantId, "sync:completed",
+                            new { jobId = job.Id }, stoppingToken);
                     }
                     catch (Exception ex)
                     {
                         logger.LogError(ex, "Failed to execute sync job {SyncJobId} for tenant {TenantId}", job.Id, job.TenantId);
+
+                        await notifications.SendToTenantAsync(job.TenantId, "sync:failed",
+                            new { jobId = job.Id, error = ex.Message }, stoppingToken);
                     }
                 }
             }
