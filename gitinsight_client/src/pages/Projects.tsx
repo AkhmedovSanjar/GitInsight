@@ -5,16 +5,25 @@ import { FolderKanban, RefreshCw, ArrowDownAZ, ArrowUpAZ } from "lucide-react";
 import { useProjects } from "@/hooks/useGitInsight";
 import { EmptyState, ErrorState, LoadingState } from "@/components/layout/PageState";
 import { toast } from "@/components/ui/sonner";
+import { useAppConfigStore } from "@/store/useAppConfigStore";
 
 type SortField = "title" | "status" | "repositoryFullName" | "issuesCount";
 const PAGE_SIZE = 10;
 
 const Projects = () => {
   const projectsQuery = useProjects();
+  const defaultProjectIds = useAppConfigStore((state) => state.defaultProjectIds);
   const [page, setPage] = useState(1);
   const [sortField, setSortField] = useState<SortField>("title");
   const [sortAsc, setSortAsc] = useState(true);
-  const projects = projectsQuery.data || [];
+  const projects = useMemo(() => {
+    const scopeIds = new Set(defaultProjectIds);
+    if (scopeIds.size === 0) {
+      return projectsQuery.data || [];
+    }
+
+    return (projectsQuery.data || []).filter((project) => scopeIds.has(project.id));
+  }, [defaultProjectIds, projectsQuery.data]);
 
   const sorted = useMemo(() => {
     const list = [...projects];

@@ -1,0 +1,83 @@
+import { describe, expect, it } from "vitest";
+import {
+  buildDashboardStatItems,
+  buildDashboardTitle,
+  clampTileLayout,
+  getIssueListScrollClasses,
+  getInitialSelection,
+  getScopedItems,
+  getVisibleDashboardControls,
+} from "./dashboardUtils";
+
+describe("dashboardUtils", () => {
+  const repositories = [
+    { id: "repo-1", name: "alpha" },
+    { id: "repo-2", name: "beta" },
+    { id: "repo-3", name: "gamma" },
+  ];
+
+  it("limits create mode scope to configured defaults", () => {
+    expect(getScopedItems(repositories, ["repo-1", "repo-3"], "create")).toEqual([
+      repositories[0],
+      repositories[2],
+    ]);
+  });
+
+  it("keeps existing edit selections even when outside the configured defaults", () => {
+    expect(getScopedItems(repositories, ["repo-1"], "edit", ["repo-2"])).toEqual([
+      repositories[0],
+      repositories[1],
+    ]);
+  });
+
+  it("returns all items when no defaults are configured", () => {
+    expect(getScopedItems(repositories, [], "create")).toEqual(repositories);
+  });
+
+  it("initially selects every visible scoped item", () => {
+    expect(getInitialSelection([repositories[0], repositories[2]])).toEqual(["repo-1", "repo-3"]);
+  });
+
+  it("hides issue controls for commit charts and keeps range controls visible", () => {
+    expect(getVisibleDashboardControls("LinesAddedProgress")).toEqual({
+      issueType: false,
+      labelFilterMode: false,
+      labels: false,
+      range: true,
+      contributors: false,
+      issueList: false,
+    });
+  });
+
+  it("shows issue list controls only for issues chart type", () => {
+    expect(getVisibleDashboardControls("Issues").issueList).toBe(true);
+    expect(getVisibleDashboardControls("Bar").issueList).toBe(false);
+  });
+
+  it("adds a count to issue list titles only", () => {
+    expect(buildDashboardTitle("Open Bugs", "Issues", 12)).toBe("Open Bugs (12)");
+    expect(buildDashboardTitle("Open Bugs", "Bar", 12)).toBe("Open Bugs");
+  });
+
+  it("builds compact dashboard stat items as string values", () => {
+    expect(buildDashboardStatItems([
+      { label: "Repositories", value: 6 },
+      { label: "Selection", value: "Open" },
+    ])).toEqual([
+      { label: "Repositories", value: "6" },
+      { label: "Selection", value: "Open" },
+    ]);
+  });
+
+  it("clamps dashboard tile width and height within supported bounds", () => {
+    expect(clampTileLayout({ w: 2, h: 8 })).toEqual({ w: 4, h: 6 });
+    expect(clampTileLayout({ w: 10, h: 4 })).toEqual({ w: 10, h: 4 });
+  });
+
+  it("exposes internal scroll classes for issue-list dashboards", () => {
+    const classes = getIssueListScrollClasses();
+    expect(classes.panel).toContain("min-h-0");
+    expect(classes.list).toContain("overflow-y-auto");
+    expect(classes.list).toContain("flex-1");
+  });
+});

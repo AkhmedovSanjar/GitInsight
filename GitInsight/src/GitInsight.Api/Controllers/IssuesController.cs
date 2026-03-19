@@ -28,11 +28,13 @@ public sealed class IssuesController(IIssueRepository issues) : ControllerBase
             issue.AuthorLogin,
             issue.UpdatedAt,
             issue.Labels.Select(x => x.Name).OrderBy(x => x).ToList(),
-            BuildGitHubIssueUrl(issue.Repository?.FullName, issue.Number)));
+            BuildGitHubWorkItemUrl(issue.Repository?.FullName, issue.Number, issue.IsPullRequest)));
     }
 
-    private static string? BuildGitHubIssueUrl(string? fullName, int number)
-        => string.IsNullOrWhiteSpace(fullName) ? null : $"https://github.com/{fullName}/issues/{number}";
+    private static string? BuildGitHubWorkItemUrl(string? fullName, int number, bool isPullRequest)
+        => string.IsNullOrWhiteSpace(fullName)
+            ? null
+            : $"https://github.com/{fullName}/{(isPullRequest ? "pull" : "issues")}/{number}";
 }
 
 

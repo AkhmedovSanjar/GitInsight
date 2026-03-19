@@ -6,6 +6,7 @@ import { GitBranch, ExternalLink, RefreshCw, ArrowDownAZ, ArrowUpAZ } from "luci
 import { useRepositories, useSyncJobs } from "@/hooks/useGitInsight";
 import { EmptyState, ErrorState, LoadingState } from "@/components/layout/PageState";
 import { toast } from "@/components/ui/sonner";
+import { useAppConfigStore } from "@/store/useAppConfigStore";
 
 const PAGE_SIZE = 10;
 
@@ -14,12 +15,21 @@ type SortField = "fullName" | "language" | "starCount" | "forkCount" | "projects
 const Repositories = () => {
   const repositoriesQuery = useRepositories();
   const syncJobsQuery = useSyncJobs();
+  const defaultRepositoryIds = useAppConfigStore((state) => state.defaultRepositoryIds);
   const [page, setPage] = useState(1);
   const [sortField, setSortField] = useState<SortField>("fullName");
   const [sortAsc, setSortAsc] = useState(true);
+  const filteredByDefaultRepos = useMemo(() => {
+    const scopeIds = new Set(defaultRepositoryIds);
+    if (scopeIds.size === 0) {
+      return repositoriesQuery.data || [];
+    }
+
+    return (repositoriesQuery.data || []).filter((repo) => scopeIds.has(repo.id));
+  }, [defaultRepositoryIds, repositoriesQuery.data]);
 
   const sorted = useMemo(() => {
-    const list = [...(repositoriesQuery.data || [])];
+    const list = [...filteredByDefaultRepos];
     list.sort((a, b) => {
       const left = a[sortField];
       const right = b[sortField];
@@ -27,7 +37,7 @@ const Repositories = () => {
       return sortAsc ? result : -result;
     });
     return list;
-  }, [repositoriesQuery.data, sortField, sortAsc]);
+  }, [filteredByDefaultRepos, sortField, sortAsc]);
 
   const totalPages = Math.max(1, Math.ceil(sorted.length / PAGE_SIZE));
   const currentPage = Math.min(page, totalPages);
@@ -82,18 +92,18 @@ const Repositories = () => {
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-4">
         <div className="glass-panel rounded-lg p-3">
           <div className="text-xs text-muted-foreground">Repositories</div>
-          <div className="text-xl font-semibold text-foreground">{repositoriesQuery.data?.length || 0}</div>
+          <div className="text-xl font-semibold text-foreground">{filteredByDefaultRepos.length || 0}</div>
         </div>
         <div className="glass-panel rounded-lg p-3">
           <div className="text-xs text-muted-foreground">Projects linked to repos</div>
           <div className="text-xl font-semibold text-foreground">
-            {(repositoriesQuery.data || []).reduce((sum, repo) => sum + repo.projectsCount, 0)}
+            {filteredByDefaultRepos.reduce((sum, repo) => sum + repo.projectsCount, 0)}
           </div>
         </div>
         <div className="glass-panel rounded-lg p-3">
           <div className="text-xs text-muted-foreground">Issues in repos</div>
           <div className="text-xl font-semibold text-foreground">
-            {(repositoriesQuery.data || []).reduce((sum, repo) => sum + repo.issuesCount, 0)}
+            {filteredByDefaultRepos.reduce((sum, repo) => sum + repo.issuesCount, 0)}
           </div>
         </div>
       </div>

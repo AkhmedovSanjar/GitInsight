@@ -8,16 +8,20 @@ import { cn } from "@/lib/utils";
 import { gitInsightApi } from "@/services/api/gitInsightApi";
 import { useRepositories } from "@/hooks/useGitInsight";
 import { EmptyState, ErrorState, LoadingState } from "@/components/layout/PageState";
+import { useAppConfigStore } from "@/store/useAppConfigStore";
 
 type FilterType = "all" | "open" | "closed";
 type SortField = "title" | "repoFullName" | "authorLogin" | "updatedAt";
 
 const PAGE_SIZE = 20;
+const isBugLikeIssue = (title: string, labels: string[]) =>
+  title.toLowerCase().includes("bug") || labels.some((label) => label.toLowerCase().includes("bug"));
 
 const Issues = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const repositoriesQuery = useRepositories();
   const repositories = repositoriesQuery.data || [];
+  const defaultRepositoryIds = useAppConfigStore((state) => state.defaultRepositoryIds);
   const [initializedRepos, setInitializedRepos] = useState(false);
 
   const filter = (searchParams.get("filter") as FilterType) || "all";
@@ -34,13 +38,21 @@ const Issues = () => {
   }, [searchParams]);
 
   useEffect(() => {
-    if (!initializedRepos && repositories.length > 0 && selectedRepoIds.length === 0) {
-      const next = new URLSearchParams(searchParams);
-      next.set("repos", repositories.map((r) => r.id).join(","));
-      setSearchParams(next, { replace: true });
-      setInitializedRepos(true);
+    if (initializedRepos || repositories.length === 0) {
+      return;
     }
-  }, [initializedRepos, repositories, searchParams, selectedRepoIds.length, setSearchParams]);
+
+    const defaults = repositories
+      .filter((repo) => defaultRepositoryIds.includes(repo.id))
+      .map((repo) => repo.id);
+    const nextSelection = defaults.length > 0 ? defaults : repositories.map((r) => r.id);
+    const next = new URLSearchParams(searchParams);
+    if (selectedRepoIds.length === 0) {
+      next.set("repos", nextSelection.join(","));
+    }
+    setSearchParams(next, { replace: true });
+    setInitializedRepos(true);
+  }, [initializedRepos, repositories, searchParams, selectedRepoIds.length, defaultRepositoryIds, setSearchParams]);
 
   const updateParam = (key: string, value?: string | null) => {
     const next = new URLSearchParams(searchParams);
@@ -135,13 +147,12 @@ const Issues = () => {
   const pagedIssues = sortedIssues.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE);
 
   const counts = useMemo(() => {
-    const isBug = (title: string) => title.toLowerCase().includes("bug");
     const total = allIssues.length;
     const open = allIssues.filter((i) => i.state.toLowerCase() === "open").length;
     const closed = allIssues.filter((i) => i.state.toLowerCase() === "closed").length;
-    const bugTotal = allIssues.filter((i) => isBug(i.title)).length;
-    const bugOpen = allIssues.filter((i) => isBug(i.title) && i.state.toLowerCase() === "open").length;
-    const bugClosed = allIssues.filter((i) => isBug(i.title) && i.state.toLowerCase() === "closed").length;
+    const bugTotal = allIssues.filter((i) => isBugLikeIssue(i.title, i.labels)).length;
+    const bugOpen = allIssues.filter((i) => isBugLikeIssue(i.title, i.labels) && i.state.toLowerCase() === "open").length;
+    const bugClosed = allIssues.filter((i) => isBugLikeIssue(i.title, i.labels) && i.state.toLowerCase() === "closed").length;
 
     return { total, open, closed, bugTotal, bugOpen, bugClosed };
   }, [allIssues]);
@@ -287,7 +298,7 @@ const Issues = () => {
                         )}
                         <div className="text-xs text-muted-foreground font-mono">#{issue.number}</div>
                       </div>
-                      {issue.title.toLowerCase().includes("bug") && <Bug className="h-3.5 w-3.5 text-warning" />}
+                      {isBugLikeIssue(issue.title, issue.labels) && <Bug className="h-3.5 w-3.5 text-warning" />}
                     </div>
                   </td>
                   <td className="px-5 py-3 text-sm text-muted-foreground">{issue.repoFullName}</td>

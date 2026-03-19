@@ -3,6 +3,7 @@ using GitInsight.Application.DTOs;
 using GitInsight.Application.Interfaces;
 using GitInsight.Application.Services;
 using GitInsight.Domain.Entities;
+using GitInsight.Domain.Enums;
 using GitInsight.Domain.Interfaces;
 
 namespace GitInsight.Application.Tests;
@@ -12,19 +13,199 @@ public sealed class DashboardServiceTests
     [Fact]
     public async Task CreateDashboardAsync_CreatesDashboard()
     {
-        var dashboardRepo = new FakeDashboardRepository();
-        var folderRepo = new FakeFolderRepository();
-        var issueRepo = new FakeIssueRepository();
-        var commitRepo = new FakeCommitActivityRepository();
-        var repositoryRepo = new FakeRepositoryRepository();
-        var projectRepo = new FakeProjectRepository();
-        IDashboardService service = new DashboardService(dashboardRepo, folderRepo, issueRepo, commitRepo, repositoryRepo, projectRepo);
+        var fixture = new DashboardServiceFixture();
 
-        var result = await service.CreateDashboardAsync(
-            Guid.NewGuid(),
+        var result = await fixture.Service.CreateDashboardAsync(
+            fixture.TenantId,
             new CreateDashboardRequest("Main", null, "Overview", "Bar", "All", "AllIssues", [], true, [], []));
 
         result.Name.Should().Be("Main");
+    }
+
+    [Fact]
+    public async Task GetDashboardMetricsAsync_ExcludesPullRequestsFromIssueCounts()
+    {
+        var fixture = new DashboardServiceFixture();
+        var repository = fixture.AddRepository("platform/api");
+
+        fixture.Issues.Items.AddRange(
+            CreateIssue(repository.Id, 1, "Open bug", IssueState.Open, false, labelNames: ["bug"]),
+            CreateIssue(repository.Id, 2, "Closed task", IssueState.Closed, false),
+            CreateIssue(repository.Id, 3, "Open task", IssueState.Open, false),
+            CreateIssue(repository.Id, 4, "Fix branch", IssueState.Open, true, labelNames: ["bug"]),
+            CreateIssue(repository.Id, 5, "Release PR", IssueState.Closed, true));
+
+        var dashboard = await fixture.Service.CreateDashboardAsync(
+            fixture.TenantId,
+            new CreateDashboardRequest("Overview", null, "Overview", "Bar", "All", "AllIssues", [], true, [repository.Id], []));
+
+        var metrics = await fixture.Service.GetDashboardMetricsAsync(dashboard.Id);
+
+        metrics.Should().NotBeNull();
+        metrics!.IssueCounts.Total.Should().Be(3);
+        metrics.IssueCounts.Open.Should().Be(2);
+        metrics.IssueCounts.Closed.Should().Be(1);
+        metrics.IssueCounts.PullRequests.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task GetDashboardIssuesAsync_BugType_ExcludesPullRequests()
+    {
+        var fixture = new DashboardServiceFixture();
+        var repository = fixture.AddRepository("platform/web");
+
+        fixture.Issues.Items.AddRange(
+            CreateIssue(repository.Id, 7, "Bug in dashboard", IssueState.Open, false, labelNames: ["bug"]),
+            CreateIssue(repository.Id, 8, "Bug fix PR", IssueState.Open, true, labelNames: ["bug"]));
+
+        var dashboard = await fixture.Service.CreateDashboardAsync(
+            fixture.TenantId,
+            new CreateDashboardRequest("Bugs", null, "Overview", "Issues", "Bug", "AllIssues", [], true, [repository.Id], []));
+
+        var result = await fixture.Service.GetDashboardIssuesAsync(dashboard.Id);
+
+        result.Should().NotBeNull();
+        result!.Total.Should().Be(1);
+        result.Items.Should().ContainSingle();
+        result.Items[0].IsPullRequest.Should().BeFalse();
+        result.Items[0].Url.Should().EndWith("/issues/7");
+    }
+
+    [Fact]
+    public async Task GetDashboardIssuesAsync_PullRequestType_ReturnsOnlyPullRequests()
+    {
+        var fixture = new DashboardServiceFixture();
+        var repository = fixture.AddRepository("platform/mobile");
+
+        fixture.Issues.Items.AddRange(
+            CreateIssue(repository.Id, 11, "Normal issue", IssueState.Open, false),
+            CreateIssue(repository.Id, 12, "Feature PR", IssueState.Open, true));
+
+        var dashboard = await fixture.Service.CreateDashboardAsync(
+            fixture.TenantId,
+            new CreateDashboardRequest("PRs", null, "Overview", "Issues", "PullRequest", "AllIssues", [], true, [repository.Id], []));
+
+        var result = await fixture.Service.GetDashboardIssuesAsync(dashboard.Id);
+
+        result.Should().NotBeNull();
+        result!.Total.Should().Be(1);
+        result.Items.Should().ContainSingle();
+        result.Items[0].IsPullRequest.Should().BeTrue();
+        result.Items[0].Url.Should().EndWith("/pull/12");
+    }
+
+    [Fact]
+    public async Task GetDashboardMetricsAsync_UsesRepositoriesFromSelectedProjects()
+    {
+        var fixture = new DashboardServiceFixture();
+        var scopedRepository = fixture.AddRepository("platform/erp");
+        var unscopedRepository = fixture.AddRepository("platform/ops");
+        var project = fixture.AddProject(scopedRepository.Id, "ERP Roadmap");
+
+        fixture.Issues.Items.AddRange(
+            CreateIssue(scopedRepository.Id, 21, "Scoped issue", IssueState.Open, false),
+            CreateIssue(unscopedRepository.Id, 22, "Unscoped issue", IssueState.Open, false));
+
+        var dashboard = await fixture.Service.CreateDashboardAsync(
+            fixture.TenantId,
+            new CreateDashboardRequest("Delivery", null, "Delivery", "Bar", "All", "AllIssues", [], true, [], [project.Id]));
+
+        var metrics = await fixture.Service.GetDashboardMetricsAsync(dashboard.Id);
+
+        metrics.Should().NotBeNull();
+        metrics!.RepositoryCount.Should().Be(1);
+        metrics.ProjectCount.Should().Be(1);
+        metrics.IssueCounts.Total.Should().Be(1);
+    }
+
+    private static Issue CreateIssue(
+        Guid repositoryId,
+        int number,
+        string title,
+        IssueState state,
+        bool isPullRequest,
+        string[]? labelNames = null)
+    {
+        var issueId = Guid.NewGuid();
+        var labels = (labelNames ?? [])
+            .Select(name => new Label
+            {
+                Id = Guid.NewGuid(),
+                Name = name,
+                Color = "ff0000",
+                RepositoryId = repositoryId,
+            })
+            .ToList();
+
+        return new Issue
+        {
+            Id = issueId,
+            RepositoryId = repositoryId,
+            GitHubId = number,
+            Number = number,
+            Title = title,
+            Body = title,
+            State = state,
+            IsPullRequest = isPullRequest,
+            AuthorLogin = "octocat",
+            CreatedAt = DateTimeOffset.UtcNow.AddDays(-7),
+            ClosedAt = state == IssueState.Closed ? DateTimeOffset.UtcNow.AddDays(-1) : null,
+            UpdatedAt = DateTimeOffset.UtcNow,
+            Labels = labels,
+            Repository = new Repository
+            {
+                Id = repositoryId,
+                FullName = "platform/repo",
+                Name = "repo",
+                TenantId = Guid.Empty,
+            },
+        };
+    }
+
+    private sealed class DashboardServiceFixture
+    {
+        public Guid TenantId { get; } = Guid.NewGuid();
+        public FakeDashboardRepository Dashboards { get; } = new();
+        public FakeFolderRepository Folders { get; } = new();
+        public FakeIssueRepository Issues { get; } = new();
+        public FakeCommitActivityRepository Commits { get; } = new();
+        public FakeRepositoryRepository Repositories { get; } = new();
+        public FakeProjectRepository Projects { get; } = new();
+
+        public IDashboardService Service => new DashboardService(Dashboards, Folders, Issues, Commits, Repositories, Projects);
+
+        public Repository AddRepository(string fullName)
+        {
+            var name = fullName.Split('/').Last();
+            var repository = new Repository
+            {
+                Id = Guid.NewGuid(),
+                TenantId = TenantId,
+                GitHubId = Random.Shared.NextInt64(1, long.MaxValue),
+                Name = name,
+                FullName = fullName,
+                LastSyncAt = DateTimeOffset.UtcNow,
+            };
+
+            Repositories.Items.Add(repository);
+            return repository;
+        }
+
+        public GitHubProject AddProject(Guid repositoryId, string title)
+        {
+            var project = new GitHubProject
+            {
+                Id = Guid.NewGuid(),
+                TenantId = TenantId,
+                GitHubNodeId = $"PVT_{Guid.NewGuid():N}",
+                Title = title,
+                Status = "active",
+                RepositoryId = repositoryId,
+            };
+
+            Projects.Items.Add(project);
+            return project;
+        }
     }
 
     private sealed class FakeDashboardRepository : IDashboardRepository
@@ -73,32 +254,53 @@ public sealed class DashboardServiceTests
 
     private sealed class FakeIssueRepository : IIssueRepository
     {
+        public List<Issue> Items { get; } = [];
+
         public Task<Issue?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
-            => Task.FromResult<Issue?>(null);
+            => Task.FromResult(Items.FirstOrDefault(x => x.Id == id));
 
         public Task<IReadOnlyList<Issue>> ListByRepositoryAsync(Guid repositoryId, int skip, int take, CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<Issue>>([]);
+            => Task.FromResult<IReadOnlyList<Issue>>(Items
+                .Where(x => x.RepositoryId == repositoryId)
+                .Skip(skip)
+                .Take(take)
+                .ToList());
 
         public Task<IReadOnlyList<Issue>> ListByRepositoryIdsAsync(IReadOnlyCollection<Guid> repositoryIds, CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<Issue>>([]);
+            => Task.FromResult<IReadOnlyList<Issue>>(Items
+                .Where(x => repositoryIds.Contains(x.RepositoryId))
+                .ToList());
 
         public Task<IReadOnlyDictionary<Guid, int>> CountByRepositoryIdsAsync(IReadOnlyCollection<Guid> repositoryIds, CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyDictionary<Guid, int>>(new Dictionary<Guid, int>());
+            => Task.FromResult<IReadOnlyDictionary<Guid, int>>(Items
+                .Where(x => repositoryIds.Contains(x.RepositoryId))
+                .GroupBy(x => x.RepositoryId)
+                .ToDictionary(x => x.Key, x => x.Count()));
 
         public Task UpsertRangeAsync(IEnumerable<Issue> issues, CancellationToken cancellationToken = default)
-            => Task.CompletedTask;
+        {
+            Items.Clear();
+            Items.AddRange(issues);
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class FakeRepositoryRepository : IRepositoryRepository
     {
+        public List<Repository> Items { get; } = [];
+
         public Task<Repository?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
-            => Task.FromResult<Repository?>(null);
+            => Task.FromResult(Items.FirstOrDefault(x => x.Id == id));
 
         public Task<IReadOnlyList<Repository>> ListByTenantAsync(Guid tenantId, CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<Repository>>([]);
+            => Task.FromResult<IReadOnlyList<Repository>>(Items.Where(x => x.TenantId == tenantId).ToList());
 
         public Task UpsertRangeAsync(IEnumerable<Repository> repositories, CancellationToken cancellationToken = default)
-            => Task.CompletedTask;
+        {
+            Items.Clear();
+            Items.AddRange(repositories);
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class FakeCommitActivityRepository : ICommitActivityRepository
@@ -115,16 +317,27 @@ public sealed class DashboardServiceTests
 
     private sealed class FakeProjectRepository : IGitHubProjectRepository
     {
+        public List<GitHubProject> Items { get; } = [];
+
         public Task<IReadOnlyList<GitHubProject>> ListByTenantAsync(Guid tenantId, CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<GitHubProject>>([]);
+            => Task.FromResult<IReadOnlyList<GitHubProject>>(Items.Where(x => x.TenantId == tenantId).ToList());
 
         public Task<IReadOnlyList<GitHubProject>> ListByIdsAsync(Guid tenantId, IReadOnlyCollection<Guid> projectIds, CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<GitHubProject>>([]);
+            => Task.FromResult<IReadOnlyList<GitHubProject>>(Items
+                .Where(x => x.TenantId == tenantId && projectIds.Contains(x.Id))
+                .ToList());
 
         public Task<IReadOnlyDictionary<Guid, int>> CountByRepositoryIdsAsync(IReadOnlyCollection<Guid> repositoryIds, CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyDictionary<Guid, int>>(new Dictionary<Guid, int>());
+            => Task.FromResult<IReadOnlyDictionary<Guid, int>>(Items
+                .Where(x => x.RepositoryId.HasValue && repositoryIds.Contains(x.RepositoryId.Value))
+                .GroupBy(x => x.RepositoryId!.Value)
+                .ToDictionary(x => x.Key, x => x.Count()));
 
         public Task UpsertRangeAsync(IEnumerable<GitHubProject> projects, CancellationToken cancellationToken = default)
-            => Task.CompletedTask;
+        {
+            Items.Clear();
+            Items.AddRange(projects);
+            return Task.CompletedTask;
+        }
     }
 }

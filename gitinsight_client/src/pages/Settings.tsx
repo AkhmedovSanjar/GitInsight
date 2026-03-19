@@ -13,15 +13,16 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { toast } from "@/components/ui/sonner";
-import { Building2, Link2, Shield, FileText, Save, CheckCircle2 } from "lucide-react";
+import { Building2, Link2, Shield, FileText, Save, CheckCircle2, FolderOpen, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useAppConfigStore } from "@/store/useAppConfigStore";
-import { useConnections, useCreateConnection, useDeactivateConnection } from "@/hooks/useGitInsight";
+import { useConnections, useCreateConnection, useDeactivateConnection, useProjects, useRepositories } from "@/hooks/useGitInsight";
 
 const tabs = [
   { id: "general", label: "General", icon: Building2 },
   { id: "connections", label: "Connections", icon: Link2 },
+  { id: "scope", label: "Default Scope", icon: FolderOpen },
   { id: "security", label: "Security", icon: Shield },
   { id: "audit", label: "Audit Log", icon: FileText },
 ];
@@ -32,9 +33,22 @@ const Settings = () => {
   const tenantId = useAppConfigStore((state) => state.tenantId);
   const setApiBaseUrl = useAppConfigStore((state) => state.setApiBaseUrl);
   const setTenantId = useAppConfigStore((state) => state.setTenantId);
+  const defaultRepositoryIds = useAppConfigStore((state) => state.defaultRepositoryIds);
+  const defaultProjectIds = useAppConfigStore((state) => state.defaultProjectIds);
+  const setDefaultRepositoryIds = useAppConfigStore((state) => state.setDefaultRepositoryIds);
+  const setDefaultProjectIds = useAppConfigStore((state) => state.setDefaultProjectIds);
   const [apiBaseUrlInput, setApiBaseUrlInput] = useState(apiBaseUrl);
   const [tenantIdInput, setTenantIdInput] = useState(tenantId);
-  const [saved, setSaved] = useState(false);
+  const [generalSaved, setGeneralSaved] = useState(false);
+  const repositoriesQuery = useRepositories();
+  const projectsQuery = useProjects();
+  const repositories = repositoriesQuery.data || [];
+  const projects = projectsQuery.data || [];
+  const [repoScopeFilter, setRepoScopeFilter] = useState("");
+  const [projectScopeFilter, setProjectScopeFilter] = useState("");
+  const [scopeRepoIds, setScopeRepoIds] = useState<string[]>([]);
+  const [scopeProjectIds, setScopeProjectIds] = useState<string[]>([]);
+  const [scopeSaved, setScopeSaved] = useState(false);
 
   const connectionsQuery = useConnections();
   const createConnection = useCreateConnection();
@@ -49,6 +63,60 @@ const Settings = () => {
     queryFn: () => gitInsightApi.listActivity(0, 50),
     enabled: activeTab === "audit",
   });
+
+  useEffect(() => {
+    if (activeTab === "scope") {
+      setScopeRepoIds(defaultRepositoryIds);
+      setScopeProjectIds(defaultProjectIds);
+      setRepoScopeFilter("");
+      setProjectScopeFilter("");
+    }
+  }, [activeTab, defaultRepositoryIds, defaultProjectIds]);
+
+  const visibleScopeRepos = useMemo(() => {
+    const term = repoScopeFilter.trim().toLowerCase();
+    if (!term) {
+      return repositories;
+    }
+
+    return repositories.filter((repo) =>
+      repo.fullName.toLowerCase().includes(term) ||
+      (repo.language || "").toLowerCase().includes(term)
+    );
+  }, [repoScopeFilter, repositories]);
+
+  const visibleScopeProjects = useMemo(() => {
+    const term = projectScopeFilter.trim().toLowerCase();
+    if (!term) {
+      return projects;
+    }
+
+    return projects.filter((project) =>
+      project.title.toLowerCase().includes(term) ||
+      (project.repositoryFullName || "").toLowerCase().includes(term) ||
+      project.status.toLowerCase().includes(term)
+    );
+  }, [projectScopeFilter, projects]);
+
+  const toggleScopeId = (current: string[], target: string, setter: (next: string[]) => void) => {
+    setter(current.includes(target) ? current.filter((x) => x !== target) : [...current, target]);
+  };
+
+  const saveDefaultScope = () => {
+    setDefaultRepositoryIds(scopeRepoIds);
+    setDefaultProjectIds(scopeProjectIds);
+    setScopeSaved(true);
+    window.setTimeout(() => setScopeSaved(false), 2000);
+  };
+
+  const clearDefaultScope = () => {
+    setScopeRepoIds([]);
+    setScopeProjectIds([]);
+    setDefaultRepositoryIds([]);
+    setDefaultProjectIds([]);
+    setScopeSaved(true);
+    window.setTimeout(() => setScopeSaved(false), 2000);
+  };
 
   return (
     <div className="animate-slide-in">
@@ -103,13 +171,99 @@ const Settings = () => {
                   onClick={() => {
                     setApiBaseUrl(apiBaseUrlInput.trim());
                     setTenantId(tenantIdInput.trim());
-                    setSaved(true);
-                    window.setTimeout(() => setSaved(false), 2000);
+                    setGeneralSaved(true);
+                    window.setTimeout(() => setGeneralSaved(false), 2000);
                   }}
                 >
                   <Save className="h-3.5 w-3.5" /> Save Changes
                 </Button>
-                {saved && <span className="inline-flex items-center gap-1 text-xs text-success"><CheckCircle2 className="h-3.5 w-3.5" /> Saved</span>}
+                {generalSaved && <span className="inline-flex items-center gap-1 text-xs text-success"><CheckCircle2 className="h-3.5 w-3.5" /> Saved</span>}
+              </div>
+            </div>
+          )}
+
+          {activeTab === "scope" && (
+            <div className="space-y-6">
+              <div>
+                <h3 className="text-sm font-medium text-foreground mb-1">Default Repository Scope</h3>
+                <p className="text-xs text-muted-foreground mb-2">
+                  Selected repositories are applied by default in dashboards, issues, overview, and reports.
+                </p>
+                <input
+                  value={repoScopeFilter}
+                  onChange={(event) => setRepoScopeFilter(event.target.value)}
+                  placeholder="Search repositories..."
+                  className="w-full bg-input border border-border rounded-md px-2 py-1.5 text-xs text-foreground mb-2"
+                />
+                <div className="flex flex-wrap gap-2 mb-2">
+                  <Button size="sm" variant="outline" onClick={() => setScopeRepoIds(repositories.map((repo) => repo.id))}>
+                    <Search className="h-3.5 w-3.5 mr-1" /> Select all
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => setScopeRepoIds([])}>
+                    <Search className="h-3.5 w-3.5 mr-1" /> Clear
+                  </Button>
+                </div>
+                <div className="max-h-48 overflow-auto space-y-1 border border-border rounded-md p-2">
+                  {visibleScopeRepos.map((repo) => (
+                    <label key={repo.id} className="flex items-center gap-2 text-sm text-foreground">
+                      <input
+                        type="checkbox"
+                        checked={scopeRepoIds.includes(repo.id)}
+                        onChange={() => toggleScopeId(scopeRepoIds, repo.id, setScopeRepoIds)}
+                      />
+                      {repo.fullName}
+                    </label>
+                  ))}
+                  {visibleScopeRepos.length === 0 && (
+                    <div className="text-xs text-muted-foreground">No repositories match your search.</div>
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <h3 className="text-sm font-medium text-foreground mb-1">Default Project Scope</h3>
+                <p className="text-xs text-muted-foreground mb-2">
+                  Selected projects are applied by default in relevant pages and saved with your settings.
+                </p>
+                <input
+                  value={projectScopeFilter}
+                  onChange={(event) => setProjectScopeFilter(event.target.value)}
+                  placeholder="Search projects..."
+                  className="w-full bg-input border border-border rounded-md px-2 py-1.5 text-xs text-foreground mb-2"
+                />
+                <div className="flex flex-wrap gap-2 mb-2">
+                  <Button size="sm" variant="outline" onClick={() => setScopeProjectIds(projects.map((project) => project.id))}>
+                    <Search className="h-3.5 w-3.5 mr-1" /> Select all
+                  </Button>
+                  <Button size="sm" variant="outline" onClick={() => setScopeProjectIds([])}>
+                    <Search className="h-3.5 w-3.5 mr-1" /> Clear
+                  </Button>
+                </div>
+                <div className="max-h-48 overflow-auto space-y-1 border border-border rounded-md p-2">
+                  {visibleScopeProjects.map((project) => (
+                    <label key={project.id} className="flex items-center gap-2 text-sm text-foreground">
+                      <input
+                        type="checkbox"
+                        checked={scopeProjectIds.includes(project.id)}
+                        onChange={() => toggleScopeId(scopeProjectIds, project.id, setScopeProjectIds)}
+                      />
+                      {project.title}
+                    </label>
+                  ))}
+                  {visibleScopeProjects.length === 0 && (
+                    <div className="text-xs text-muted-foreground">No projects match your search.</div>
+                  )}
+                </div>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Button size="sm" className="gap-1.5" onClick={saveDefaultScope}>
+                  <Save className="h-3.5 w-3.5" /> Save default scope for all pages
+                </Button>
+                <Button size="sm" variant="outline" onClick={clearDefaultScope}>
+                  Clear defaults
+                </Button>
+                {scopeSaved && <span className="inline-flex items-center gap-1 text-xs text-success"><CheckCircle2 className="h-3.5 w-3.5" /> Saved</span>}
               </div>
             </div>
           )}

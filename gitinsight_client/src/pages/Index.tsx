@@ -4,16 +4,14 @@ import MetricCard from "@/components/data-display/MetricCard";
 import StatusBadge from "@/components/data-display/StatusBadge";
 import PageHeader from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
-import { CircleDot, GitBranch, Clock, Bug, RefreshCw, Plus, Search, Layers, TrendingUp, Zap, Download } from "lucide-react";
+import { CircleDot, GitBranch, Clock, Bug, RefreshCw, Plus, Search, Layers, TrendingUp, Zap, Download, AlertTriangle, ShieldAlert, ArrowUpRight } from "lucide-react";
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
-  PieChart, Pie, Cell, BarChart, Bar,
 } from "recharts";
-import { useConnections, useRepositories, useSyncJobs, useTriggerSync } from "@/hooks/useGitInsight";
+import { useConnections, useProjects, useRepositories, useSyncJobs, useTriggerSync } from "@/hooks/useGitInsight";
 import { gitInsightApi } from "@/services/api/gitInsightApi";
-import { AlertTriangle, ShieldAlert, ArrowUpRight } from "lucide-react";
 import OnboardingWizard, { useOnboardingComplete } from "@/components/onboarding/OnboardingWizard";
-import CommitHeatmap from "@/components/data-display/CommitHeatmap";
+import { useAppConfigStore } from "@/store/useAppConfigStore";
 
 type RangePreset = "all" | "1y" | "6m" | "1m" | "custom";
 
@@ -62,14 +60,31 @@ const Overview = () => {
   const [preset, setPreset] = useState<RangePreset>("1y");
   const [from, setFrom] = useState(() => getPresetRange("1y").from);
   const [to, setTo] = useState(() => getPresetRange("1y").to);
+  const defaultRepositoryIds = useAppConfigStore((state) => state.defaultRepositoryIds);
+  const defaultProjectIds = useAppConfigStore((state) => state.defaultProjectIds);
+  const projectsQuery = useProjects();
 
   const repositories = repositoriesQuery.data || [];
+  const projects = projectsQuery.data || [];
 
   useEffect(() => {
-    if (repositories.length > 0 && selectedRepoIds.length === 0) {
-      setSelectedRepoIds(repositories.map((x) => x.id));
+    if (repositories.length === 0) {
+      return;
     }
-  }, [repositories, selectedRepoIds.length]);
+
+    const defaults = repositories.filter((repo) => defaultRepositoryIds.includes(repo.id)).map((repo) => repo.id);
+    const next = defaults.length > 0 ? defaults : repositories.map((x) => x.id);
+    if (selectedRepoIds.length === 0) {
+      setSelectedRepoIds(next);
+      return;
+    }
+
+    const available = new Set(repositories.map((repo) => repo.id));
+    const filtered = selectedRepoIds.filter((id) => available.has(id));
+    if (filtered.length !== selectedRepoIds.length) {
+      setSelectedRepoIds(filtered);
+    }
+  }, [defaultRepositoryIds, repositories, selectedRepoIds]);
 
   const visibleRepos = useMemo(() => {
     const term = repoSearch.trim().toLowerCase();
@@ -120,29 +135,47 @@ const Overview = () => {
     })),
   });
 
-  const commitsQueries = useQueries({
-    queries: selectedRepoIds.map((repoId) => ({
-      queryKey: ["overviewAnalytics", "commitsProgress", repoId, from, to],
-      queryFn: () => gitInsightApi.getCommitsProgress(repoId, from, to),
-      enabled: Boolean(repoId),
-    })),
-  });
+  const scopedProjectIds = useMemo(() => {
+    if (defaultProjectIds.length === 0) {
+      return [];
+    }
 
-  const commitHeatmapData = useMemo(() => {
-    const byDate = new Map<string, number>();
-    for (const query of commitsQueries) {
-      for (const point of query.data || []) {
-        byDate.set(point.date, (byDate.get(point.date) ?? 0) + point.commits);
+    return [...new Set(defaultProjectIds)];
+  }, [defaultProjectIds]);
+
+  const anomalyRepoIds = useMemo(() => {
+    const repoSet = new Set(selectedRepoIds);
+    for (const project of projects) {
+      if (!scopedProjectIds.includes(project.id)) {
+        continue;
+      }
+      if (project.repositoryId) {
+        repoSet.add(project.repositoryId);
       }
     }
-    return Array.from(byDate.entries()).map(([date, commits]) => ({ date, commits }));
-  }, [commitsQueries]);
+
+    return Array.from(repoSet);
+  }, [projects, scopedProjectIds, selectedRepoIds]);
 
   const anomaliesQuery = useQueries({
     queries: [{
-      queryKey: ["intelligence", "anomalies", from, to],
-      queryFn: () => gitInsightApi.getAnomalies(from, to),
-      enabled: selectedRepoIds.length > 0,
+      queryKey: [
+        "intelligence",
+        "anomalies",
+        from,
+        to,
+        anomalyRepoIds.join(","),
+        scopedProjectIds.join(","),
+      ],
+      queryFn: () => gitInsightApi.getAnomalies(
+        from,
+        to,
+        {
+          repositoryIds: anomalyRepoIds.length > 0 ? anomalyRepoIds : undefined,
+          projectIds: scopedProjectIds.length > 0 ? scopedProjectIds : undefined,
+        },
+      ),
+      enabled: anomalyRepoIds.length > 0 || scopedProjectIds.length > 0,
       retry: false,
     }],
   });
@@ -230,27 +263,20 @@ const Overview = () => {
 
   const throughput = velocity.reduce((acc, point) => acc + point.issuesClosed, 0);
 
-  const pieData = useMemo(() => {
-    if (bugSummary.totalCount <= 0) {
-      return [{ name: "No Data", value: 100, color: "hsl(220 10% 35%)" }];
-    }
-
-    return [
-      { name: "Bug", value: bugSummary.bugCount, color: "hsl(0 72% 55%)" },
-      { name: "Non-Bug", value: Math.max(0, bugSummary.totalCount - bugSummary.bugCount), color: "hsl(175 75% 42%)" },
-    ];
-  }, [bugSummary]);
-
-  const cycleBars = useMemo(() => {
-    if (!cycleSummary) {
-      return [];
-    }
-    return [
-      { range: "Average", count: Number(cycleSummary.averageDays.toFixed(2)) },
-      { range: "Median", count: Number(cycleSummary.medianDays.toFixed(2)) },
-      { range: "P90", count: Number(cycleSummary.p90Days.toFixed(2)) },
-    ];
-  }, [cycleSummary]);
+  const metricHints = {
+    openIssues: `Open Issues = sum of open issues from /api/analytics/workload for selected repositories.`,
+    avgCycleTime: `Avg Cycle Time = average of cycle-time averages across selected repositories from /api/analytics/cycle-time in the selected date range.`,
+    bugDensity: `Bug Density = bugCount ÷ totalCount from /api/analytics/bug-density, summarized as a ratio and shown as %.`,
+    reposSynced: `Repos Synced = completed sync jobs from /api/sync/jobs against the currently selected date window.`,
+    healthScore: `Health Score = average health score across selected repositories from /api/analytics/health.`,
+    throughput: `Throughput = total issues closed (summed from team velocity series) across the selected repositories and date range.`,
+    selectedRepos: `Selected Repositories = repositories checked in the picker (used by all overview calculations).`,
+    analyticsStatus: `Analytics Status shows whether current overview data requests are loading, errored, or ready.`,
+    teamVelocity: `Team Velocity uses /api/analytics/velocity; X-axis is date, Y-axis is daily opened and closed issue count.`,
+    anomalies: `Anomaly Alerts are requested from /api/intelligence/anomalies for repositories from selected repositories and selected default projects.`,
+    recentSync: `Recent Sync Activity is derived from /api/sync/jobs and shows the last 5 jobs and their current state.`,
+    topPriorities: `Top Priority Issues are taken from /api/intelligence/priorities for the selected repositories and sorted by score.`,
+  };
 
   const analyticsLoading = [...velocityQueries, ...bugDensityQueries, ...cycleTimeQueries, ...workloadQueries, ...healthQueries].some((q) => q.isLoading);
   const analyticsError = [...velocityQueries, ...bugDensityQueries, ...cycleTimeQueries, ...workloadQueries, ...healthQueries].some((q) => q.isError);
@@ -385,27 +411,37 @@ const Overview = () => {
       )}
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <MetricCard title="Open Issues" value={String(openIssues)} icon={<CircleDot className="h-4 w-4" />} status="info" />
-        <MetricCard title="Avg Cycle Time" value={cycleSummary ? `${cycleSummary.averageDays.toFixed(1)}d` : "-"} icon={<Clock className="h-4 w-4" />} status="success" />
-        <MetricCard title="Bug Density" value={bugSummary.totalCount > 0 ? `${(bugSummary.ratio * 100).toFixed(1)}%` : "-"} icon={<Bug className="h-4 w-4" />} status="warning" />
-        <MetricCard title="Repos Synced" value={`${reposSynced}/${repositories.length}`} icon={<GitBranch className="h-4 w-4" />} status="success" />
+        <div title={metricHints.openIssues}>
+          <MetricCard title="Open Issues" value={String(openIssues)} icon={<CircleDot className="h-4 w-4" />} status="info" />
+        </div>
+        <div title={metricHints.avgCycleTime}>
+          <MetricCard title="Avg Cycle Time" value={cycleSummary ? `${cycleSummary.averageDays.toFixed(1)}d` : "-"} icon={<Clock className="h-4 w-4" />} status="success" />
+        </div>
+        <div title={metricHints.bugDensity}>
+          <MetricCard title="Bug Density" value={bugSummary.totalCount > 0 ? `${(bugSummary.ratio * 100).toFixed(1)}%` : "-"} icon={<Bug className="h-4 w-4" />} status="warning" />
+        </div>
+        <div title={metricHints.reposSynced}>
+          <MetricCard title="Repos Synced" value={`${reposSynced}/${repositories.length}`} icon={<GitBranch className="h-4 w-4" />} status="success" />
+        </div>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
-        <MetricCard title="Health Score" value={healthScore !== null ? healthScore.toFixed(1) : "-"} icon={<TrendingUp className="h-4 w-4" />} status="success" />
-        <MetricCard title="Throughput" value={throughput.toString()} icon={<Zap className="h-4 w-4" />} status="success" />
-        <MetricCard title="Selected Repositories" value={String(selectedRepos.length)} icon={<Layers className="h-4 w-4" />} status="info" />
-        <MetricCard title="Analytics Status" value={analyticsError ? "Error" : analyticsLoading ? "Loading" : "Ready"} icon={<RefreshCw className="h-4 w-4" />} status={analyticsError ? "warning" : "success"} />
+        <div title={metricHints.healthScore}>
+          <MetricCard title="Health Score" value={healthScore !== null ? healthScore.toFixed(1) : "-"} icon={<TrendingUp className="h-4 w-4" />} status="success" />
+        </div>
+        <div title={metricHints.throughput}>
+          <MetricCard title="Throughput" value={throughput.toString()} icon={<Zap className="h-4 w-4" />} status="success" />
+        </div>
+        <div title={metricHints.selectedRepos}>
+          <MetricCard title="Selected Repositories" value={String(selectedRepos.length)} icon={<Layers className="h-4 w-4" />} status="info" />
+        </div>
+        <div title={metricHints.analyticsStatus}>
+          <MetricCard title="Analytics Status" value={analyticsError ? "Error" : analyticsLoading ? "Loading" : "Ready"} icon={<RefreshCw className="h-4 w-4" />} status={analyticsError ? "warning" : "success"} />
+        </div>
       </div>
 
-      {commitHeatmapData.length > 0 && (
-        <div className="mb-6">
-          <CommitHeatmap data={commitHeatmapData} />
-        </div>
-      )}
-
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
-        <div className="glass-panel rounded-lg p-5">
+        <div className="glass-panel rounded-lg p-5" title={metricHints.teamVelocity}>
           <h3 className="text-sm font-medium text-foreground mb-4">Team Velocity</h3>
           <ResponsiveContainer width="100%" height={260}>
             <LineChart data={velocity}>
@@ -418,48 +454,10 @@ const Overview = () => {
             </LineChart>
           </ResponsiveContainer>
         </div>
-
-        <div className="glass-panel rounded-lg p-5">
-          <h3 className="text-sm font-medium text-foreground mb-4">Cycle Time Distribution</h3>
-          <ResponsiveContainer width="100%" height={260}>
-            <BarChart data={cycleBars}>
-              <CartesianGrid strokeDasharray="3 3" stroke="hsl(228 15% 18%)" />
-              <XAxis dataKey="range" tick={{ fontSize: 11, fill: "hsl(220 10% 55%)" }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fontSize: 11, fill: "hsl(220 10% 55%)" }} axisLine={false} tickLine={false} />
-              <Tooltip {...chartTooltipStyle} />
-              <Bar dataKey="count" fill="hsl(210 80% 55%)" radius={[4, 4, 0, 0]} barSize={42} />
-            </BarChart>
-          </ResponsiveContainer>
-        </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4 mb-6">
-        <div className="glass-panel rounded-lg p-5">
-          <h3 className="text-sm font-medium text-foreground mb-4">Issues by Category</h3>
-          <div className="flex items-center gap-8">
-            <ResponsiveContainer width={220} height={200}>
-              <PieChart>
-                <Pie data={pieData} dataKey="value" nameKey="name" cx="50%" cy="50%" innerRadius={55} outerRadius={85} strokeWidth={0}>
-                  {pieData.map((entry) => (
-                    <Cell key={entry.name} fill={entry.color} />
-                  ))}
-                </Pie>
-                <Tooltip {...chartTooltipStyle} />
-              </PieChart>
-            </ResponsiveContainer>
-            <div className="space-y-2">
-              {pieData.map((entry) => (
-                <div key={entry.name} className="flex items-center gap-2">
-                  <span className="h-2.5 w-2.5 rounded-full" style={{ background: entry.color }} />
-                  <span className="text-sm text-foreground">{entry.name}</span>
-                  <span className="text-sm text-muted-foreground">{entry.value}</span>
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        <div className="lg:col-span-2 glass-panel rounded-lg p-5">
+        <div className="lg:col-span-3 glass-panel rounded-lg p-5" title={metricHints.recentSync}>
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-sm font-medium text-foreground">Recent Sync Activity</h3>
           </div>
@@ -490,7 +488,7 @@ const Overview = () => {
       {/* Intelligence Panel */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 mb-6">
         {anomalies.length > 0 && (
-          <div className="glass-panel rounded-lg p-5">
+          <div className="glass-panel rounded-lg p-5" title={metricHints.anomalies}>
             <div className="flex items-center gap-2 mb-4">
               <ShieldAlert className="h-4 w-4 text-warning" />
               <h3 className="text-sm font-medium text-foreground">Anomaly Alerts</h3>
@@ -511,7 +509,7 @@ const Overview = () => {
         )}
 
         {topPriorities.length > 0 && (
-          <div className="glass-panel rounded-lg p-5">
+          <div className="glass-panel rounded-lg p-5" title={metricHints.topPriorities}>
             <div className="flex items-center gap-2 mb-4">
               <ArrowUpRight className="h-4 w-4 text-destructive" />
               <h3 className="text-sm font-medium text-foreground">Top Priority Issues</h3>

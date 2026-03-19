@@ -70,7 +70,10 @@ public sealed class RepositoriesController(
     [HttpGet("{repoId:guid}/issues")]
     public async Task<ActionResult<IReadOnlyList<IssueDto>>> ListIssues(Guid repoId, [FromQuery] int skip = 0, [FromQuery] int take = 100, CancellationToken cancellationToken = default)
     {
-        var entities = await issues.ListByRepositoryAsync(repoId, skip, take, cancellationToken);
+        var entities = (await issues.ListByRepositoryAsync(repoId, skip, take, cancellationToken))
+            .Where(x => !x.IsPullRequest)
+            .ToList();
+
         return Ok(entities.Select(x => new IssueDto(
             x.Id,
             x.Number,
@@ -80,11 +83,13 @@ public sealed class RepositoriesController(
             x.AuthorLogin,
             x.UpdatedAt,
             x.Labels.Select(y => y.Name).OrderBy(y => y).ToList(),
-            BuildGitHubIssueUrl(x.Repository?.FullName, x.Number))).ToList());
+            BuildGitHubWorkItemUrl(x.Repository?.FullName, x.Number, x.IsPullRequest))).ToList());
     }
 
-    private static string? BuildGitHubIssueUrl(string? fullName, int number)
-        => string.IsNullOrWhiteSpace(fullName) ? null : $"https://github.com/{fullName}/issues/{number}";
+    private static string? BuildGitHubWorkItemUrl(string? fullName, int number, bool isPullRequest)
+        => string.IsNullOrWhiteSpace(fullName)
+            ? null
+            : $"https://github.com/{fullName}/{(isPullRequest ? "pull" : "issues")}/{number}";
 }
 
 

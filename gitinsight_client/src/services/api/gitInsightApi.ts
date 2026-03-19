@@ -204,8 +204,15 @@ export const gitInsightApi = {
 
   getPriorityScores: (repositoryId: string) =>
     apiRequest<PriorityScoreDto[]>(`/api/intelligence/priorities/${repositoryId}`),
-  getAnomalies: (from: string, to: string) =>
-    apiRequest<AnomalyAlertDto[]>("/api/intelligence/anomalies", { query: { from, to } }),
+  getAnomalies: (from: string, to: string, params?: { repositoryIds?: string[]; projectIds?: string[] }) =>
+    apiRequest<AnomalyAlertDto[]>("/api/intelligence/anomalies", {
+      query: {
+        from,
+        to,
+        repositoryIds: params?.repositoryIds?.join(","),
+        projectIds: params?.projectIds?.join(","),
+      },
+    }),
   suggestLabels: (issueTitle: string, issueBody: string) =>
     apiRequest<LabelSuggestionDto[]>("/api/intelligence/suggest-labels", {
       method: "POST",
