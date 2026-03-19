@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildIssueTimeSeriesSummary,
   buildDashboardStatItems,
   buildDashboardTitle,
   clampTileLayout,
@@ -9,6 +10,7 @@ import {
   getIssueTypeOption,
   getScopedItems,
   getVisibleDashboardControls,
+  isIssueTimeSeriesChart,
   mergeVisibleDashboardOrder,
   normalizeDashboardLayouts,
   normalizeDashboardRanges,
@@ -92,9 +94,28 @@ describe("dashboardUtils", () => {
     ]);
   });
 
+  it("identifies issue time-series dashboard charts", () => {
+    expect(isIssueTimeSeriesChart("Line")).toBe(true);
+    expect(isIssueTimeSeriesChart("Velocity")).toBe(true);
+    expect(isIssueTimeSeriesChart("Issues")).toBe(false);
+  });
+
+  it("builds opened and closed totals for issue time-series dashboards", () => {
+    expect(buildIssueTimeSeriesSummary([
+      { date: "2026-02-19", issuesOpened: 4, issuesClosed: 2 },
+      { date: "2026-02-26", issuesOpened: 1, issuesClosed: 5 },
+    ])).toEqual({
+      opened: 5,
+      closed: 7,
+      openedLabel: "Opened",
+      closedLabel: "Closed",
+    });
+  });
+
   it("clamps dashboard tile width and height within supported bounds", () => {
     expect(clampTileLayout({ w: 2, h: 8 })).toEqual({ w: 4, h: 6 });
     expect(clampTileLayout({ w: 10, h: 4 })).toEqual({ w: 10, h: 4 });
+    expect(clampTileLayout(undefined)).toEqual({ w: 6, h: 4 });
   });
 
   it("normalizes dashboard ranges without overwriting saved values", () => {

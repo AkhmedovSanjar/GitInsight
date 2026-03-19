@@ -160,11 +160,13 @@ public sealed class DashboardServiceTests
         fixture.Issues.Items.AddRange(
             CreateIssue(repository.Id, 51, "Payment bug", IssueState.Open, false, labelNames: ["bug", "matrix"], createdAt: now.AddDays(-5), labelIds: [Guid.NewGuid(), matrixLabelId]),
             CreateIssue(repository.Id, 52, "Create follow-up task", IssueState.Open, false, labelNames: ["task", "matrix"], createdAt: now.AddDays(-10), labelIds: [Guid.NewGuid(), matrixLabelId]),
-            CreateIssue(repository.Id, 53, "Resolved regression bug", IssueState.Closed, false, labelNames: ["bug", "matrix"], createdAt: now.AddDays(-12), labelIds: [Guid.NewGuid(), matrixLabelId]),
-            CreateIssue(repository.Id, 54, "Closed docs task", IssueState.Closed, false, labelNames: ["task", "matrix"], createdAt: now.AddDays(-25), labelIds: [Guid.NewGuid(), matrixLabelId]),
+            CreateIssue(repository.Id, 53, "Resolved regression bug", IssueState.Closed, false, labelNames: ["bug", "matrix"], createdAt: now.AddDays(-12), closedAt: now.AddDays(-3), labelIds: [Guid.NewGuid(), matrixLabelId]),
+            CreateIssue(repository.Id, 54, "Closed docs task", IssueState.Closed, false, labelNames: ["task", "matrix"], createdAt: now.AddDays(-25), closedAt: now.AddDays(-8), labelIds: [Guid.NewGuid(), matrixLabelId]),
             CreateIssue(repository.Id, 55, "Bug and task overlap", IssueState.Open, false, labelNames: ["bug", "task", "matrix"], createdAt: now.AddDays(-20), labelIds: [Guid.NewGuid(), Guid.NewGuid(), matrixLabelId]),
             CreateIssue(repository.Id, 56, "Chore backlog", IssueState.Open, false, body: "todo: refresh onboarding", labelNames: ["matrix"], createdAt: now.AddDays(-40), labelIds: [matrixLabelId]),
-            CreateIssue(repository.Id, 57, "Matrix PR", IssueState.Closed, true, labelNames: ["bug", "matrix"], createdAt: now.AddDays(-3), labelIds: [Guid.NewGuid(), matrixLabelId]));
+            CreateIssue(repository.Id, 57, "Matrix PR", IssueState.Closed, true, labelNames: ["bug", "matrix"], createdAt: now.AddDays(-3), closedAt: now.AddDays(-2), labelIds: [Guid.NewGuid(), matrixLabelId]),
+            CreateIssue(repository.Id, 58, "Legacy production bug", IssueState.Closed, false, labelNames: ["bug", "matrix"], createdAt: now.AddDays(-70), closedAt: now.AddDays(-6), labelIds: [Guid.NewGuid(), matrixLabelId]),
+            CreateIssue(repository.Id, 59, "Recent docs task", IssueState.Closed, false, labelNames: ["task", "matrix"], createdAt: now.AddDays(-2), closedAt: now.AddDays(-1), labelIds: [Guid.NewGuid(), matrixLabelId]));
 
         var dashboard = await fixture.Service.CreateDashboardAsync(
             fixture.TenantId,
@@ -176,40 +178,65 @@ public sealed class DashboardServiceTests
         metrics!.IssueMatrix.Should().HaveCount(3);
 
         var twoWeeks = metrics.IssueMatrix.Single(item => item.PeriodKey == "2w");
-        twoWeeks.BugOpenCount.Should().Be(1);
-        twoWeeks.BugClosedCount.Should().Be(1);
-        twoWeeks.TaskOpenCount.Should().Be(1);
-        twoWeeks.TaskClosedCount.Should().Be(0);
-        twoWeeks.OpenTotal.Should().Be(2);
-        twoWeeks.ClosedTotal.Should().Be(1);
+        twoWeeks.BugOpenCount.Should().Be(2);
+        twoWeeks.BugClosedCount.Should().Be(2);
+        twoWeeks.TaskOpenCount.Should().Be(2);
+        twoWeeks.TaskClosedCount.Should().Be(2);
+        twoWeeks.OpenTotal.Should().Be(4);
+        twoWeeks.ClosedTotal.Should().Be(4);
         twoWeeks.BugOpenPercentage.Should().BeApproximately(0.5, 0.001);
         twoWeeks.TaskOpenPercentage.Should().BeApproximately(0.5, 0.001);
-        twoWeeks.BugClosedPercentage.Should().BeApproximately(1, 0.001);
-        twoWeeks.TaskClosedPercentage.Should().BeApproximately(0, 0.001);
+        twoWeeks.BugClosedPercentage.Should().BeApproximately(0.5, 0.001);
+        twoWeeks.TaskClosedPercentage.Should().BeApproximately(0.5, 0.001);
 
         var oneMonth = metrics.IssueMatrix.Single(item => item.PeriodKey == "1m");
-        oneMonth.BugOpenCount.Should().Be(2);
-        oneMonth.BugClosedCount.Should().Be(1);
-        oneMonth.TaskOpenCount.Should().Be(1);
-        oneMonth.TaskClosedCount.Should().Be(1);
-        oneMonth.OpenTotal.Should().Be(3);
-        oneMonth.ClosedTotal.Should().Be(2);
-        oneMonth.BugOpenPercentage.Should().BeApproximately(2d / 3d, 0.001);
-        oneMonth.TaskOpenPercentage.Should().BeApproximately(1d / 3d, 0.001);
+        oneMonth.BugOpenCount.Should().Be(3);
+        oneMonth.BugClosedCount.Should().Be(2);
+        oneMonth.TaskOpenCount.Should().Be(3);
+        oneMonth.TaskClosedCount.Should().Be(2);
+        oneMonth.OpenTotal.Should().Be(6);
+        oneMonth.ClosedTotal.Should().Be(4);
+        oneMonth.BugOpenPercentage.Should().BeApproximately(0.5, 0.001);
+        oneMonth.TaskOpenPercentage.Should().BeApproximately(0.5, 0.001);
         oneMonth.BugClosedPercentage.Should().BeApproximately(0.5, 0.001);
         oneMonth.TaskClosedPercentage.Should().BeApproximately(0.5, 0.001);
 
         var threeMonths = metrics.IssueMatrix.Single(item => item.PeriodKey == "3m");
-        threeMonths.BugOpenCount.Should().Be(2);
-        threeMonths.BugClosedCount.Should().Be(1);
-        threeMonths.TaskOpenCount.Should().Be(2);
-        threeMonths.TaskClosedCount.Should().Be(1);
-        threeMonths.OpenTotal.Should().Be(4);
-        threeMonths.ClosedTotal.Should().Be(2);
+        threeMonths.BugOpenCount.Should().Be(4);
+        threeMonths.BugClosedCount.Should().Be(2);
+        threeMonths.TaskOpenCount.Should().Be(4);
+        threeMonths.TaskClosedCount.Should().Be(2);
+        threeMonths.OpenTotal.Should().Be(8);
+        threeMonths.ClosedTotal.Should().Be(4);
         threeMonths.BugOpenPercentage.Should().BeApproximately(0.5, 0.001);
         threeMonths.TaskOpenPercentage.Should().BeApproximately(0.5, 0.001);
         threeMonths.BugClosedPercentage.Should().BeApproximately(0.5, 0.001);
         threeMonths.TaskClosedPercentage.Should().BeApproximately(0.5, 0.001);
+    }
+
+    [Fact]
+    public async Task GetDashboardMetricsAsync_IssueMatrix_CountsOlderIssuesThatCloseInsideTheWindow()
+    {
+        var fixture = new DashboardServiceFixture();
+        var repository = fixture.AddRepository("platform/matrix-older-close");
+        var now = DateTimeOffset.UtcNow;
+
+        fixture.Issues.Items.Add(
+            CreateIssue(repository.Id, 71, "Historic bug", IssueState.Closed, false, labelNames: ["bug"], createdAt: now.AddDays(-120), closedAt: now.AddDays(-4)));
+
+        var dashboard = await fixture.Service.CreateDashboardAsync(
+            fixture.TenantId,
+            new CreateDashboardRequest("Issue Matrix", null, "Metrics", "IssueMatrix", "All", "AllIssues", [], false, [repository.Id], []));
+
+        var metrics = await fixture.Service.GetDashboardMetricsAsync(dashboard.Id);
+
+        metrics.Should().NotBeNull();
+
+        var twoWeeks = metrics!.IssueMatrix.Single(item => item.PeriodKey == "2w");
+        twoWeeks.BugOpenCount.Should().Be(0);
+        twoWeeks.BugClosedCount.Should().Be(1);
+        twoWeeks.OpenTotal.Should().Be(0);
+        twoWeeks.ClosedTotal.Should().Be(1);
     }
 
     [Fact]
@@ -269,6 +296,7 @@ public sealed class DashboardServiceTests
         string[]? labelNames = null,
         string? body = null,
         DateTimeOffset? createdAt = null,
+        DateTimeOffset? closedAt = null,
         Guid[]? labelIds = null)
     {
         var issueId = Guid.NewGuid();
@@ -296,7 +324,7 @@ public sealed class DashboardServiceTests
             IsPullRequest = isPullRequest,
             AuthorLogin = "octocat",
             CreatedAt = createdAt ?? DateTimeOffset.UtcNow.AddDays(-7),
-            ClosedAt = state == IssueState.Closed ? DateTimeOffset.UtcNow.AddDays(-1) : null,
+            ClosedAt = state == IssueState.Closed ? (closedAt ?? DateTimeOffset.UtcNow.AddDays(-1)) : null,
             UpdatedAt = DateTimeOffset.UtcNow,
             Labels = labels,
             Repository = new Repository

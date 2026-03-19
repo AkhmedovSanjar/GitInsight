@@ -468,38 +468,42 @@ public sealed class DashboardService(
             .Select(period =>
             {
                 var periodStart = now.AddDays(-(period.Days - 1));
+                var periodEnd = now;
                 var bugOpenCount = 0;
                 var bugClosedCount = 0;
                 var taskOpenCount = 0;
                 var taskClosedCount = 0;
 
-                foreach (var issue in issues.Where(x => x.CreatedAt >= periodStart))
+                foreach (var issue in issues)
                 {
                     var isBug = IssueWorkItemFilter.IsBugLikeIssue(issue);
                     var isTask = IssueWorkItemFilter.IsTaskLikeIssue(issue);
 
                     if (isBug)
                     {
-                        if (issue.State == IssueState.Closed)
-                        {
-                            bugClosedCount++;
-                        }
-                        else
+                        if (issue.CreatedAt >= periodStart && issue.CreatedAt <= periodEnd)
                         {
                             bugOpenCount++;
                         }
+
+                        if (issue.ClosedAt.HasValue && issue.ClosedAt.Value >= periodStart && issue.ClosedAt.Value <= periodEnd)
+                        {
+                            bugClosedCount++;
+                        }
+
                         continue;
                     }
 
                     if (isTask)
                     {
-                        if (issue.State == IssueState.Closed)
-                        {
-                            taskClosedCount++;
-                        }
-                        else
+                        if (issue.CreatedAt >= periodStart && issue.CreatedAt <= periodEnd)
                         {
                             taskOpenCount++;
+                        }
+
+                        if (issue.ClosedAt.HasValue && issue.ClosedAt.Value >= periodStart && issue.ClosedAt.Value <= periodEnd)
+                        {
+                            taskClosedCount++;
                         }
                     }
                 }

@@ -1,4 +1,4 @@
-import type { CommitProgressDataPoint } from "@/services/api/types";
+import type { CommitProgressDataPoint, VelocityDataPoint } from "@/services/api/types";
 
 export type DashboardOption = {
   value: string;
@@ -9,6 +9,13 @@ export type DashboardOption = {
 export type DashboardStatItem = {
   label: string;
   value: string;
+};
+
+export type IssueTimeSeriesSummary = {
+  opened: number;
+  closed: number;
+  openedLabel: string;
+  closedLabel: string;
 };
 
 export type DashboardBoardDensity = "compact" | "comfortable" | "spacious";
@@ -170,10 +177,23 @@ export function buildLinesAddedSeries(points: CommitProgressDataPoint[]) {
     }));
 }
 
-export function clampTileLayout(tile: Partial<DashboardTileLayout>) {
+export function isIssueTimeSeriesChart(chartType: string) {
+  return ["line", "area", "stackedbar", "velocity"].includes(chartType.trim().toLowerCase());
+}
+
+export function buildIssueTimeSeriesSummary(points: VelocityDataPoint[]): IssueTimeSeriesSummary {
   return {
-    w: Math.max(4, Math.min(12, tile.w ?? 6)),
-    h: Math.max(3, Math.min(6, tile.h ?? 4)),
+    opened: points.reduce((sum, point) => sum + point.issuesOpened, 0),
+    closed: points.reduce((sum, point) => sum + point.issuesClosed, 0),
+    openedLabel: "Opened",
+    closedLabel: "Closed",
+  };
+}
+
+export function clampTileLayout(tile?: Partial<DashboardTileLayout> | null) {
+  return {
+    w: Math.max(4, Math.min(12, tile?.w ?? 6)),
+    h: Math.max(3, Math.min(6, tile?.h ?? 4)),
   };
 }
 
