@@ -3,12 +3,16 @@ import {
   buildDashboardStatItems,
   buildDashboardTitle,
   clampTileLayout,
-  getIssueTypeOption,
   getDashboardTileHeight,
   getIssueListScrollClasses,
   getInitialSelection,
+  getIssueTypeOption,
   getScopedItems,
   getVisibleDashboardControls,
+  mergeVisibleDashboardOrder,
+  normalizeDashboardLayouts,
+  normalizeDashboardRanges,
+  packDashboardLayouts,
 } from "./dashboardUtils";
 
 describe("dashboardUtils", () => {
@@ -91,6 +95,58 @@ describe("dashboardUtils", () => {
   it("clamps dashboard tile width and height within supported bounds", () => {
     expect(clampTileLayout({ w: 2, h: 8 })).toEqual({ w: 4, h: 6 });
     expect(clampTileLayout({ w: 10, h: 4 })).toEqual({ w: 10, h: 4 });
+  });
+
+  it("normalizes dashboard ranges without overwriting saved values", () => {
+    expect(
+      normalizeDashboardRanges(
+        ["dash-1", "dash-2"],
+        { "dash-1": { from: "2026-01-01", to: "2026-01-31", preset: "1m" } },
+        { from: "2025-03-19", to: "2026-03-19", preset: "1y" },
+      ),
+    ).toEqual({
+      "dash-1": { from: "2026-01-01", to: "2026-01-31", preset: "1m" },
+      "dash-2": { from: "2025-03-19", to: "2026-03-19", preset: "1y" },
+    });
+  });
+
+  it("migrates old free-placement layouts into saved size-only layouts", () => {
+    expect(
+      normalizeDashboardLayouts(
+        ["dash-1", "dash-2"],
+        { "dash-1": { x: 8, y: 5, w: 6, h: 4 }, "dash-2": { w: 6, h: 4 } },
+      ),
+    ).toEqual({
+      "dash-1": { w: 6, h: 4 },
+      "dash-2": { w: 6, h: 4 },
+    });
+  });
+
+  it("packs ordered dashboards into a compact grid without gaps above later items", () => {
+    expect(
+      packDashboardLayouts(
+        ["dash-1", "dash-2", "dash-3"],
+        {
+          "dash-1": { w: 6, h: 4 },
+          "dash-2": { w: 6, h: 4 },
+          "dash-3": { w: 12, h: 3 },
+        },
+      ),
+    ).toEqual({
+      "dash-1": { x: 0, y: 0, w: 6, h: 4 },
+      "dash-2": { x: 6, y: 0, w: 6, h: 4 },
+      "dash-3": { x: 0, y: 4, w: 12, h: 3 },
+    });
+  });
+
+  it("merges reordered visible dashboards back into the full saved board order", () => {
+    expect(
+      mergeVisibleDashboardOrder(
+        ["dash-1", "dash-2", "dash-3", "dash-4"],
+        ["dash-2", "dash-4"],
+        ["dash-4", "dash-2"],
+      ),
+    ).toEqual(["dash-1", "dash-4", "dash-3", "dash-2"]);
   });
 
   it("exposes internal scroll classes for issue-list dashboards", () => {

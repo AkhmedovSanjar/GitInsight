@@ -12,6 +12,21 @@ export type DashboardStatItem = {
 };
 
 export type DashboardBoardDensity = "compact" | "comfortable" | "spacious";
+export type DashboardRangePreset = "all" | "1y" | "6m" | "1m" | "custom";
+export type DashboardDateRange = {
+  from: string;
+  to: string;
+  preset: DashboardRangePreset;
+};
+export type DashboardTileLayout = {
+  w: number;
+  h: number;
+};
+
+export type PackedDashboardTileLayout = DashboardTileLayout & {
+  x: number;
+  y: number;
+};
 
 export type ChartControlVisibility = {
   issueType: boolean;
@@ -155,11 +170,95 @@ export function buildLinesAddedSeries(points: CommitProgressDataPoint[]) {
     }));
 }
 
-export function clampTileLayout(tile: { w: number; h: number }) {
+export function clampTileLayout(tile: Partial<DashboardTileLayout>) {
   return {
-    w: Math.max(4, Math.min(12, tile.w)),
-    h: Math.max(3, Math.min(6, tile.h)),
+    w: Math.max(4, Math.min(12, tile.w ?? 6)),
+    h: Math.max(3, Math.min(6, tile.h ?? 4)),
   };
+}
+
+function isRangePreset(value: string): value is DashboardRangePreset {
+  return ["all", "1y", "6m", "1m", "custom"].includes(value);
+}
+
+export function normalizeDashboardRanges(
+  dashboardIds: string[],
+  current: Record<string, Partial<DashboardDateRange>>,
+  fallback: DashboardDateRange,
+) {
+  const next: Record<string, DashboardDateRange> = {};
+
+  dashboardIds.forEach((dashboardId) => {
+    const saved = current[dashboardId];
+    next[dashboardId] = {
+      from: typeof saved?.from === "string" && saved.from.length > 0 ? saved.from : fallback.from,
+      to: typeof saved?.to === "string" && saved.to.length > 0 ? saved.to : fallback.to,
+      preset: typeof saved?.preset === "string" && isRangePreset(saved.preset) ? saved.preset : fallback.preset,
+    };
+  });
+
+  return next;
+}
+
+export function normalizeDashboardLayouts(
+  dashboardIds: string[],
+  current: Record<string, Partial<DashboardTileLayout & { x?: number; y?: number }>>,
+) {
+  const next: Record<string, DashboardTileLayout> = {};
+
+  dashboardIds.forEach((dashboardId) => {
+    const saved = current[dashboardId];
+    next[dashboardId] = clampTileLayout(saved);
+  });
+
+  return next;
+}
+
+export function packDashboardLayouts(
+  dashboardIds: string[],
+  layouts: Record<string, Partial<DashboardTileLayout>>,
+) {
+  const packed: Record<string, PackedDashboardTileLayout> = {};
+  const columnHeights = Array.from({ length: 12 }, () => 0);
+
+  dashboardIds.forEach((dashboardId) => {
+    const tile = clampTileLayout(layouts[dashboardId]);
+    let bestX = 0;
+    let bestY = Number.MAX_SAFE_INTEGER;
+
+    for (let start = 0; start <= 12 - tile.w; start += 1) {
+      const y = Math.max(...columnHeights.slice(start, start + tile.w));
+      if (y < bestY) {
+        bestX = start;
+        bestY = y;
+      }
+    }
+
+    packed[dashboardId] = { x: bestX, y: bestY, w: tile.w, h: tile.h };
+
+    for (let column = bestX; column < bestX + tile.w; column += 1) {
+      columnHeights[column] = bestY + tile.h;
+    }
+  });
+
+  return packed;
+}
+
+export function mergeVisibleDashboardOrder(
+  currentOrder: string[],
+  visibleIds: string[],
+  reorderedVisibleIds: string[],
+) {
+  const visibleIdSet = new Set(visibleIds);
+  const replacementQueue = reorderedVisibleIds.filter((id) => visibleIdSet.has(id));
+
+  return currentOrder.map((dashboardId) => {
+    if (!visibleIdSet.has(dashboardId)) {
+      return dashboardId;
+    }
+
+    return replacementQueue.shift() ?? dashboardId;
+  });
 }
 
 export function buildDashboardStatItems(items: Array<{ label: string; value: string | number }>): DashboardStatItem[] {

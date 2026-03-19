@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQueries } from "@tanstack/react-query";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart, PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ResponsiveContainer, Tooltip as RechartsTooltip, XAxis, YAxis } from "recharts";
-import { ArrowDown, ArrowUp, Copy, Maximize2, Minimize2, Pencil, Plus, Trash2, Users } from "lucide-react";
+import GridLayout, { WidthProvider, type Layout } from "react-grid-layout";
+import { Copy, GripVertical, Maximize2, Minimize2, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -11,12 +12,14 @@ import { cn } from "@/lib/utils";
 import { useAppConfigStore } from "@/store/useAppConfigStore";
 import { gitInsightApi } from "@/services/api/gitInsightApi";
 import { useCreateDashboard, useDashboard, useDashboards, useDeleteDashboard, useLabels, useProjects, useRepositories, useUpdateDashboard } from "@/hooks/useGitInsight";
-import { buildDashboardStatItems, buildDashboardTitle, buildLinesAddedSeries, chartTypeOptions, clampTileLayout, dashboardTypeOptions, getChartOption, getDashboardTileHeight, getInitialSelection, getIssueListScrollClasses, getIssueTypeOption, getScopedItems, getVisibleDashboardControls, issueTypeOptions, labelFilterModeOptions } from "@/pages/dashboards/dashboardUtils";
+import { buildDashboardStatItems, buildDashboardTitle, buildLinesAddedSeries, chartTypeOptions, clampTileLayout, dashboardTypeOptions, getChartOption, getInitialSelection, getIssueListScrollClasses, getIssueTypeOption, getScopedItems, getVisibleDashboardControls, issueTypeOptions, labelFilterModeOptions, mergeVisibleDashboardOrder, normalizeDashboardLayouts, normalizeDashboardRanges, packDashboardLayouts, type DashboardDateRange, type DashboardRangePreset, type DashboardTileLayout } from "@/pages/dashboards/dashboardUtils";
+import "react-grid-layout/css/styles.css";
+import "react-resizable/css/styles.css";
 
 type FormMode = "create" | "edit" | null;
-type RangePreset = "all" | "1y" | "6m" | "1m" | "custom";
-type DateRange = { from: string; to: string; preset: RangePreset };
-type TileLayout = { w: number; h: number };
+type RangePreset = DashboardRangePreset;
+type DateRange = DashboardDateRange;
+type TileLayout = DashboardTileLayout;
 type IssueListMode = "configured" | "all";
 type BoardDensity = "compact" | "comfortable" | "spacious";
 type DashboardSort = "board" | "name" | "updated";
@@ -26,6 +29,7 @@ const RANGE_KEY = "gitinsight.dashboardRanges.v2";
 const LAYOUT_KEY = "gitinsight.dashboardLayout.v2";
 const BOARD_KEY = "gitinsight.dashboardBoard.v2";
 const PIE = ["#14b8a6", "#3b82f6", "#f59e0b", "#22c55e", "#ef4444", "#8b5cf6", "#06b6d4", "#f97316"];
+const DashboardGridLayout = WidthProvider(GridLayout);
 
 function getPresetRange(preset: Exclude<RangePreset, "custom">) {
   const now = new Date();
@@ -165,23 +169,14 @@ const Dashboards = () => {
   }, [dashboardSearch, selectedDashboardId, selectedDashboardIds]);
 
   useEffect(() => {
-    setRangesByDashboard((current) => {
-      const next = { ...current };
-      for (const dashboard of dashboards) if (!next[dashboard.id]) next[dashboard.id] = { from: defaultRange.from, to: defaultRange.to, preset: "1y" };
-      Object.keys(next).forEach((id) => { if (!dashboards.some((dashboard) => dashboard.id === id)) delete next[id]; });
-      return next;
-    });
+    const dashboardIds = dashboards.map((dashboard) => dashboard.id);
+    setRangesByDashboard((current) => normalizeDashboardRanges(dashboardIds, current, { from: defaultRange.from, to: defaultRange.to, preset: "1y" }));
   }, [dashboards, defaultRange.from, defaultRange.to]);
 
   useEffect(() => { if (typeof window !== "undefined") window.localStorage.setItem(RANGE_KEY, JSON.stringify(rangesByDashboard)); }, [rangesByDashboard]);
 
   useEffect(() => {
-    setLayoutByDashboard((current) => {
-      const next = { ...current };
-      for (const dashboard of dashboards) if (!next[dashboard.id]) next[dashboard.id] = { w: 6, h: 4 };
-      Object.keys(next).forEach((id) => { if (!dashboards.some((dashboard) => dashboard.id === id)) delete next[id]; });
-      return next;
-    });
+    setLayoutByDashboard((current) => normalizeDashboardLayouts(dashboards.map((dashboard) => dashboard.id), current));
   }, [dashboards]);
 
   useEffect(() => { if (typeof window !== "undefined") window.localStorage.setItem(LAYOUT_KEY, JSON.stringify(layoutByDashboard)); }, [layoutByDashboard]);
@@ -272,9 +267,24 @@ const Dashboards = () => {
   };
 
   const toggleSelection = (current: string[], id: string, setter: (next: string[]) => void) => setter(current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
-  const updateTileLayout = (dashboardId: string, updater: (tile: TileLayout) => TileLayout) => setLayoutByDashboard((current) => ({ ...current, [dashboardId]: clampTileLayout(updater(current[dashboardId] || { w: 6, h: 4 })) }));
-  const moveDashboardByStep = (dashboardId: string, step: number) => setSelectedDashboardIds((current) => { const from = current.indexOf(dashboardId); if (from < 0) return current; const to = Math.max(0, Math.min(current.length - 1, from + step)); if (to === from) return current; const next = [...current]; const [item] = next.splice(from, 1); next.splice(to, 0, item); return next; });
-  const densityRows = boardDensity === "compact" ? "auto-rows-[118px]" : boardDensity === "spacious" ? "auto-rows-[176px]" : "auto-rows-[146px]";
+  const updateTileLayout = (dashboardId: string, updater: (tile: TileLayout) => Partial<TileLayout>) => setLayoutByDashboard((current) => ({ ...current, [dashboardId]: clampTileLayout(updater(current[dashboardId] || { w: 6, h: 4 })) }));
+  const boardRowHeight = boardDensity === "compact" ? 118 : boardDensity === "spacious" ? 176 : 146;
+  const packedBoardLayouts = useMemo(() => packDashboardLayouts(selectedDashboardsForBoard.map((dashboard) => dashboard.id), layoutByDashboard), [layoutByDashboard, selectedDashboardsForBoard]);
+  const boardGridLayout = useMemo<Layout[]>(() => selectedDashboardsForBoard.map((dashboard) => {
+    const tile = packedBoardLayouts[dashboard.id] || { x: 0, y: 0, w: 6, h: 4 };
+    return { i: dashboard.id, x: tile.x, y: tile.y, w: tile.w, h: tile.h };
+  }), [packedBoardLayouts, selectedDashboardsForBoard]);
+  const handleBoardDragStop = (nextLayout: Layout[]) => {
+    const reorderedVisibleIds = [...nextLayout]
+      .sort((left, right) => left.y - right.y || left.x - right.x)
+      .map((item) => item.i);
+
+    setSelectedDashboardIds((current) => mergeVisibleDashboardOrder(
+      current,
+      selectedDashboardsForBoard.map((dashboard) => dashboard.id),
+      reorderedVisibleIds,
+    ));
+  };
 
   return (
     <TooltipProvider delayDuration={120}>
@@ -338,19 +348,29 @@ const Dashboards = () => {
           </DialogContent>
         </Dialog>
 
-        <div className={cn("grid grid-cols-12 gap-4", densityRows)}>
+        <DashboardGridLayout
+          className="layout -mx-2"
+          layout={boardGridLayout}
+          cols={12}
+          rowHeight={boardRowHeight}
+          margin={[16, 16]}
+          containerPadding={[0, 0]}
+          compactType="vertical"
+          draggableHandle=".dashboard-drag-handle"
+          draggableCancel="button, input, select, textarea, a"
+          isResizable={false}
+          onDragStop={handleBoardDragStop}
+        >
           {selectedDashboardsForBoard.map((dashboard, index) => {
             const metrics = boardMetricsQueries[index]?.data;
             const metricsLoading = boardMetricsQueries[index]?.isLoading;
             const detail = boardDashboardDetailsQueries[index]?.data;
             const issueList = boardIssuesQueries[index]?.data;
             const issuesLoading = boardIssuesQueries[index]?.isLoading;
-            const tile = layoutByDashboard[dashboard.id] || { w: 6, h: 4 };
             const range = rangesByDashboard[dashboard.id] || { from: defaultRange.from, to: defaultRange.to, preset: "1y" };
             const controls = getChartOption(dashboard.chartType || "Bar").controls;
             const type = (dashboard.chartType || "Bar").toLowerCase();
             const isIssueMatrix = type === "issuematrix";
-            const tileHeightPx = getDashboardTileHeight(boardDensity, tile.h);
             const issueTypeOption = getIssueTypeOption(dashboard.issueType);
             const quantityCount = metrics ? dashboard.issueType.toLowerCase() === "pullrequest" ? metrics.issueCounts.pullRequests : metrics.issueCounts.total : 0;
             const commitProgress = metrics?.commitProgress || [];
@@ -381,14 +401,22 @@ const Dashboards = () => {
                 ]);
             const labelOptions = labels.filter((label) => !detail?.labelIds?.length || detail.labelIds.includes(label.id));
             return (
-              <section key={dashboard.id} className={cn("glass-panel flex h-full min-h-0 flex-col overflow-hidden rounded-[28px] border border-border/70 p-4 shadow-sm transition-all", selectedDashboardId === dashboard.id && "ring-2 ring-primary/60 shadow-[0_0_0_1px_hsl(var(--primary)/0.25)]")} style={{ gridColumn: `span ${tile.w}`, gridRow: `span ${tile.h}`, minHeight: tileHeightPx }} onClick={() => setSelectedDashboardId(dashboard.id)}>
-                <div className="flex flex-wrap items-start justify-between gap-3">
+              <section key={dashboard.id} className={cn("glass-panel flex h-full min-h-0 flex-col overflow-hidden rounded-[28px] border border-border/70 p-4 shadow-sm transition-all", selectedDashboardId === dashboard.id && "ring-2 ring-primary/60 shadow-[0_0_0_1px_hsl(var(--primary)/0.25)]")} onClick={() => setSelectedDashboardId(dashboard.id)}>
+                <div className="dashboard-drag-handle flex cursor-grab flex-wrap items-start justify-between gap-3 active:cursor-grabbing">
                   <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2"><h3 className="truncate text-lg font-semibold text-foreground">{chartTitle}</h3><Badge variant="outline" className="rounded-full px-2.5 py-0.5 text-[11px]">{getChartOption(dashboard.chartType).label}</Badge>{isIssueMatrix && <Badge variant="secondary" className="rounded-full px-2.5 py-0.5 text-[11px]">Bugs vs Tasks</Badge>}{controls.issueType && <Badge variant="secondary" className="rounded-full px-2.5 py-0.5 text-[11px]">{issueTypeOption.label}</Badge>}</div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border/70 bg-background/60 text-muted-foreground">
+                        <GripVertical className="h-3.5 w-3.5" />
+                      </span>
+                      <h3 className="truncate text-lg font-semibold text-foreground">{chartTitle}</h3>
+                      <Badge variant="outline" className="rounded-full px-2.5 py-0.5 text-[11px]">{getChartOption(dashboard.chartType).label}</Badge>
+                      {isIssueMatrix && <Badge variant="secondary" className="rounded-full px-2.5 py-0.5 text-[11px]">Bugs vs Tasks</Badge>}
+                      {controls.issueType && <Badge variant="secondary" className="rounded-full px-2.5 py-0.5 text-[11px]">{issueTypeOption.label}</Badge>}
+                    </div>
                     {dashboard.description && <p className="mt-2 line-clamp-2 text-sm leading-6 text-muted-foreground">{dashboard.description}</p>}
                   </div>
                   <div className="flex flex-wrap items-center justify-end gap-1.5">
-                    {[{ icon: ArrowUp, title: "Move earlier", action: () => moveDashboardByStep(dashboard.id, -1), label: null }, { icon: ArrowDown, title: "Move later", action: () => moveDashboardByStep(dashboard.id, 1), label: null }, { icon: Minimize2, title: "Reduce width", action: () => updateTileLayout(dashboard.id, (current) => ({ ...current, w: current.w - 1 })), label: "W-" }, { icon: Maximize2, title: "Increase width", action: () => updateTileLayout(dashboard.id, (current) => ({ ...current, w: current.w + 1 })), label: "W+" }, { icon: null, title: "Reduce height", action: () => updateTileLayout(dashboard.id, (current) => ({ ...current, h: current.h - 1 })), label: "H-" }, { icon: null, title: "Increase height", action: () => updateTileLayout(dashboard.id, (current) => ({ ...current, h: current.h + 1 })), label: "H+" }].map((item, idx) => <Tooltip key={idx}><TooltipTrigger asChild><button type="button" className={cn("inline-flex items-center justify-center rounded-full border border-border/70 bg-background/70 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground", item.icon ? "h-8 w-8" : "h-8 min-w-[2.35rem] px-2 text-[11px] font-semibold tracking-[0.12em]")} onClick={(event) => { event.stopPropagation(); item.action(); }}>{item.icon ? <item.icon className="h-3.5 w-3.5" /> : item.label}</button></TooltipTrigger><TooltipContent>{item.title}</TooltipContent></Tooltip>)}
+                    {[{ icon: Minimize2, title: "Reduce width", action: () => updateTileLayout(dashboard.id, (current) => ({ ...current, w: current.w - 1 })), label: "W-" }, { icon: Maximize2, title: "Increase width", action: () => updateTileLayout(dashboard.id, (current) => ({ ...current, w: current.w + 1 })), label: "W+" }, { icon: null, title: "Reduce height", action: () => updateTileLayout(dashboard.id, (current) => ({ ...current, h: current.h - 1 })), label: "H-" }, { icon: null, title: "Increase height", action: () => updateTileLayout(dashboard.id, (current) => ({ ...current, h: current.h + 1 })), label: "H+" }].map((item, idx) => <Tooltip key={idx}><TooltipTrigger asChild><button type="button" className={cn("inline-flex items-center justify-center rounded-full border border-border/70 bg-background/70 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground", item.icon ? "h-8 w-8" : "h-8 min-w-[2.35rem] px-2 text-[11px] font-semibold tracking-[0.12em]")} onClick={(event) => { event.stopPropagation(); item.action(); }}>{item.icon ? <item.icon className="h-3.5 w-3.5" /> : item.label}</button></TooltipTrigger><TooltipContent>{item.title}</TooltipContent></Tooltip>)}
                   </div>
                 </div>
                 <div className="mt-4 flex flex-wrap items-center gap-2 rounded-2xl border border-border/60 bg-background/55 px-3 py-2">
@@ -423,7 +451,7 @@ const Dashboards = () => {
               </section>
             );
           })}
-        </div>
+        </DashboardGridLayout>
         {dashboards.length === 0 && !dashboardsQuery.isLoading && <div className="mt-6 rounded-[28px] border border-dashed border-border/80 bg-card/65 p-10 text-center"><div className="text-xl font-semibold text-foreground">No dashboards yet</div><div className="mt-2 text-sm text-muted-foreground">Create your first dashboard to start tracking issues, flow, or commit progress.</div><Button className="mt-5 gap-1.5" onClick={startCreateDashboard}><Plus className="h-3.5 w-3.5" />Create Dashboard</Button></div>}
         {selectedDashboardsForBoard.length === 0 && dashboards.length > 0 && !dashboardsQuery.isLoading && <div className="mt-6 rounded-[24px] border border-border/70 bg-card/70 px-4 py-8 text-center text-sm text-muted-foreground">No dashboards match the current search and chart filters.</div>}
         {(dashboardsQuery.isLoading || repositoriesQuery.isLoading || projectsQuery.isLoading) && <div className="mt-6 text-sm text-muted-foreground">Loading dashboard resources...</div>}
