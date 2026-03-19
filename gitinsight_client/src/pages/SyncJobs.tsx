@@ -1,11 +1,12 @@
+import { useEffect, useMemo, useState } from "react";
+import { Activity, AlertTriangle, CheckCircle2, Clock, RefreshCw, ShieldCheck, XCircle } from "lucide-react";
 import PageHeader from "@/components/layout/PageHeader";
 import StatusBadge from "@/components/data-display/StatusBadge";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { RefreshCw, Clock, CheckCircle2, XCircle, AlertTriangle, Activity, ShieldCheck } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { DataPanel, InlineNotice, StatPillRow } from "@/components/layout/PageScaffold";
 import { useCancelSync, useConnections, useSyncJobs, useTriggerSync } from "@/hooks/useGitInsight";
-import { useEffect, useMemo, useState } from "react";
+import { cn } from "@/lib/utils";
 
 const SyncJobs = () => {
   const jobsQuery = useSyncJobs();
@@ -17,20 +18,20 @@ const SyncJobs = () => {
   const [now, setNow] = useState(Date.now());
 
   const jobs = jobsQuery.data || [];
-  const hasActiveSync = jobs.some((x) => {
-    const status = x.status.toLowerCase();
+  const hasActiveSync = jobs.some((job) => {
+    const status = job.status.toLowerCase();
     return status === "pending" || status === "running";
   });
-  const selectedJob = jobs.find((x) => x.id === selectedJobId) || null;
+  const selectedJob = jobs.find((job) => job.id === selectedJobId) || null;
   const activeJob = useMemo(
     () =>
       jobs
-        .filter((x) => {
-          const status = x.status.toLowerCase();
+        .filter((job) => {
+          const status = job.status.toLowerCase();
           return status === "running" || status === "pending";
         })
-        .sort((a, b) => new Date(b.startedAt || 0).getTime() - new Date(a.startedAt || 0).getTime())[0] || null,
-    [jobs]
+        .sort((left, right) => new Date(right.startedAt || 0).getTime() - new Date(left.startedAt || 0).getTime())[0] || null,
+    [jobs],
   );
 
   useEffect(() => {
@@ -38,205 +39,235 @@ const SyncJobs = () => {
     return () => window.clearInterval(handle);
   }, []);
 
-  const finishedJobs = jobs.filter((x) => {
-    const status = x.status.toLowerCase();
+  const finishedJobs = jobs.filter((job) => {
+    const status = job.status.toLowerCase();
     return status === "completed" || status === "failed" || status === "cancelled";
   });
-  const completedJobs = jobs.filter((x) => x.status.toLowerCase() === "completed");
-  const failedJobs = jobs.filter((x) => x.status.toLowerCase() === "failed");
-  const lastSuccess = completedJobs
-    .filter((x) => x.completedAt)
-    .sort((a, b) => new Date(b.completedAt || 0).getTime() - new Date(a.completedAt || 0).getTime())[0];
-  const lastFailure = failedJobs
-    .filter((x) => x.completedAt)
-    .sort((a, b) => new Date(b.completedAt || 0).getTime() - new Date(a.completedAt || 0).getTime())[0];
-
-  const successRate = finishedJobs.length > 0
-    ? Math.round((completedJobs.length / finishedJobs.length) * 100)
-    : 0;
+  const completedJobs = jobs.filter((job) => job.status.toLowerCase() === "completed");
+  const failedJobs = jobs.filter((job) => job.status.toLowerCase() === "failed");
+  const lastSuccess = completedJobs.filter((job) => job.completedAt).sort((left, right) => new Date(right.completedAt || 0).getTime() - new Date(left.completedAt || 0).getTime())[0];
+  const lastFailure = failedJobs.filter((job) => job.completedAt).sort((left, right) => new Date(right.completedAt || 0).getTime() - new Date(left.completedAt || 0).getTime())[0];
+  const successRate = finishedJobs.length > 0 ? Math.round((completedJobs.length / finishedJobs.length) * 100) : 0;
   const avgDurationMinutes = completedJobs
-    .map((x) => {
-      if (!x.startedAt || !x.completedAt) {
-        return null;
-      }
-
-      const durationMs = new Date(x.completedAt).getTime() - new Date(x.startedAt).getTime();
+    .map((job) => {
+      if (!job.startedAt || !job.completedAt) return null;
+      const durationMs = new Date(job.completedAt).getTime() - new Date(job.startedAt).getTime();
       return durationMs > 0 ? durationMs / 60000 : null;
     })
-    .filter((x): x is number => x !== null);
-  const avgDuration = avgDurationMinutes.length > 0
-    ? `${(avgDurationMinutes.reduce((sum, n) => sum + n, 0) / avgDurationMinutes.length).toFixed(1)}m`
-    : "-";
-
+    .filter((value): value is number => value !== null);
+  const avgDuration = avgDurationMinutes.length > 0 ? `${(avgDurationMinutes.reduce((sum, value) => sum + value, 0) / avgDurationMinutes.length).toFixed(1)}m` : "-";
   const counts = {
-    completed: jobs.filter((x) => x.status.toLowerCase() === "completed").length,
-    running: jobs.filter((x) => x.status.toLowerCase() === "running" || x.status.toLowerCase() === "pending").length,
-    failed: jobs.filter((x) => x.status.toLowerCase() === "failed").length,
-    cancelled: jobs.filter((x) => x.status.toLowerCase() === "cancelled").length,
+    completed: completedJobs.length,
+    running: jobs.filter((job) => {
+      const status = job.status.toLowerCase();
+      return status === "running" || status === "pending";
+    }).length,
+    failed: failedJobs.length,
+    cancelled: jobs.filter((job) => job.status.toLowerCase() === "cancelled").length,
   };
 
   return (
-    <div className="animate-slide-in">
+    <div className="animate-slide-in space-y-4">
       <PageHeader
-        title="Sync & Webhooks"
-        description="Monitor sync jobs and webhook event processing"
-        actions={
+        eyebrow="Operations center"
+        title="Sync"
+        description="Monitor running sync work, reliability trends, and job-level details from one cleaner control room."
+        meta={(
+          <>
+            <span className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-background/70 px-3 py-1.5 text-xs text-muted-foreground">
+              <RefreshCw className="h-3.5 w-3.5 text-primary" />
+              {hasActiveSync ? "A sync is in progress" : "No sync currently running"}
+            </span>
+            <span className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-background/70 px-3 py-1.5 text-xs text-muted-foreground">
+              <ShieldCheck className="h-3.5 w-3.5 text-primary" />
+              {connectionsQuery.data?.length ? `${connectionsQuery.data.length} connection${connectionsQuery.data.length === 1 ? "" : "s"} available` : "No connection configured"}
+            </span>
+          </>
+        )}
+        actions={(
           <Button
             size="sm"
             className="gap-1.5"
             disabled={triggerSync.isPending || !connectionsQuery.data?.[0]?.id || hasActiveSync}
             onClick={async () => {
               const connectionId = connectionsQuery.data?.[0]?.id;
-              if (connectionId) {
-                if (hasActiveSync) {
-                  setActionError("A sync is already running. Wait for it to finish or cancel it first.");
-                  return;
-                }
-
-                try {
-                  setActionError(null);
-                  await triggerSync.mutateAsync(connectionId);
-                } catch (error) {
-                  setActionError(error instanceof Error ? error.message : "Unable to start sync.");
-                }
+              if (!connectionId) return;
+              if (hasActiveSync) {
+                setActionError("A sync is already running. Wait for it to finish or cancel it first.");
+                return;
+              }
+              try {
+                setActionError(null);
+                await triggerSync.mutateAsync(connectionId);
+              } catch (error) {
+                setActionError(error instanceof Error ? error.message : "Unable to start sync.");
               }
             }}
           >
             <RefreshCw className="h-3.5 w-3.5" /> Trigger Sync
           </Button>
-        }
+        )}
       />
 
       {connectionsQuery.isError && (
-        <div className="text-sm text-warning mb-3">No connection available for trigger sync. Configure in Settings/Connections.</div>
+        <InlineNotice
+          title="Connection needed before syncing"
+          description="No connection is currently available for trigger sync. Configure one from Settings."
+          icon={<AlertTriangle className="h-4 w-4 text-warning" />}
+          tone="warning"
+        />
       )}
       {actionError && (
-        <div className="text-sm text-warning mb-3">{actionError}</div>
+        <InlineNotice
+          title="Sync action blocked"
+          description={actionError}
+          icon={<AlertTriangle className="h-4 w-4 text-warning" />}
+          tone="warning"
+        />
       )}
 
       {activeJob && (
-        <div className="glass-panel rounded-lg p-4 mb-4 border border-info/30">
-          <div className="flex items-center justify-between">
-            <div>
-              <div className="text-sm font-medium text-foreground">Sync in progress</div>
-              <div className="text-xs text-muted-foreground">
-                Job {activeJob.id.slice(0, 8)} · {activeJob.status} · {activeJob.itemsSynced} items synced
-              </div>
-            </div>
-            <div className="text-sm font-mono text-info">
-              {activeJob.startedAt ? `${Math.max(0, Math.floor((now - new Date(activeJob.startedAt).getTime()) / 1000))}s` : "-"}
-            </div>
-          </div>
-        </div>
+        <InlineNotice
+          title="Sync in progress"
+          description={`Job ${activeJob.id.slice(0, 8)} is ${activeJob.status} with ${activeJob.itemsSynced} items synced so far.`}
+          icon={<RefreshCw className="h-4 w-4 text-primary" />}
+          action={<div className="text-xs font-semibold text-primary">{activeJob.startedAt ? `${Math.max(0, Math.floor((now - new Date(activeJob.startedAt).getTime()) / 1000))}s elapsed` : "-"}</div>}
+        />
       )}
 
-      <div className="grid grid-cols-4 gap-4 mb-6">
-        {[
-          { icon: CheckCircle2, label: "Completed", value: String(counts.completed), color: "text-success" },
-          { icon: RefreshCw, label: "Running/Pending", value: String(counts.running), color: "text-info" },
-          { icon: XCircle, label: "Failed", value: String(counts.failed), color: "text-destructive" },
-          { icon: Clock, label: "Cancelled", value: String(counts.cancelled), color: "text-warning" },
-        ].map((s) => (
-          <div key={s.label} className="glass-panel rounded-lg p-4 flex items-center gap-3">
-            <s.icon className={cn("h-5 w-5", s.color)} />
-            <div>
-              <div className="text-xl font-semibold text-foreground">{s.value}</div>
-              <div className="text-xs text-muted-foreground">{s.label}</div>
-            </div>
-          </div>
-        ))}
-      </div>
+      <StatPillRow
+        items={[
+          { label: "Completed", value: counts.completed, tone: "success" },
+          { label: "Running", value: counts.running, tone: "info" },
+          { label: "Failed", value: counts.failed, tone: "danger" },
+          { label: "Cancelled", value: counts.cancelled, tone: "warning" },
+        ]}
+      />
 
-      <div className="glass-panel rounded-lg p-4 mb-6">
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="text-sm font-medium text-foreground">Sync Health</h3>
-          <div className="text-xs text-muted-foreground">Based on {finishedJobs.length} finished jobs</div>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-          <div className="rounded-md border border-border bg-accent/30 p-3">
-            <div className="text-xs text-muted-foreground mb-1">Success Rate</div>
-            <div className="text-xl font-semibold text-foreground">{successRate}%</div>
-          </div>
-          <div className="rounded-md border border-border bg-accent/30 p-3">
-            <div className="text-xs text-muted-foreground mb-1">Avg Duration</div>
-            <div className="text-xl font-semibold text-foreground">{avgDuration}</div>
-          </div>
-          <div className="rounded-md border border-border bg-accent/30 p-3">
-            <div className="text-xs text-muted-foreground mb-1">Last Success</div>
-            <div className="text-sm font-medium text-foreground">{lastSuccess?.completedAt ? new Date(lastSuccess.completedAt).toLocaleString() : "-"}</div>
-          </div>
-          <div className="rounded-md border border-border bg-accent/30 p-3">
-            <div className="text-xs text-muted-foreground mb-1">Last Failure</div>
-            <div className="text-sm font-medium text-foreground">{lastFailure?.completedAt ? new Date(lastFailure.completedAt).toLocaleString() : "-"}</div>
-          </div>
+      <DataPanel title="Sync Health" description="Operational reliability, timing, and the most recent success or failure.">
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+          {[
+            { icon: CheckCircle2, label: "Success Rate", value: `${successRate}%`, tone: "text-success" },
+            { icon: Clock, label: "Avg Duration", value: avgDuration, tone: "text-primary" },
+            { icon: Activity, label: "Last Success", value: lastSuccess?.completedAt ? new Date(lastSuccess.completedAt).toLocaleString() : "-", tone: "text-foreground" },
+            { icon: XCircle, label: "Last Failure", value: lastFailure?.completedAt ? new Date(lastFailure.completedAt).toLocaleString() : "-", tone: "text-destructive" },
+          ].map((item) => (
+            <div key={item.label} className="rounded-[24px] border border-border/60 bg-background/60 p-4 shadow-sm">
+              <div className="flex items-center gap-3">
+                <div className={cn("rounded-2xl border border-border/70 bg-card/70 p-2", item.tone)}>
+                  <item.icon className="h-4 w-4" />
+                </div>
+                <div>
+                  <div className="text-[11px] uppercase tracking-[0.16em] text-muted-foreground">{item.label}</div>
+                  <div className="mt-1 text-sm font-semibold text-foreground">{item.value}</div>
+                </div>
+              </div>
+            </div>
+          ))}
         </div>
         {lastFailure?.errorMessage && (
-          <div className="mt-3 text-xs text-warning flex items-start gap-2">
-            <AlertTriangle className="h-4 w-4 mt-0.5" />
+          <div className="mt-4 flex items-start gap-2 rounded-2xl border border-amber-500/20 bg-amber-500/10 px-4 py-3 text-sm text-amber-100">
+            <AlertTriangle className="mt-0.5 h-4 w-4" />
             <span>{lastFailure.errorMessage}</span>
           </div>
         )}
-      </div>
+      </DataPanel>
 
-      <div className="glass-panel rounded-lg overflow-hidden">
-        <div className="px-5 py-3 border-b border-border">
-          <h3 className="text-sm font-medium text-foreground">Sync Jobs</h3>
+      <DataPanel title="Sync Jobs" description="Review recent jobs, inspect details, and cancel running work when needed.">
+        <div className="hidden md:block overflow-hidden rounded-[24px] border border-border/60">
+          <table className="w-full">
+            <thead className="bg-background/65">
+              <tr className="border-b border-border/60">
+                <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">Job</th>
+                <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">Status</th>
+                <th className="px-5 py-3 text-right text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">Items</th>
+                <th className="px-5 py-3 text-right text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">Started</th>
+                <th className="px-5 py-3 text-right text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">Error</th>
+                <th className="px-5 py-3 text-right text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {jobs.map((job) => {
+                const status = job.status.toLowerCase();
+                const badgeStatus = status === "completed" ? "synced" : status === "running" ? "syncing" : status === "pending" ? "pending" : status === "failed" ? "error" : "stale";
+
+                return (
+                  <tr key={job.id} className="border-b border-border/40 bg-card/40 transition-colors hover:bg-accent/25">
+                    <td className="px-5 py-4 text-sm font-mono text-foreground">{job.id.slice(0, 8)}</td>
+                    <td className="px-5 py-4"><StatusBadge status={badgeStatus as never} label={job.status} /></td>
+                    <td className="px-5 py-4 text-right text-sm font-medium text-foreground">{job.itemsSynced}</td>
+                    <td className="px-5 py-4 text-right text-xs text-muted-foreground">{job.startedAt ? new Date(job.startedAt).toLocaleString() : "-"}</td>
+                    <td className="px-5 py-4 text-right text-xs text-muted-foreground">{job.errorMessage || "-"}</td>
+                    <td className="px-5 py-4 text-right">
+                      <div className="flex items-center justify-end gap-2">
+                        <Button variant="outline" size="sm" onClick={() => setSelectedJobId(job.id)}>Details</Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={status === "completed" || status === "cancelled" || cancelSync.isPending}
+                          onClick={async () => {
+                            await cancelSync.mutateAsync(job.id);
+                          }}
+                        >
+                          Cancel
+                        </Button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          {jobs.length === 0 && (
+            <div className="px-5 py-6 text-sm text-muted-foreground">No sync jobs yet.</div>
+          )}
         </div>
-        <table className="w-full">
-          <thead>
-            <tr className="border-b border-border/50">
-              <th className="text-left text-xs font-medium text-muted-foreground px-5 py-2.5">Job</th>
-              <th className="text-left text-xs font-medium text-muted-foreground px-5 py-2.5">Status</th>
-              <th className="text-right text-xs font-medium text-muted-foreground px-5 py-2.5">Items</th>
-              <th className="text-right text-xs font-medium text-muted-foreground px-5 py-2.5">Started</th>
-              <th className="text-right text-xs font-medium text-muted-foreground px-5 py-2.5">Error</th>
-              <th className="text-right text-xs font-medium text-muted-foreground px-5 py-2.5">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {jobs.map((j) => {
-              const status = j.status.toLowerCase();
-              const badgeStatus = status === "completed" ? "synced" : status === "running" ? "syncing" : status === "pending" ? "pending" : status === "failed" ? "error" : "stale";
 
-              return (
-                <tr key={j.id} className="border-b border-border/30 hover:bg-accent/30 transition-colors">
-                  <td className="px-5 py-3"><span className="text-sm font-mono text-foreground">{j.id.slice(0, 8)}</span></td>
-                  <td className="px-5 py-3"><StatusBadge status={badgeStatus as any} label={j.status} /></td>
-                  <td className="px-5 py-3 text-right"><span className="text-sm font-mono text-foreground">{j.itemsSynced}</span></td>
-                  <td className="px-5 py-3 text-right"><span className="text-xs text-muted-foreground">{j.startedAt ? new Date(j.startedAt).toLocaleString() : "-"}</span></td>
-                  <td className="px-5 py-3 text-right"><span className="text-xs text-muted-foreground">{j.errorMessage || "-"}</span></td>
-                  <td className="px-5 py-3 text-right">
-                    <div className="flex items-center justify-end gap-2">
-                      <Button variant="outline" size="sm" onClick={() => setSelectedJobId(j.id)}>
-                        Details
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={status === "completed" || status === "cancelled" || cancelSync.isPending}
-                        onClick={async () => {
-                          await cancelSync.mutateAsync(j.id);
-                        }}
-                      >
-                        Cancel
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <div className="grid gap-3 md:hidden">
+          {jobs.map((job) => {
+            const status = job.status.toLowerCase();
+            const badgeStatus = status === "completed" ? "synced" : status === "running" ? "syncing" : status === "pending" ? "pending" : status === "failed" ? "error" : "stale";
 
-        {jobs.length === 0 && (
-          <div className="px-5 py-6 text-sm text-muted-foreground flex items-center gap-2">
-            <AlertTriangle className="h-4 w-4" /> No sync jobs yet.
-          </div>
-        )}
-      </div>
+            return (
+              <div key={job.id} className="rounded-[24px] border border-border/60 bg-background/60 p-4 shadow-sm">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <div className="text-sm font-semibold text-foreground">{job.id.slice(0, 8)}</div>
+                    <div className="mt-1 text-xs text-muted-foreground">{job.startedAt ? new Date(job.startedAt).toLocaleString() : "No start time"}</div>
+                  </div>
+                  <StatusBadge status={badgeStatus as never} label={job.status} />
+                </div>
+                <div className="mt-4 grid grid-cols-2 gap-2">
+                  <div className="rounded-2xl border border-border/60 bg-card/60 p-3">
+                    <div className="text-[11px] uppercase tracking-[0.14em] text-muted-foreground">Items</div>
+                    <div className="mt-1 text-sm font-semibold text-foreground">{job.itemsSynced}</div>
+                  </div>
+                  <div className="rounded-2xl border border-border/60 bg-card/60 p-3">
+                    <div className="text-[11px] uppercase tracking-[0.14em] text-muted-foreground">Error</div>
+                    <div className="mt-1 text-sm text-foreground">{job.errorMessage || "-"}</div>
+                  </div>
+                </div>
+                <div className="mt-4 flex gap-2">
+                  <Button variant="outline" size="sm" onClick={() => setSelectedJobId(job.id)}>Details</Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={status === "completed" || status === "cancelled" || cancelSync.isPending}
+                    onClick={async () => {
+                      await cancelSync.mutateAsync(job.id);
+                    }}
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      </DataPanel>
 
       <Sheet open={Boolean(selectedJob)} onOpenChange={(open) => setSelectedJobId(open ? selectedJobId : null)}>
-        <SheetContent side="right" className="w-[560px] sm:w-[560px]">
+        <SheetContent side="right" className="w-[560px] border-border/70 bg-card/95 sm:w-[560px]">
           <SheetHeader>
             <SheetTitle>Sync Job Details</SheetTitle>
             <SheetDescription>Inspect status, timing, and error context for this sync run.</SheetDescription>
@@ -244,42 +275,42 @@ const SyncJobs = () => {
 
           {selectedJob && (
             <div className="mt-6 space-y-4">
-              <div className="rounded-md border border-border bg-accent/30 p-4">
-                <div className="text-xs text-muted-foreground mb-1">Job ID</div>
-                <div className="text-sm font-mono text-foreground break-all">{selectedJob.id}</div>
+              <div className="rounded-[24px] border border-border/60 bg-background/60 p-4">
+                <div className="text-xs text-muted-foreground">Job ID</div>
+                <div className="mt-1 break-all text-sm font-mono text-foreground">{selectedJob.id}</div>
               </div>
 
               <div className="grid grid-cols-2 gap-3">
-                <div className="rounded-md border border-border bg-accent/30 p-3">
-                  <div className="text-xs text-muted-foreground mb-1 flex items-center gap-1"><Activity className="h-3.5 w-3.5" /> Status</div>
-                  <div className="text-sm font-medium text-foreground">{selectedJob.status}</div>
+                <div className="rounded-[24px] border border-border/60 bg-background/60 p-4">
+                  <div className="text-xs text-muted-foreground">Status</div>
+                  <div className="mt-1 text-sm font-medium text-foreground">{selectedJob.status}</div>
                 </div>
-                <div className="rounded-md border border-border bg-accent/30 p-3">
-                  <div className="text-xs text-muted-foreground mb-1 flex items-center gap-1"><ShieldCheck className="h-3.5 w-3.5" /> Items Synced</div>
-                  <div className="text-sm font-medium text-foreground">{selectedJob.itemsSynced}</div>
+                <div className="rounded-[24px] border border-border/60 bg-background/60 p-4">
+                  <div className="text-xs text-muted-foreground">Items Synced</div>
+                  <div className="mt-1 text-sm font-medium text-foreground">{selectedJob.itemsSynced}</div>
                 </div>
-                <div className="rounded-md border border-border bg-accent/30 p-3">
-                  <div className="text-xs text-muted-foreground mb-1">Started At</div>
-                  <div className="text-sm font-medium text-foreground">{selectedJob.startedAt ? new Date(selectedJob.startedAt).toLocaleString() : "-"}</div>
+                <div className="rounded-[24px] border border-border/60 bg-background/60 p-4">
+                  <div className="text-xs text-muted-foreground">Started At</div>
+                  <div className="mt-1 text-sm font-medium text-foreground">{selectedJob.startedAt ? new Date(selectedJob.startedAt).toLocaleString() : "-"}</div>
                 </div>
-                <div className="rounded-md border border-border bg-accent/30 p-3">
-                  <div className="text-xs text-muted-foreground mb-1">Completed At</div>
-                  <div className="text-sm font-medium text-foreground">{selectedJob.completedAt ? new Date(selectedJob.completedAt).toLocaleString() : "-"}</div>
+                <div className="rounded-[24px] border border-border/60 bg-background/60 p-4">
+                  <div className="text-xs text-muted-foreground">Completed At</div>
+                  <div className="mt-1 text-sm font-medium text-foreground">{selectedJob.completedAt ? new Date(selectedJob.completedAt).toLocaleString() : "-"}</div>
                 </div>
               </div>
 
-              <div className="rounded-md border border-border bg-accent/30 p-4">
-                <div className="text-xs text-muted-foreground mb-1">Duration</div>
-                <div className="text-sm font-medium text-foreground">
+              <div className="rounded-[24px] border border-border/60 bg-background/60 p-4">
+                <div className="text-xs text-muted-foreground">Duration</div>
+                <div className="mt-1 text-sm font-medium text-foreground">
                   {selectedJob.startedAt && selectedJob.completedAt
                     ? `${((new Date(selectedJob.completedAt).getTime() - new Date(selectedJob.startedAt).getTime()) / 1000).toFixed(1)}s`
                     : "-"}
                 </div>
               </div>
 
-              <div className="rounded-md border border-border bg-accent/30 p-4">
-                <div className="text-xs text-muted-foreground mb-1">Error Message</div>
-                <div className="text-sm text-foreground whitespace-pre-wrap break-words">{selectedJob.errorMessage || "-"}</div>
+              <div className="rounded-[24px] border border-border/60 bg-background/60 p-4">
+                <div className="text-xs text-muted-foreground">Error Message</div>
+                <div className="mt-1 whitespace-pre-wrap break-words text-sm text-foreground">{selectedJob.errorMessage || "-"}</div>
               </div>
             </div>
           )}

@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQueries } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
+import { ArrowDownAZ, ArrowUpAZ, Bug, CircleDot, Layers, Search, ShieldCheck } from "lucide-react";
 import PageHeader from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
-import { Search, CircleDot, Bug, Layers, ArrowDownAZ, ArrowUpAZ } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { gitInsightApi } from "@/services/api/gitInsightApi";
 import { useRepositories } from "@/hooks/useGitInsight";
+import { DataPanel, FilterToolbar, StatPillRow } from "@/components/layout/PageScaffold";
 import { EmptyState, ErrorState, LoadingState } from "@/components/layout/PageState";
 import { useAppConfigStore } from "@/store/useAppConfigStore";
 
@@ -45,25 +46,20 @@ const Issues = () => {
     const defaults = repositories
       .filter((repo) => defaultRepositoryIds.includes(repo.id))
       .map((repo) => repo.id);
-    const nextSelection = defaults.length > 0 ? defaults : repositories.map((r) => r.id);
+    const nextSelection = defaults.length > 0 ? defaults : repositories.map((repo) => repo.id);
     const next = new URLSearchParams(searchParams);
     if (selectedRepoIds.length === 0) {
       next.set("repos", nextSelection.join(","));
     }
     setSearchParams(next, { replace: true });
     setInitializedRepos(true);
-  }, [initializedRepos, repositories, searchParams, selectedRepoIds.length, defaultRepositoryIds, setSearchParams]);
+  }, [defaultRepositoryIds, initializedRepos, repositories, searchParams, selectedRepoIds.length, setSearchParams]);
 
   const updateParam = (key: string, value?: string | null) => {
     const next = new URLSearchParams(searchParams);
-    if (!value) {
-      next.delete(key);
-    } else {
-      next.set(key, value);
-    }
-    if (key !== "page") {
-      next.set("page", "1");
-    }
+    if (!value) next.delete(key);
+    else next.set(key, value);
+    if (key !== "page") next.set("page", "1");
     setSearchParams(next);
   };
 
@@ -71,31 +67,13 @@ const Issues = () => {
     updateParam("repos", ids.length ? ids.join(",") : null);
   };
 
-  const toggleSort = (field: SortField) => {
-    const next = new URLSearchParams(searchParams);
-    const currentField = (next.get("sort") as SortField) || "updatedAt";
-    const currentAsc = next.get("asc") === "1";
-    if (currentField === field) {
-      if (currentAsc) {
-        next.delete("asc");
-      } else {
-        next.set("asc", "1");
-      }
-    } else {
-      next.set("sort", field);
-      next.delete("asc");
-    }
-    next.set("page", "1");
-    setSearchParams(next);
-  };
-
   const visibleRepos = useMemo(() => {
     const term = repoSearch.trim().toLowerCase();
     if (!term) {
       return repositories;
     }
-    return repositories.filter((r) => r.fullName.toLowerCase().includes(term));
-  }, [repositories, repoSearch]);
+    return repositories.filter((repo) => repo.fullName.toLowerCase().includes(term));
+  }, [repoSearch, repositories]);
 
   const issueQueries = useQueries({
     queries: selectedRepoIds.map((repoId) => ({
@@ -107,7 +85,7 @@ const Issues = () => {
   });
 
   const allIssues = useMemo(() => {
-    const repoMap = new Map(repositories.map((r) => [r.id, r.fullName]));
+    const repoMap = new Map(repositories.map((repo) => [repo.id, repo.fullName]));
     return issueQueries.flatMap((query, index) => {
       const repoId = selectedRepoIds[index];
       const repoFullName = repoMap.get(repoId) || "unknown";
@@ -123,11 +101,7 @@ const Issues = () => {
         if (!term) {
           return true;
         }
-        return (
-          issue.title.toLowerCase().includes(term) ||
-          issue.authorLogin.toLowerCase().includes(term) ||
-          issue.repoFullName.toLowerCase().includes(term)
-        );
+        return issue.title.toLowerCase().includes(term) || issue.authorLogin.toLowerCase().includes(term) || issue.repoFullName.toLowerCase().includes(term);
       });
   }, [allIssues, filter, issueSearch]);
 
@@ -148,177 +122,234 @@ const Issues = () => {
 
   const counts = useMemo(() => {
     const total = allIssues.length;
-    const open = allIssues.filter((i) => i.state.toLowerCase() === "open").length;
-    const closed = allIssues.filter((i) => i.state.toLowerCase() === "closed").length;
-    const bugTotal = allIssues.filter((i) => isBugLikeIssue(i.title, i.labels)).length;
-    const bugOpen = allIssues.filter((i) => isBugLikeIssue(i.title, i.labels) && i.state.toLowerCase() === "open").length;
-    const bugClosed = allIssues.filter((i) => isBugLikeIssue(i.title, i.labels) && i.state.toLowerCase() === "closed").length;
+    const open = allIssues.filter((issue) => issue.state.toLowerCase() === "open").length;
+    const closed = allIssues.filter((issue) => issue.state.toLowerCase() === "closed").length;
+    const bugTotal = allIssues.filter((issue) => isBugLikeIssue(issue.title, issue.labels)).length;
+    const bugOpen = allIssues.filter((issue) => isBugLikeIssue(issue.title, issue.labels) && issue.state.toLowerCase() === "open").length;
+    const bugClosed = allIssues.filter((issue) => isBugLikeIssue(issue.title, issue.labels) && issue.state.toLowerCase() === "closed").length;
 
     return { total, open, closed, bugTotal, bugOpen, bugClosed };
   }, [allIssues]);
 
   const toggleRepo = (id: string) => {
-    const next = selectedRepoIds.includes(id) ? selectedRepoIds.filter((x) => x !== id) : [...selectedRepoIds, id];
+    const next = selectedRepoIds.includes(id) ? selectedRepoIds.filter((current) => current !== id) : [...selectedRepoIds, id];
     setSelectedRepoIds(next);
   };
 
-  const loading = repositoriesQuery.isLoading || issueQueries.some((q) => q.isLoading);
-  const error = repositoriesQuery.isError || issueQueries.some((q) => q.isError);
-  const sortIcon = sortAsc ? <ArrowUpAZ className="h-3.5 w-3.5" /> : <ArrowDownAZ className="h-3.5 w-3.5" />;
+  const loading = repositoriesQuery.isLoading || issueQueries.some((query) => query.isLoading);
+  const error = repositoriesQuery.isError || issueQueries.some((query) => query.isError);
 
   return (
-    <div className="animate-slide-in">
-      <PageHeader title="Issues" description="Multi-repository issue explorer with sticky health cards" />
+    <div className="animate-slide-in space-y-4">
+      <PageHeader
+        eyebrow="Issue explorer"
+        title="Issues"
+        description="Explore issue activity across repositories with sticky filters, scope-aware selection, and cleaner issue scanning."
+        meta={(
+          <>
+            <span className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-background/70 px-3 py-1.5 text-xs text-muted-foreground">
+              <ShieldCheck className="h-3.5 w-3.5 text-primary" />
+              {defaultRepositoryIds.length > 0 ? `${defaultRepositoryIds.length} repositories scoped from Settings` : "Showing all repositories"}
+            </span>
+            <span className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-background/70 px-3 py-1.5 text-xs text-muted-foreground">
+              <Layers className="h-3.5 w-3.5 text-primary" />
+              {selectedRepoIds.length} repositories selected
+            </span>
+          </>
+        )}
+      />
 
-      <div className="sticky top-14 z-20 bg-background/90 backdrop-blur-sm pb-3">
-        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3 mb-3">
-          <div className="glass-panel rounded-lg p-3"><div className="text-xs text-muted-foreground">All Issues</div><div className="text-xl font-semibold">{counts.total}</div></div>
-          <div className="glass-panel rounded-lg p-3"><div className="text-xs text-muted-foreground">Open Issues</div><div className="text-xl font-semibold">{counts.open}</div></div>
-          <div className="glass-panel rounded-lg p-3"><div className="text-xs text-muted-foreground">Closed Issues</div><div className="text-xl font-semibold">{counts.closed}</div></div>
-          <div className="glass-panel rounded-lg p-3"><div className="text-xs text-muted-foreground">All Bugs</div><div className="text-xl font-semibold">{counts.bugTotal}</div></div>
-          <div className="glass-panel rounded-lg p-3"><div className="text-xs text-muted-foreground">Open Bugs</div><div className="text-xl font-semibold">{counts.bugOpen}</div></div>
-          <div className="glass-panel rounded-lg p-3"><div className="text-xs text-muted-foreground">Closed Bugs</div><div className="text-xl font-semibold">{counts.bugClosed}</div></div>
-        </div>
+      <StatPillRow
+        items={[
+          { label: "All issues", value: counts.total, tone: "info" },
+          { label: "Open", value: counts.open, tone: "success" },
+          { label: "Closed", value: counts.closed },
+          { label: "All bugs", value: counts.bugTotal, tone: "warning" },
+          { label: "Open bugs", value: counts.bugOpen, tone: "warning" },
+          { label: "Closed bugs", value: counts.bugClosed },
+        ]}
+      />
 
-        <div className="glass-panel rounded-lg p-3 flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-2">
-            <Button size="sm" variant="outline" onClick={() => updateParam("picker", showRepoPicker ? null : "1")}>
-              <Layers className="h-3.5 w-3.5 mr-1" /> Repositories ({selectedRepoIds.length})
-            </Button>
-            <Button size="sm" variant="outline" onClick={() => setSelectedRepoIds(repositories.map((r) => r.id))}>All</Button>
-            <Button size="sm" variant="outline" onClick={() => setSelectedRepoIds([])}>None</Button>
-          </div>
+      <div className="sticky top-14 z-10 space-y-3 bg-background/94 pb-1 backdrop-blur supports-[backdrop-filter]:bg-background/84">
+        <FilterToolbar>
+          <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
+            <div className="flex flex-1 flex-col gap-3 lg:flex-row lg:items-center">
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" variant="outline" className="gap-1.5" onClick={() => updateParam("picker", showRepoPicker ? null : "1")}>
+                  <Layers className="h-3.5 w-3.5" /> Repositories ({selectedRepoIds.length})
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => setSelectedRepoIds(repositories.map((repo) => repo.id))}>All</Button>
+                <Button size="sm" variant="outline" onClick={() => setSelectedRepoIds([])}>None</Button>
+              </div>
 
-          <div className="flex items-center gap-1 glass-panel rounded-md px-3 py-1.5">
-            <Search className="h-3.5 w-3.5 text-muted-foreground" />
-            <input
-              value={issueSearch}
-              onChange={(event) => updateParam("q", event.target.value || null)}
-              type="text"
-              placeholder="Search issues, repo, author..."
-              className="bg-transparent text-sm text-foreground placeholder:text-muted-foreground outline-none w-64"
-            />
-          </div>
+              <div className="flex min-w-[260px] flex-1 items-center gap-2 rounded-2xl border border-border/70 bg-background/75 px-3 py-2">
+                <Search className="h-4 w-4 text-muted-foreground" />
+                <input
+                  value={issueSearch}
+                  onChange={(event) => updateParam("q", event.target.value || null)}
+                  placeholder="Search issues, repos, or authors..."
+                  className="w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
+                />
+              </div>
 
-          <div className="flex items-center gap-1 glass-panel rounded-md p-1">
-            {(["all", "open", "closed"] as const).map((f) => (
-              <button
-                key={f}
-                onClick={() => updateParam("filter", f)}
-                className={cn(
-                  "px-3 py-1.5 rounded text-xs font-medium transition-colors capitalize",
-                  filter === f ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground"
-                )}
+              <div className="flex flex-wrap gap-2">
+                {(["all", "open", "closed"] as const).map((value) => (
+                  <Button key={value} size="sm" variant={filter === value ? "default" : "outline"} onClick={() => updateParam("filter", value)}>
+                    {value === "all" ? "All states" : value[0].toUpperCase() + value.slice(1)}
+                  </Button>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-2">
+              <select
+                value={sortField}
+                onChange={(event) => updateParam("sort", event.target.value)}
+                className="rounded-xl border border-border bg-background/80 px-3 py-2 text-sm text-foreground"
               >
-                {f}
-              </button>
-            ))}
+                <option value="updatedAt">Sort by updated</option>
+                <option value="title">Sort by title</option>
+                <option value="repoFullName">Sort by repository</option>
+                <option value="authorLogin">Sort by author</option>
+              </select>
+              <Button size="sm" variant="outline" className="gap-1.5" onClick={() => updateParam("asc", sortAsc ? null : "1")}>
+                {sortAsc ? <ArrowUpAZ className="h-3.5 w-3.5" /> : <ArrowDownAZ className="h-3.5 w-3.5" />}
+                {sortAsc ? "Ascending" : "Descending"}
+              </Button>
+            </div>
           </div>
-        </div>
+        </FilterToolbar>
 
         {showRepoPicker && (
-          <div className="glass-panel rounded-lg p-3 mt-2">
-            <div className="flex items-center gap-2 mb-2">
-              <Search className="h-3.5 w-3.5 text-muted-foreground" />
+          <FilterToolbar>
+            <div className="flex items-center gap-2 rounded-2xl border border-border/70 bg-background/75 px-3 py-2">
+              <Search className="h-4 w-4 text-muted-foreground" />
               <input
                 value={repoSearch}
                 onChange={(event) => updateParam("rq", event.target.value || null)}
-                type="text"
                 placeholder="Search repositories..."
-                className="bg-input border border-border rounded-md px-3 py-1.5 text-sm text-foreground w-72"
+                className="w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
               />
             </div>
-            <div className="max-h-52 overflow-auto grid grid-cols-1 md:grid-cols-2 gap-1">
+            <div className="mt-3 grid max-h-56 gap-2 overflow-auto pr-1 md:grid-cols-2">
               {visibleRepos.map((repo) => (
-                <label key={repo.id} className="text-sm text-foreground inline-flex items-center gap-2">
+                <label key={repo.id} className={cn("flex cursor-pointer items-center gap-3 rounded-2xl border px-3 py-2.5 text-sm", selectedRepoIds.includes(repo.id) ? "border-primary/40 bg-primary/5" : "border-border/70 bg-background/60 hover:bg-accent/30")}>
                   <input type="checkbox" checked={selectedRepoIds.includes(repo.id)} onChange={() => toggleRepo(repo.id)} />
-                  {repo.fullName}
+                  <span className="truncate text-foreground">{repo.fullName}</span>
                 </label>
               ))}
             </div>
-          </div>
+          </FilterToolbar>
         )}
       </div>
 
-      {loading && (
-        <div className="mb-3">
-          <LoadingState title="Loading issues" description="Reading issue streams for selected repositories." />
-        </div>
-      )}
-      {error && (
-        <div className="mb-3">
-          <ErrorState title="Failed to load issues" description="Try refreshing repositories and sync jobs." onRetry={() => repositoriesQuery.refetch()} />
-        </div>
-      )}
-
+      {loading && <LoadingState title="Loading issues" description="Reading issue streams for the selected repository scope." />}
+      {error && <ErrorState title="Failed to load issues" description="Try refreshing repositories and sync jobs." onRetry={() => repositoriesQuery.refetch()} />}
       {!loading && !error && sortedIssues.length === 0 && (
-        <EmptyState title="No issues found" description="Adjust filters or select additional repositories." />
+        <EmptyState title="No issues found" description="Adjust the search, state filter, or selected repositories." />
       )}
 
       {sortedIssues.length > 0 && (
-        <div className="glass-panel rounded-lg overflow-hidden">
-          <table className="w-full">
-            <thead>
-              <tr className="border-b border-border/50">
-                <th className="text-left text-xs font-medium text-muted-foreground px-5 py-2.5">
-                  <button className="inline-flex items-center gap-1" onClick={() => toggleSort("title")}>
-                    Issue {sortField === "title" && sortIcon}
-                  </button>
-                </th>
-                <th className="text-left text-xs font-medium text-muted-foreground px-5 py-2.5">
-                  <button className="inline-flex items-center gap-1" onClick={() => toggleSort("repoFullName")}>
-                    Repository {sortField === "repoFullName" && sortIcon}
-                  </button>
-                </th>
-                <th className="text-left text-xs font-medium text-muted-foreground px-5 py-2.5">
-                  <button className="inline-flex items-center gap-1" onClick={() => toggleSort("authorLogin")}>
-                    Author {sortField === "authorLogin" && sortIcon}
-                  </button>
-                </th>
-                <th className="text-right text-xs font-medium text-muted-foreground px-5 py-2.5">
-                  <button className="inline-flex items-center gap-1" onClick={() => toggleSort("updatedAt")}>
-                    Updated {sortField === "updatedAt" && sortIcon}
-                  </button>
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {pagedIssues.map((issue) => (
-                <tr key={`${issue.repoId}:${issue.id}`} className="border-b border-border/30 hover:bg-accent/30 transition-colors">
-                  <td className="px-5 py-3">
-                    <div className="flex items-center gap-2">
-                      <CircleDot className={cn("h-4 w-4", issue.state.toLowerCase() === "open" ? "text-success" : "text-muted-foreground")} />
-                      <div className="min-w-0">
-                        {issue.url ? (
-                          <a href={issue.url} target="_blank" rel="noreferrer" className="text-sm text-primary hover:underline truncate block">
-                            {issue.title}
-                          </a>
-                        ) : (
-                          <div className="text-sm text-foreground truncate">{issue.title}</div>
-                        )}
-                        <div className="text-xs text-muted-foreground font-mono">#{issue.number}</div>
-                      </div>
-                      {isBugLikeIssue(issue.title, issue.labels) && <Bug className="h-3.5 w-3.5 text-warning" />}
-                    </div>
-                  </td>
-                  <td className="px-5 py-3 text-sm text-muted-foreground">{issue.repoFullName}</td>
-                  <td className="px-5 py-3 text-sm text-muted-foreground">{issue.authorLogin || "unknown"}</td>
-                  <td className="px-5 py-3 text-right text-xs text-muted-foreground">{new Date(issue.updatedAt).toLocaleString()}</td>
+        <DataPanel
+          title="Issue Results"
+          description="Desktop keeps a dense issue table for scanning; smaller screens switch to stacked issue cards."
+          footer={(
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="text-xs text-muted-foreground">
+                Showing {(currentPage - 1) * PAGE_SIZE + 1}-{Math.min(currentPage * PAGE_SIZE, sortedIssues.length)} of {sortedIssues.length}
+              </div>
+              <div className="flex items-center gap-2">
+                <Button size="sm" variant="outline" disabled={currentPage <= 1} onClick={() => updateParam("page", String(currentPage - 1))}>Prev</Button>
+                <span className="text-xs text-muted-foreground">Page {currentPage}/{totalPages}</span>
+                <Button size="sm" variant="outline" disabled={currentPage >= totalPages} onClick={() => updateParam("page", String(currentPage + 1))}>Next</Button>
+              </div>
+            </div>
+          )}
+        >
+          <div className="hidden md:block overflow-hidden rounded-[24px] border border-border/60">
+            <table className="w-full">
+              <thead className="bg-background/65">
+                <tr className="border-b border-border/60">
+                  <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">Issue</th>
+                  <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">Repository</th>
+                  <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">Author</th>
+                  <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">State</th>
+                  <th className="px-5 py-3 text-right text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">Updated</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-          <div className="flex items-center justify-between px-5 py-3 border-t border-border/50">
-            <div className="text-xs text-muted-foreground">
-              Showing {(currentPage - 1) * PAGE_SIZE + 1}-{Math.min(currentPage * PAGE_SIZE, sortedIssues.length)} of {sortedIssues.length}
-            </div>
-            <div className="flex items-center gap-2">
-              <Button size="sm" variant="outline" disabled={currentPage <= 1} onClick={() => updateParam("page", String(currentPage - 1))}>Prev</Button>
-              <span className="text-xs text-muted-foreground">Page {currentPage}/{totalPages}</span>
-              <Button size="sm" variant="outline" disabled={currentPage >= totalPages} onClick={() => updateParam("page", String(currentPage + 1))}>Next</Button>
-            </div>
+              </thead>
+              <tbody>
+                {pagedIssues.map((issue) => (
+                  <tr key={`${issue.repoId}:${issue.id}`} className="border-b border-border/40 bg-card/40 transition-colors hover:bg-accent/25">
+                    <td className="px-5 py-4">
+                      <div className="flex items-start gap-3">
+                        <CircleDot className={cn("mt-1 h-4 w-4", issue.state.toLowerCase() === "open" ? "text-success" : "text-muted-foreground")} />
+                        <div className="min-w-0">
+                          {issue.url ? (
+                            <a href={issue.url} target="_blank" rel="noreferrer" className="truncate text-sm font-semibold text-primary hover:underline">
+                              #{issue.number} {issue.title}
+                            </a>
+                          ) : (
+                            <div className="truncate text-sm font-semibold text-foreground">#{issue.number} {issue.title}</div>
+                          )}
+                          <div className="mt-2 flex flex-wrap gap-1.5">
+                            {issue.labels.length > 0 ? issue.labels.slice(0, 4).map((label) => (
+                              <span key={`${issue.id}-${label}`} className="rounded-full border border-border/70 px-2 py-0.5 text-[11px] text-muted-foreground">
+                                {label}
+                              </span>
+                            )) : <span className="text-xs text-muted-foreground">No labels</span>}
+                            {isBugLikeIssue(issue.title, issue.labels) && (
+                              <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/20 bg-amber-500/10 px-2 py-0.5 text-[11px] text-amber-200">
+                                <Bug className="h-3 w-3" /> Bug-like
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                    </td>
+                    <td className="px-5 py-4 text-sm text-muted-foreground">{issue.repoFullName}</td>
+                    <td className="px-5 py-4 text-sm text-muted-foreground">{issue.authorLogin || "unknown"}</td>
+                    <td className="px-5 py-4">
+                      <span className={cn("inline-flex rounded-full border px-2.5 py-1 text-xs", issue.state.toLowerCase() === "open" ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-200" : "border-border/70 bg-background/70 text-muted-foreground")}>
+                        {issue.state}
+                      </span>
+                    </td>
+                    <td className="px-5 py-4 text-right text-xs text-muted-foreground">{new Date(issue.updatedAt).toLocaleString()}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        </div>
+
+          <div className="grid gap-3 md:hidden">
+            {pagedIssues.map((issue) => (
+              <div key={`${issue.repoId}:${issue.id}`} className="rounded-[24px] border border-border/60 bg-background/60 p-4 shadow-sm">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    {issue.url ? (
+                      <a href={issue.url} target="_blank" rel="noreferrer" className="text-sm font-semibold text-primary hover:underline">
+                        #{issue.number} {issue.title}
+                      </a>
+                    ) : (
+                      <div className="text-sm font-semibold text-foreground">#{issue.number} {issue.title}</div>
+                    )}
+                    <div className="mt-1 text-xs text-muted-foreground">{issue.repoFullName}</div>
+                  </div>
+                  <span className={cn("inline-flex rounded-full border px-2.5 py-1 text-xs", issue.state.toLowerCase() === "open" ? "border-emerald-500/20 bg-emerald-500/10 text-emerald-200" : "border-border/70 bg-card/70 text-muted-foreground")}>
+                    {issue.state}
+                  </span>
+                </div>
+                <div className="mt-3 text-xs text-muted-foreground">By {issue.authorLogin || "unknown"} • {new Date(issue.updatedAt).toLocaleString()}</div>
+                <div className="mt-3 flex flex-wrap gap-1.5">
+                  {issue.labels.length > 0 ? issue.labels.slice(0, 4).map((label) => (
+                    <span key={`${issue.id}-${label}`} className="rounded-full border border-border/70 px-2 py-0.5 text-[11px] text-muted-foreground">
+                      {label}
+                    </span>
+                  )) : <span className="text-xs text-muted-foreground">No labels</span>}
+                </div>
+              </div>
+            ))}
+          </div>
+        </DataPanel>
       )}
     </div>
   );

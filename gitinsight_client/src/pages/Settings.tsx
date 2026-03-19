@@ -1,6 +1,8 @@
+import { useEffect, useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { AlertTriangle, Building2, CheckCircle2, FileText, FolderOpen, Link2, Save, Search, Shield } from "lucide-react";
 import PageHeader from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
-import { useQuery } from "@tanstack/react-query";
 import { gitInsightApi } from "@/services/api/gitInsightApi";
 import {
   AlertDialog,
@@ -13,11 +15,10 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { toast } from "@/components/ui/sonner";
-import { Building2, Link2, Shield, FileText, Save, CheckCircle2, FolderOpen, Search } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useEffect, useMemo, useState } from "react";
 import { useAppConfigStore } from "@/store/useAppConfigStore";
 import { useConnections, useCreateConnection, useDeactivateConnection, useProjects, useRepositories } from "@/hooks/useGitInsight";
+import { DataPanel, FilterToolbar, InlineNotice, StatPillRow } from "@/components/layout/PageScaffold";
 
 const tabs = [
   { id: "general", label: "General", icon: Building2 },
@@ -71,35 +72,22 @@ const Settings = () => {
       setRepoScopeFilter("");
       setProjectScopeFilter("");
     }
-  }, [activeTab, defaultRepositoryIds, defaultProjectIds]);
+  }, [activeTab, defaultProjectIds, defaultRepositoryIds]);
 
   const visibleScopeRepos = useMemo(() => {
     const term = repoScopeFilter.trim().toLowerCase();
-    if (!term) {
-      return repositories;
-    }
-
-    return repositories.filter((repo) =>
-      repo.fullName.toLowerCase().includes(term) ||
-      (repo.language || "").toLowerCase().includes(term)
-    );
+    if (!term) return repositories;
+    return repositories.filter((repo) => repo.fullName.toLowerCase().includes(term) || (repo.language || "").toLowerCase().includes(term));
   }, [repoScopeFilter, repositories]);
 
   const visibleScopeProjects = useMemo(() => {
     const term = projectScopeFilter.trim().toLowerCase();
-    if (!term) {
-      return projects;
-    }
-
-    return projects.filter((project) =>
-      project.title.toLowerCase().includes(term) ||
-      (project.repositoryFullName || "").toLowerCase().includes(term) ||
-      project.status.toLowerCase().includes(term)
-    );
+    if (!term) return projects;
+    return projects.filter((project) => project.title.toLowerCase().includes(term) || (project.repositoryFullName || "").toLowerCase().includes(term) || project.status.toLowerCase().includes(term));
   }, [projectScopeFilter, projects]);
 
   const toggleScopeId = (current: string[], target: string, setter: (next: string[]) => void) => {
-    setter(current.includes(target) ? current.filter((x) => x !== target) : [...current, target]);
+    setter(current.includes(target) ? current.filter((value) => value !== target) : [...current, target]);
   };
 
   const saveDefaultScope = () => {
@@ -119,212 +107,253 @@ const Settings = () => {
   };
 
   return (
-    <div className="animate-slide-in">
-      <PageHeader title="Settings" description="Manage tenant configuration and integrations" />
+    <div className="animate-slide-in space-y-4">
+      <PageHeader
+        eyebrow="Workspace settings"
+        title="Settings"
+        description="Manage tenant identity, sync connections, default scope, and audit visibility with clearer grouped controls."
+        meta={(
+          <>
+            <span className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-background/70 px-3 py-1.5 text-xs text-muted-foreground">
+              <Building2 className="h-3.5 w-3.5 text-primary" />
+              Tenant {tenantId || "not configured"}
+            </span>
+            <span className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-background/70 px-3 py-1.5 text-xs text-muted-foreground">
+              <FolderOpen className="h-3.5 w-3.5 text-primary" />
+              {defaultRepositoryIds.length} repos • {defaultProjectIds.length} projects in default scope
+            </span>
+          </>
+        )}
+      />
 
-      <div className="flex gap-6">
-        <div className="w-48 flex-shrink-0">
-          <nav className="space-y-0.5">
-            {tabs.map((t) => (
-              <button
-                key={t.id}
-                onClick={() => setActiveTab(t.id)}
-                className={cn(
-                  "w-full flex items-center gap-2.5 px-3 py-2 rounded-md text-sm font-medium transition-colors text-left",
-                  activeTab === t.id ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground hover:bg-accent/50"
-                )}
-              >
-                <t.icon className="h-4 w-4" />
-                {t.label}
-              </button>
-            ))}
-          </nav>
+      <StatPillRow
+        items={[
+          { label: "Connections", value: connectionsQuery.data?.length || 0, tone: "info" },
+          { label: "Scoped repos", value: defaultRepositoryIds.length },
+          { label: "Scoped projects", value: defaultProjectIds.length },
+          { label: "Audit items", value: activeTab === "audit" ? activityQuery.data?.length || 0 : "-", tone: "success" },
+        ]}
+      />
+
+      <FilterToolbar>
+        <div className="flex flex-wrap gap-2">
+          {tabs.map((tab) => (
+            <button
+              key={tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={cn(
+                "inline-flex items-center gap-2 rounded-full border px-4 py-2 text-sm transition-colors",
+                activeTab === tab.id ? "border-primary/40 bg-primary/10 text-foreground" : "border-border/70 bg-background/70 text-muted-foreground hover:text-foreground",
+              )}
+            >
+              <tab.icon className="h-4 w-4" />
+              {tab.label}
+            </button>
+          ))}
         </div>
+      </FilterToolbar>
 
-        <div className="flex-1 glass-panel rounded-lg p-6 max-w-2xl">
-          {activeTab === "general" && (
-            <div className="space-y-6">
-              <div>
-                <h3 className="text-sm font-medium text-foreground mb-1">API Base URL</h3>
-                <p className="text-xs text-muted-foreground mb-2">Backend URL used by the client (e.g. http://localhost:5055).</p>
-                <input
-                  type="text"
-                  value={apiBaseUrlInput}
-                  onChange={(event) => setApiBaseUrlInput(event.target.value)}
-                  className="w-full bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground"
-                />
-              </div>
-              <div>
-                <h3 className="text-sm font-medium text-foreground mb-1">Tenant ID</h3>
-                <p className="text-xs text-muted-foreground mb-2">Sent as `X-Tenant-Id` header on every request.</p>
-                <input
-                  type="text"
-                  value={tenantIdInput}
-                  onChange={(event) => setTenantIdInput(event.target.value)}
-                  className="w-full bg-input border border-border rounded-md px-3 py-2 text-sm text-foreground font-mono"
-                />
-              </div>
-              <div className="flex items-center gap-3">
-                <Button
-                  size="sm"
-                  className="gap-1.5"
-                  onClick={() => {
-                    setApiBaseUrl(apiBaseUrlInput.trim());
-                    setTenantId(tenantIdInput.trim());
-                    setGeneralSaved(true);
-                    window.setTimeout(() => setGeneralSaved(false), 2000);
-                  }}
-                >
-                  <Save className="h-3.5 w-3.5" /> Save Changes
-                </Button>
-                {generalSaved && <span className="inline-flex items-center gap-1 text-xs text-success"><CheckCircle2 className="h-3.5 w-3.5" /> Saved</span>}
-              </div>
+      {connectionNotice && (
+        <InlineNotice
+          title="Settings update"
+          description={connectionNotice}
+          icon={<CheckCircle2 className="h-4 w-4 text-primary" />}
+          tone="info"
+        />
+      )}
+
+      {activeTab === "general" && (
+        <div className="grid gap-4 xl:grid-cols-2">
+          <DataPanel title="API Endpoint" description="Backend URL used by the client for every workspace request.">
+            <div className="space-y-3">
+              <label className="block text-sm text-muted-foreground">API Base URL</label>
+              <input
+                type="text"
+                value={apiBaseUrlInput}
+                onChange={(event) => setApiBaseUrlInput(event.target.value)}
+                className="w-full rounded-2xl border border-border bg-background/80 px-3 py-2.5 text-sm text-foreground"
+              />
             </div>
-          )}
+          </DataPanel>
+          <DataPanel title="Tenant Identity" description="Sent as the `X-Tenant-Id` header on every request.">
+            <div className="space-y-3">
+              <label className="block text-sm text-muted-foreground">Tenant ID</label>
+              <input
+                type="text"
+                value={tenantIdInput}
+                onChange={(event) => setTenantIdInput(event.target.value)}
+                className="w-full rounded-2xl border border-border bg-background/80 px-3 py-2.5 font-mono text-sm text-foreground"
+              />
+            </div>
+          </DataPanel>
+          <div className="xl:col-span-2">
+            <DataPanel
+              title="General Settings"
+              description="Save endpoint and tenant changes together so the whole workspace stays in sync."
+              actions={(
+                <div className="flex items-center gap-3">
+                  <Button
+                    size="sm"
+                    className="gap-1.5"
+                    onClick={() => {
+                      setApiBaseUrl(apiBaseUrlInput.trim());
+                      setTenantId(tenantIdInput.trim());
+                      setGeneralSaved(true);
+                      window.setTimeout(() => setGeneralSaved(false), 2000);
+                    }}
+                  >
+                    <Save className="h-3.5 w-3.5" /> Save Changes
+                  </Button>
+                  {generalSaved && <span className="inline-flex items-center gap-1 text-xs text-success"><CheckCircle2 className="h-3.5 w-3.5" /> Saved</span>}
+                </div>
+              )}
+            >
+              <div className="text-sm leading-6 text-muted-foreground">
+                These values drive every API request and page-level query in the client. Changes are applied locally as soon as you save.
+              </div>
+            </DataPanel>
+          </div>
+        </div>
+      )}
 
-          {activeTab === "scope" && (
-            <div className="space-y-6">
-              <div>
-                <h3 className="text-sm font-medium text-foreground mb-1">Default Repository Scope</h3>
-                <p className="text-xs text-muted-foreground mb-2">
-                  Selected repositories are applied by default in dashboards, issues, overview, and reports.
-                </p>
+      {activeTab === "scope" && (
+        <div className="space-y-4">
+          <DataPanel title="Default Scope" description="These selections become the default repo and project scope across Overview, Issues, Dashboards, and other scoped pages.">
+            <div className="text-sm leading-6 text-muted-foreground">
+              Leave both empty if you want every page to show all repositories and projects by default.
+            </div>
+          </DataPanel>
+
+          <div className="grid gap-4 xl:grid-cols-2">
+            <DataPanel title="Repository Scope" description="Search and choose the repositories that should be visible by default.">
+              <div className="flex items-center gap-2 rounded-2xl border border-border/70 bg-background/75 px-3 py-2">
+                <Search className="h-4 w-4 text-muted-foreground" />
                 <input
                   value={repoScopeFilter}
                   onChange={(event) => setRepoScopeFilter(event.target.value)}
                   placeholder="Search repositories..."
-                  className="w-full bg-input border border-border rounded-md px-2 py-1.5 text-xs text-foreground mb-2"
+                  className="w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
                 />
-                <div className="flex flex-wrap gap-2 mb-2">
-                  <Button size="sm" variant="outline" onClick={() => setScopeRepoIds(repositories.map((repo) => repo.id))}>
-                    <Search className="h-3.5 w-3.5 mr-1" /> Select all
-                  </Button>
-                  <Button size="sm" variant="outline" onClick={() => setScopeRepoIds([])}>
-                    <Search className="h-3.5 w-3.5 mr-1" /> Clear
-                  </Button>
-                </div>
-                <div className="max-h-48 overflow-auto space-y-1 border border-border rounded-md p-2">
-                  {visibleScopeRepos.map((repo) => (
-                    <label key={repo.id} className="flex items-center gap-2 text-sm text-foreground">
-                      <input
-                        type="checkbox"
-                        checked={scopeRepoIds.includes(repo.id)}
-                        onChange={() => toggleScopeId(scopeRepoIds, repo.id, setScopeRepoIds)}
-                      />
-                      {repo.fullName}
-                    </label>
-                  ))}
-                  {visibleScopeRepos.length === 0 && (
-                    <div className="text-xs text-muted-foreground">No repositories match your search.</div>
-                  )}
-                </div>
               </div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button size="sm" variant="outline" onClick={() => setScopeRepoIds(repositories.map((repo) => repo.id))}>Select all</Button>
+                <Button size="sm" variant="outline" onClick={() => setScopeRepoIds([])}>Clear</Button>
+              </div>
+              <div className="mt-3 grid max-h-72 gap-2 overflow-auto pr-1">
+                {visibleScopeRepos.map((repo) => (
+                  <label key={repo.id} className={cn("flex cursor-pointer items-start gap-3 rounded-2xl border px-3 py-2.5", scopeRepoIds.includes(repo.id) ? "border-primary/40 bg-primary/5" : "border-border/70 bg-background/60 hover:bg-accent/30")}>
+                    <input type="checkbox" checked={scopeRepoIds.includes(repo.id)} onChange={() => toggleScopeId(scopeRepoIds, repo.id, setScopeRepoIds)} className="mt-0.5" />
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-medium text-foreground">{repo.fullName}</div>
+                      {repo.language && <div className="text-xs text-muted-foreground">{repo.language}</div>}
+                    </div>
+                  </label>
+                ))}
+                {visibleScopeRepos.length === 0 && <div className="text-sm text-muted-foreground">No repositories match your search.</div>}
+              </div>
+            </DataPanel>
 
-              <div>
-                <h3 className="text-sm font-medium text-foreground mb-1">Default Project Scope</h3>
-                <p className="text-xs text-muted-foreground mb-2">
-                  Selected projects are applied by default in relevant pages and saved with your settings.
-                </p>
+            <DataPanel title="Project Scope" description="Choose default projects that should inform page scope and anomaly queries.">
+              <div className="flex items-center gap-2 rounded-2xl border border-border/70 bg-background/75 px-3 py-2">
+                <Search className="h-4 w-4 text-muted-foreground" />
                 <input
                   value={projectScopeFilter}
                   onChange={(event) => setProjectScopeFilter(event.target.value)}
                   placeholder="Search projects..."
-                  className="w-full bg-input border border-border rounded-md px-2 py-1.5 text-xs text-foreground mb-2"
+                  className="w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
                 />
-                <div className="flex flex-wrap gap-2 mb-2">
-                  <Button size="sm" variant="outline" onClick={() => setScopeProjectIds(projects.map((project) => project.id))}>
-                    <Search className="h-3.5 w-3.5 mr-1" /> Select all
-                  </Button>
-                  <Button size="sm" variant="outline" onClick={() => setScopeProjectIds([])}>
-                    <Search className="h-3.5 w-3.5 mr-1" /> Clear
-                  </Button>
-                </div>
-                <div className="max-h-48 overflow-auto space-y-1 border border-border rounded-md p-2">
-                  {visibleScopeProjects.map((project) => (
-                    <label key={project.id} className="flex items-center gap-2 text-sm text-foreground">
-                      <input
-                        type="checkbox"
-                        checked={scopeProjectIds.includes(project.id)}
-                        onChange={() => toggleScopeId(scopeProjectIds, project.id, setScopeProjectIds)}
-                      />
-                      {project.title}
-                    </label>
-                  ))}
-                  {visibleScopeProjects.length === 0 && (
-                    <div className="text-xs text-muted-foreground">No projects match your search.</div>
-                  )}
-                </div>
               </div>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <Button size="sm" variant="outline" onClick={() => setScopeProjectIds(projects.map((project) => project.id))}>Select all</Button>
+                <Button size="sm" variant="outline" onClick={() => setScopeProjectIds([])}>Clear</Button>
+              </div>
+              <div className="mt-3 grid max-h-72 gap-2 overflow-auto pr-1">
+                {visibleScopeProjects.map((project) => (
+                  <label key={project.id} className={cn("flex cursor-pointer items-start gap-3 rounded-2xl border px-3 py-2.5", scopeProjectIds.includes(project.id) ? "border-primary/40 bg-primary/5" : "border-border/70 bg-background/60 hover:bg-accent/30")}>
+                    <input type="checkbox" checked={scopeProjectIds.includes(project.id)} onChange={() => toggleScopeId(scopeProjectIds, project.id, setScopeProjectIds)} className="mt-0.5" />
+                    <div className="min-w-0">
+                      <div className="truncate text-sm font-medium text-foreground">{project.title}</div>
+                      <div className="text-xs text-muted-foreground">{project.repositoryFullName || project.status}</div>
+                    </div>
+                  </label>
+                ))}
+                {visibleScopeProjects.length === 0 && <div className="text-sm text-muted-foreground">No projects match your search.</div>}
+              </div>
+            </DataPanel>
+          </div>
 
-              <div className="flex items-center gap-2">
+          <DataPanel
+            title="Save Default Scope"
+            description="Persist the selected repository and project defaults for the rest of the workspace."
+            actions={(
+              <div className="flex flex-wrap items-center gap-2">
                 <Button size="sm" className="gap-1.5" onClick={saveDefaultScope}>
-                  <Save className="h-3.5 w-3.5" /> Save default scope for all pages
+                  <Save className="h-3.5 w-3.5" /> Save default scope
                 </Button>
-                <Button size="sm" variant="outline" onClick={clearDefaultScope}>
-                  Clear defaults
-                </Button>
+                <Button size="sm" variant="outline" onClick={clearDefaultScope}>Clear defaults</Button>
                 {scopeSaved && <span className="inline-flex items-center gap-1 text-xs text-success"><CheckCircle2 className="h-3.5 w-3.5" /> Saved</span>}
               </div>
+            )}
+          >
+            <div className="text-sm leading-6 text-muted-foreground">
+              New dashboards, issue exploration, and overview analytics will respect this saved scope automatically.
             </div>
-          )}
+          </DataPanel>
+        </div>
+      )}
 
-          {activeTab === "connections" && (
-            <div className="space-y-4">
-              <h3 className="text-sm font-medium text-foreground">GitHub Connections</h3>
+      {activeTab === "connections" && (
+        <div className="grid gap-4 xl:grid-cols-[0.95fr_1.05fr]">
+          <DataPanel title="Add GitHub Connection" description="Save a Personal Access Token used by sync operations and repository discovery.">
+            <div className="space-y-3">
+              <input
+                value={githubLogin}
+                onChange={(event) => setGithubLogin(event.target.value)}
+                placeholder="GitHub login (optional)"
+                className="w-full rounded-2xl border border-border bg-background/80 px-3 py-2.5 text-sm text-foreground"
+              />
+              <input
+                value={githubToken}
+                onChange={(event) => setGithubToken(event.target.value)}
+                placeholder="GitHub token"
+                className="w-full rounded-2xl border border-border bg-background/80 px-3 py-2.5 font-mono text-sm text-foreground"
+              />
+              <Button
+                size="sm"
+                disabled={!githubToken || createConnection.isPending}
+                onClick={async () => {
+                  try {
+                    await createConnection.mutateAsync({ token: githubToken, gitHubLogin: githubLogin || undefined });
+                    setGithubToken("");
+                    setGithubLogin("");
+                    setConnectionNotice("GitHub token saved.");
+                    toast.success("GitHub connection saved.");
+                  } catch (error) {
+                    setConnectionNotice(error instanceof Error ? error.message : "Unable to save GitHub token.");
+                  }
+                }}
+              >
+                Save GitHub Token
+              </Button>
+            </div>
+          </DataPanel>
 
-              <div className="p-4 rounded-md border border-border bg-accent/30 space-y-3">
-                <div className="text-xs text-muted-foreground">Add GitHub Personal Access Token for sync operations.</div>
-                <input
-                  value={githubLogin}
-                  onChange={(e) => setGithubLogin(e.target.value)}
-                  placeholder="GitHub login (optional)"
-                  className="w-full bg-input border border-border rounded-md px-3 py-2 text-sm"
-                />
-                <input
-                  value={githubToken}
-                  onChange={(e) => setGithubToken(e.target.value)}
-                  placeholder="GitHub token"
-                  className="w-full bg-input border border-border rounded-md px-3 py-2 text-sm font-mono"
-                />
-                <Button
-                  size="sm"
-                  disabled={!githubToken || createConnection.isPending}
-                  onClick={async () => {
-                    try {
-                      await createConnection.mutateAsync({ token: githubToken, gitHubLogin: githubLogin || undefined });
-                      setGithubToken("");
-                      setConnectionNotice("GitHub token saved.");
-                    } catch (error) {
-                      setConnectionNotice(error instanceof Error ? error.message : "Unable to save GitHub token.");
-                    }
-                  }}
-                >
-                  Save GitHub Token
-                </Button>
-                {connectionNotice && <div className="text-xs text-muted-foreground">{connectionNotice}</div>}
-              </div>
-
+          <DataPanel title="Existing Connections" description="Review active connections, scopes, and deactivation options.">
+            <div className="space-y-3">
               {(connectionsQuery.data || []).map((connection) => (
-                <div key={connection.id} className="flex items-center justify-between p-4 rounded-md border border-border bg-accent/30">
+                <div key={connection.id} className="flex flex-col gap-3 rounded-[24px] border border-border/60 bg-background/60 p-4 shadow-sm md:flex-row md:items-center md:justify-between">
                   <div className="flex items-center gap-3">
-                    <div className="h-9 w-9 rounded-md bg-primary/10 flex items-center justify-center text-primary">
+                    <div className="rounded-2xl border border-primary/20 bg-primary/10 p-2 text-primary">
                       <Link2 className="h-4 w-4" />
                     </div>
                     <div>
-                      <div className="text-sm font-medium text-foreground">{connection.authType}</div>
-                      <div className="text-xs text-muted-foreground">@{connection.gitHubLogin} · scopes {connection.scopes.join(", ") || "none"}</div>
+                      <div className="text-sm font-semibold text-foreground">{connection.authType}</div>
+                      <div className="mt-1 text-xs text-muted-foreground">@{connection.gitHubLogin} • scopes {connection.scopes.join(", ") || "none"}</div>
                     </div>
                   </div>
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-3">
                     <div className="text-xs text-muted-foreground">{new Date(connection.createdAt).toLocaleString()}</div>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={deactivateConnection.isPending}
-                      onClick={async () => {
-                        setPendingDeactivateConnectionId(connection.id);
-                      }}
-                    >
+                    <Button size="sm" variant="outline" disabled={deactivateConnection.isPending} onClick={() => setPendingDeactivateConnectionId(connection.id)}>
                       Deactivate Sync
                     </Button>
                   </div>
@@ -332,48 +361,64 @@ const Settings = () => {
               ))}
               {connectionsQuery.isLoading && <div className="text-sm text-muted-foreground">Loading connections...</div>}
               {connectionsQuery.isError && <div className="text-sm text-warning">Unable to load connections. Ensure tenant ID and login are correct.</div>}
+              {(connectionsQuery.data || []).length === 0 && !connectionsQuery.isLoading && (
+                <div className="text-sm text-muted-foreground">No connections have been saved yet.</div>
+              )}
             </div>
-          )}
+          </DataPanel>
+        </div>
+      )}
 
-          {activeTab === "security" && (
-            <div className="space-y-4">
-              <h3 className="text-sm font-medium text-foreground">Security Settings</h3>
-              <p className="text-sm text-muted-foreground">Configure access controls and token management.</p>
-              <div className="text-xs text-muted-foreground italic">Security settings are available in the full version.</div>
-            </div>
-          )}
-
-          {activeTab === "audit" && (
-            <div className="space-y-4">
-              <h3 className="text-sm font-medium text-foreground">Audit Log</h3>
-              <p className="text-sm text-muted-foreground mb-3">Track actions performed by team members.</p>
-              {activityQuery.isLoading && <div className="text-xs text-muted-foreground">Loading activity...</div>}
-              {activityQuery.isError && <div className="text-xs text-warning">Failed to load activity log.</div>}
-              <div className="space-y-1">
-                {(activityQuery.data ?? []).map((entry) => (
-                  <div key={entry.id} className="flex items-start gap-3 py-2 px-3 rounded-md hover:bg-accent/50 transition-colors">
-                    <div className="h-6 w-6 rounded-full bg-primary/10 flex items-center justify-center text-primary text-[10px] font-bold flex-shrink-0 mt-0.5">
-                      {(entry.performedBy || "S").slice(0, 1).toUpperCase()}
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="text-xs text-foreground">
-                        <span className="font-medium">{entry.performedBy || "System"}</span>{" "}
-                        <span className="text-muted-foreground">{entry.action}</span>{" "}
-                        <span className="text-primary">{entry.entityType}</span>
-                      </div>
-                      {entry.details && <div className="text-[10px] text-muted-foreground truncate">{entry.details}</div>}
-                      <div className="text-[10px] text-muted-foreground">{new Date(entry.timestamp).toLocaleString()}</div>
-                    </div>
-                  </div>
-                ))}
-                {(activityQuery.data ?? []).length === 0 && !activityQuery.isLoading && (
-                  <div className="text-xs text-muted-foreground italic">No audit log entries found.</div>
-                )}
+      {activeTab === "security" && (
+        <DataPanel title="Security Settings" description="This product area is still intentionally lightweight, but it should still look and read like a real settings surface.">
+          <div className="space-y-3">
+            <InlineNotice
+              title="Security controls are limited in this build"
+              description="Token rotation, role management, and deeper access control policies belong in the full product version."
+              icon={<AlertTriangle className="h-4 w-4 text-warning" />}
+              tone="warning"
+            />
+            <div className="grid gap-3 md:grid-cols-2">
+              <div className="rounded-[24px] border border-border/60 bg-background/60 p-4">
+                <div className="text-sm font-medium text-foreground">Access control</div>
+                <div className="mt-1 text-sm leading-6 text-muted-foreground">Tenant isolation is driven by the configured tenant ID and authenticated session.</div>
+              </div>
+              <div className="rounded-[24px] border border-border/60 bg-background/60 p-4">
+                <div className="text-sm font-medium text-foreground">Secrets handling</div>
+                <div className="mt-1 text-sm leading-6 text-muted-foreground">GitHub tokens are stored through the connection workflow and are not surfaced back into the UI.</div>
               </div>
             </div>
-          )}
-        </div>
-      </div>
+          </div>
+        </DataPanel>
+      )}
+
+      {activeTab === "audit" && (
+        <DataPanel title="Audit Log" description="Track workspace activity, who initiated it, and when it happened.">
+          <div className="space-y-2">
+            {activityQuery.isLoading && <div className="text-sm text-muted-foreground">Loading activity...</div>}
+            {activityQuery.isError && <div className="text-sm text-warning">Failed to load activity log.</div>}
+            {(activityQuery.data ?? []).map((entry) => (
+              <div key={entry.id} className="flex items-start gap-3 rounded-[24px] border border-border/60 bg-background/60 px-4 py-3 shadow-sm">
+                <div className="mt-0.5 flex h-8 w-8 items-center justify-center rounded-full border border-primary/20 bg-primary/10 text-xs font-bold text-primary">
+                  {(entry.performedBy || "S").slice(0, 1).toUpperCase()}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="text-sm text-foreground">
+                    <span className="font-medium">{entry.performedBy || "System"}</span>{" "}
+                    <span className="text-muted-foreground">{entry.action}</span>{" "}
+                    <span className="text-primary">{entry.entityType}</span>
+                  </div>
+                  {entry.details && <div className="mt-1 truncate text-xs text-muted-foreground">{entry.details}</div>}
+                  <div className="mt-1 text-xs text-muted-foreground">{new Date(entry.timestamp).toLocaleString()}</div>
+                </div>
+              </div>
+            ))}
+            {(activityQuery.data ?? []).length === 0 && !activityQuery.isLoading && (
+              <div className="text-sm text-muted-foreground">No audit log entries found.</div>
+            )}
+          </div>
+        </DataPanel>
+      )}
 
       <AlertDialog open={Boolean(pendingDeactivateConnectionId)} onOpenChange={(open) => !open && setPendingDeactivateConnectionId(null)}>
         <AlertDialogContent>
@@ -387,13 +432,10 @@ const Settings = () => {
             <AlertDialogCancel>Cancel</AlertDialogCancel>
             <AlertDialogAction
               onClick={async () => {
-                if (!pendingDeactivateConnectionId) {
-                  return;
-                }
-
+                if (!pendingDeactivateConnectionId) return;
                 try {
                   await deactivateConnection.mutateAsync(pendingDeactivateConnectionId);
-                  setConnectionNotice("Sync deactivated for selected connection.");
+                  setConnectionNotice("Sync deactivated for the selected connection.");
                   toast.success("Connection deactivated.");
                 } catch (error) {
                   const message = error instanceof Error ? error.message : "Unable to deactivate sync.";

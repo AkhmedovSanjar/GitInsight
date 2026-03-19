@@ -11,6 +11,8 @@ export type DashboardStatItem = {
   value: string;
 };
 
+export type DashboardBoardDensity = "compact" | "comfortable" | "spacious";
+
 export type ChartControlVisibility = {
   issueType: boolean;
   labelFilterMode: boolean;
@@ -152,4 +154,10 @@ export function getIssueListScrollClasses() {
     panel: "mt-4 flex flex-1 min-h-0 flex-col rounded-[24px] border border-border/70 bg-background/65 p-3",
     list: "mt-3 min-h-0 flex-1 space-y-2 overflow-y-auto pr-1",
   };
+}
+
+export function getDashboardTileHeight(density: DashboardBoardDensity, tileHeight: number) {
+  const rowHeight = density === "compact" ? 118 : density === "spacious" ? 176 : 146;
+  const gap = 16;
+  return rowHeight * tileHeight + gap * Math.max(0, tileHeight - 1);
 }

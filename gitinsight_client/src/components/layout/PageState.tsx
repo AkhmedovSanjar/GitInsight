@@ -10,14 +10,20 @@ interface StateBoxProps {
 }
 
 const StateBox = ({ title, description, icon, action }: StateBoxProps) => (
-  <div className="glass-panel rounded-lg p-6 flex items-start gap-3 animate-fade-in" role="status" aria-label={title}>
-    <div className="h-9 w-9 rounded-md bg-accent flex items-center justify-center text-muted-foreground" aria-hidden="true">
-      {icon}
-    </div>
-    <div className="flex-1">
-      <div className="text-sm font-medium text-foreground">{title}</div>
-      {description && <div className="text-sm text-muted-foreground mt-1">{description}</div>}
-      {action && <div className="mt-3">{action}</div>}
+  <div
+    className="rounded-[28px] border border-border/70 bg-[radial-gradient(circle_at_top_left,hsl(var(--primary)/0.12),transparent_40%),linear-gradient(180deg,hsl(var(--card)/0.92),hsl(var(--background)/0.94))] p-6 shadow-sm animate-fade-in"
+    role="status"
+    aria-label={title}
+  >
+    <div className="flex items-start gap-4">
+      <div className="flex h-11 w-11 items-center justify-center rounded-2xl border border-border/60 bg-background/70 text-muted-foreground">
+        {icon}
+      </div>
+      <div className="flex-1">
+        <div className="text-base font-semibold text-foreground">{title}</div>
+        {description && <div className="mt-1 text-sm leading-6 text-muted-foreground">{description}</div>}
+        {action && <div className="mt-4">{action}</div>}
+      </div>
     </div>
   </div>
 );

@@ -3,6 +3,7 @@ import {
   buildDashboardStatItems,
   buildDashboardTitle,
   clampTileLayout,
+  getDashboardTileHeight,
   getIssueListScrollClasses,
   getInitialSelection,
   getScopedItems,
@@ -79,5 +80,10 @@ describe("dashboardUtils", () => {
     expect(classes.panel).toContain("min-h-0");
     expect(classes.list).toContain("overflow-y-auto");
     expect(classes.list).toContain("flex-1");
+  });
+
+  it("converts density and tile height into a stable dashboard pixel height", () => {
+    expect(getDashboardTileHeight("comfortable", 4)).toBe(632);
+    expect(getDashboardTileHeight("compact", 3)).toBe(386);
   });
 });
