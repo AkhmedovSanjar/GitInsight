@@ -48,6 +48,24 @@ function readJson<T>(key: string, fallback: T): T {
   }
 }
 
+function formatMatrixPercent(value: number, total: number) {
+  if (total === 0) {
+    return "0%";
+  }
+
+  return `${Math.round(value * 100)}%`;
+}
+
+function getMatrixBarStyle(bugPercentage: number, total: number) {
+  if (total === 0) {
+    return "linear-gradient(90deg, rgba(148,163,184,0.18) 0%, rgba(148,163,184,0.18) 100%)";
+  }
+
+  const bug = Math.round(bugPercentage * 1000) / 10;
+  const taskStart = Math.max(0, Math.min(100, bug));
+  return `linear-gradient(90deg, rgba(20,184,166,0.9) 0%, rgba(20,184,166,0.9) ${taskStart}%, rgba(59,130,246,0.88) ${taskStart}%, rgba(59,130,246,0.88) 100%)`;
+}
+
 function OptionGroup({ label, value, options, onChange, cols = "md:grid-cols-2" }: { label: string; value: string; options: Array<{ value: string; label: string; description: string }>; onChange: (value: string) => void; cols?: string }) {
   return (
     <div className="space-y-2">
@@ -238,6 +256,21 @@ const Dashboards = () => {
     setProjectFilter("");
   };
 
+  const handleDashboardTypeChange = (value: string) => {
+    setDashboardType(value);
+    if (value === "Metrics" && chartType !== "IssueMatrix") {
+      setChartType("IssueMatrix");
+    }
+  };
+
+  const handleChartTypeChange = (value: string) => {
+    setChartType(value);
+    if (value === "IssueMatrix") {
+      setDashboardType("Metrics");
+      setIssueType("All");
+    }
+  };
+
   const toggleSelection = (current: string[], id: string, setter: (next: string[]) => void) => setter(current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
   const updateTileLayout = (dashboardId: string, updater: (tile: TileLayout) => TileLayout) => setLayoutByDashboard((current) => ({ ...current, [dashboardId]: clampTileLayout(updater(current[dashboardId] || { w: 6, h: 4 })) }));
   const moveDashboardByStep = (dashboardId: string, step: number) => setSelectedDashboardIds((current) => { const from = current.indexOf(dashboardId); if (from < 0) return current; const to = Math.max(0, Math.min(current.length - 1, from + step)); if (to === from) return current; const next = [...current]; const [item] = next.splice(from, 1); next.splice(to, 0, item); return next; });
@@ -277,8 +310,8 @@ const Dashboards = () => {
                 <input value={name} onChange={(event) => setName(event.target.value)} placeholder="Dashboard name" className="w-full rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-foreground" />
                 <input value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Optional description" className="w-full rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-foreground" />
               </div>
-              <OptionGroup label="Dashboard type" value={dashboardType} options={dashboardTypeOptions} onChange={setDashboardType} cols="md:grid-cols-3" />
-              <OptionGroup label="Chart type" value={chartType} options={chartTypeOptions} onChange={setChartType} cols="md:grid-cols-3" />
+              <OptionGroup label="Dashboard type" value={dashboardType} options={dashboardTypeOptions} onChange={handleDashboardTypeChange} cols="md:grid-cols-3" />
+              <OptionGroup label="Chart type" value={chartType} options={chartTypeOptions} onChange={handleChartTypeChange} cols="md:grid-cols-3" />
               {visibleControls.issueType && <OptionGroup label="Issue type" value={issueType} options={issueTypeOptions} onChange={setIssueType} cols="md:grid-cols-3" />}
               {visibleControls.labelFilterMode && <OptionGroup label="Label behavior" value={labelFilterMode} options={labelFilterModeOptions} onChange={(value) => setLabelFilterMode(value as LabelFilterMode)} />}
               {visibleControls.contributors && <label className="flex items-start gap-3 rounded-2xl border border-border bg-card px-3 py-3"><input type="checkbox" checked={showContributors} onChange={(event) => setShowContributors(event.target.checked)} className="mt-1" /><div><div className="text-sm font-semibold text-foreground">Show contributors</div><div className="mt-1 text-xs text-muted-foreground">Keep contributor stats for issue-driven charts. Commit charts ignore this toggle.</div></div></label>}
@@ -316,6 +349,7 @@ const Dashboards = () => {
             const range = rangesByDashboard[dashboard.id] || { from: defaultRange.from, to: defaultRange.to, preset: "1y" };
             const controls = getChartOption(dashboard.chartType || "Bar").controls;
             const type = (dashboard.chartType || "Bar").toLowerCase();
+            const isIssueMatrix = type === "issuematrix";
             const tileHeightPx = getDashboardTileHeight(boardDensity, tile.h);
             const issueTypeOption = getIssueTypeOption(dashboard.issueType);
             const quantityCount = metrics ? dashboard.issueType.toLowerCase() === "pullrequest" ? metrics.issueCounts.pullRequests : metrics.issueCounts.total : 0;
@@ -332,6 +366,13 @@ const Dashboards = () => {
                   { label: "Matching Issues", value: issueList?.total ?? metrics?.issueCounts.total ?? 0 },
                   { label: "Selection", value: issueTypeOption.label },
                 ])
+              : isIssueMatrix
+                ? buildDashboardStatItems([
+                    { label: "Repositories", value: metrics?.repositoryCount ?? 0 },
+                    { label: "Projects", value: metrics?.projectCount ?? 0 },
+                    { label: "Windows", value: metrics?.issueMatrix?.length ?? 3 },
+                    { label: "Comparison", value: "Bugs vs Tasks" },
+                  ])
               : buildDashboardStatItems([
                   { label: "Repositories", value: metrics?.repositoryCount ?? 0 },
                   { label: "Projects", value: metrics?.projectCount ?? 0 },
@@ -343,7 +384,7 @@ const Dashboards = () => {
               <section key={dashboard.id} className={cn("glass-panel flex h-full min-h-0 flex-col overflow-hidden rounded-[28px] border border-border/70 p-4 shadow-sm transition-all", selectedDashboardId === dashboard.id && "ring-2 ring-primary/60 shadow-[0_0_0_1px_hsl(var(--primary)/0.25)]")} style={{ gridColumn: `span ${tile.w}`, gridRow: `span ${tile.h}`, minHeight: tileHeightPx }} onClick={() => setSelectedDashboardId(dashboard.id)}>
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2"><h3 className="truncate text-lg font-semibold text-foreground">{chartTitle}</h3><Badge variant="outline" className="rounded-full px-2.5 py-0.5 text-[11px]">{getChartOption(dashboard.chartType).label}</Badge>{controls.issueType && <Badge variant="secondary" className="rounded-full px-2.5 py-0.5 text-[11px]">{issueTypeOption.label}</Badge>}</div>
+                    <div className="flex flex-wrap items-center gap-2"><h3 className="truncate text-lg font-semibold text-foreground">{chartTitle}</h3><Badge variant="outline" className="rounded-full px-2.5 py-0.5 text-[11px]">{getChartOption(dashboard.chartType).label}</Badge>{isIssueMatrix && <Badge variant="secondary" className="rounded-full px-2.5 py-0.5 text-[11px]">Bugs vs Tasks</Badge>}{controls.issueType && <Badge variant="secondary" className="rounded-full px-2.5 py-0.5 text-[11px]">{issueTypeOption.label}</Badge>}</div>
                     {dashboard.description && <p className="mt-2 line-clamp-2 text-sm leading-6 text-muted-foreground">{dashboard.description}</p>}
                   </div>
                   <div className="flex flex-wrap items-center justify-end gap-1.5">
@@ -351,7 +392,7 @@ const Dashboards = () => {
                   </div>
                 </div>
                 <div className="mt-4 flex flex-wrap items-center gap-2 rounded-2xl border border-border/60 bg-background/55 px-3 py-2">
-                  <select value={dashboard.chartType || "Bar"} disabled={!detail || updateDashboard.isPending} onChange={async (event) => { event.stopPropagation(); if (!detail) return; await updateDashboard.mutateAsync({ dashboardId: dashboard.id, name: detail.name, description: detail.description || undefined, dashboardType: detail.dashboardType, chartType: event.target.value, issueType: detail.issueType, labelFilterMode: detail.labelFilterMode, labelIds: detail.labelIds || [], showContributors: detail.showContributors, repositoryIds: detail.repositoryIds, projectIds: detail.projectIds }); }} className="rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground">{chartTypeOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
+                  <select value={dashboard.chartType || "Bar"} disabled={!detail || updateDashboard.isPending} onChange={async (event) => { event.stopPropagation(); if (!detail) return; const nextChartType = event.target.value; await updateDashboard.mutateAsync({ dashboardId: dashboard.id, name: detail.name, description: detail.description || undefined, dashboardType: nextChartType === "IssueMatrix" ? "Metrics" : detail.dashboardType, chartType: nextChartType, issueType: nextChartType === "IssueMatrix" ? "All" : detail.issueType, labelFilterMode: detail.labelFilterMode, labelIds: detail.labelIds || [], showContributors: nextChartType === "IssueMatrix" ? false : detail.showContributors, repositoryIds: detail.repositoryIds, projectIds: detail.projectIds }); }} className="rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground">{chartTypeOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
                   {controls.issueList && <>
                     <select value={issueListModeByDashboard[dashboard.id] || "configured"} onChange={(event) => setIssueListModeByDashboard((current) => ({ ...current, [dashboard.id]: event.target.value as IssueListMode }))} className="rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground"><option value="configured">Dashboard labels</option><option value="all">All filtered issues</option></select>
                     <select value={issueListLabelByDashboard[dashboard.id] || ""} onChange={(event) => setIssueListLabelByDashboard((current) => ({ ...current, [dashboard.id]: event.target.value }))} className="rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground"><option value="">All labels</option>{labelOptions.map((label) => <option key={label.id} value={label.id}>{label.name}</option>)}</select>
@@ -371,7 +412,7 @@ const Dashboards = () => {
                   ))}
                 </div>
                 {metricsLoading && <div className="mt-4 text-sm text-muted-foreground">Loading metrics...</div>}
-                {metrics && (dashboard.dashboardType.toLowerCase() === "quantity" ? <div className="mt-4 flex min-h-0 flex-1 items-center justify-center rounded-[24px] border border-border/70 bg-gradient-to-br from-primary/[0.08] via-card to-chart-2/10 p-6 text-center"><div><div className="text-sm font-medium text-muted-foreground">{dashboard.issueType === "PullRequest" ? "Pull Request Count" : `${issueTypeOption.label} Count`}</div><div className="mt-3 text-7xl font-semibold tracking-tight text-foreground">{quantityCount}</div></div></div> : controls.issueList ? <>
+                {metrics && (dashboard.dashboardType.toLowerCase() === "quantity" ? <div className="mt-4 flex min-h-0 flex-1 items-center justify-center rounded-[24px] border border-border/70 bg-gradient-to-br from-primary/[0.08] via-card to-chart-2/10 p-6 text-center"><div><div className="text-sm font-medium text-muted-foreground">{dashboard.issueType === "PullRequest" ? "Pull Request Count" : `${issueTypeOption.label} Count`}</div><div className="mt-3 text-7xl font-semibold tracking-tight text-foreground">{quantityCount}</div></div></div> : isIssueMatrix ? <div className="mt-4 grid min-h-0 flex-1 gap-3 md:grid-cols-3">{metrics.issueMatrix.map((period) => <div key={period.periodKey} className="flex min-h-0 flex-col rounded-[24px] border border-border/70 bg-gradient-to-br from-background via-card to-accent/20 p-4"><div className="flex items-start justify-between gap-3"><div><div className="text-xs font-medium uppercase tracking-[0.18em] text-muted-foreground">{period.periodLabel}</div><div className="mt-2 text-sm text-muted-foreground">Open and closed bug/task workload</div></div><div className="rounded-full border border-border/70 bg-background/70 px-2.5 py-1 text-[11px] font-medium text-muted-foreground">{period.openTotal + period.closedTotal} items</div></div><div className="mt-4 grid gap-3 xl:grid-cols-2"><div className="rounded-[22px] border border-border/60 bg-background/60 p-3"><div className="text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">Bugs</div><div className="mt-3 grid grid-cols-2 gap-2"><div className="rounded-2xl border border-border/60 bg-card/70 px-3 py-3"><div className="text-[10px] uppercase tracking-[0.16em] text-muted-foreground">Open</div><div className="mt-1 text-2xl font-semibold text-foreground">{period.bugOpenCount}</div></div><div className="rounded-2xl border border-border/60 bg-card/70 px-3 py-3"><div className="text-[10px] uppercase tracking-[0.16em] text-muted-foreground">Closed</div><div className="mt-1 text-2xl font-semibold text-foreground">{period.bugClosedCount}</div></div></div></div><div className="rounded-[22px] border border-border/60 bg-background/60 p-3"><div className="text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">Tasks</div><div className="mt-3 grid grid-cols-2 gap-2"><div className="rounded-2xl border border-border/60 bg-card/70 px-3 py-3"><div className="text-[10px] uppercase tracking-[0.16em] text-muted-foreground">Open</div><div className="mt-1 text-2xl font-semibold text-foreground">{period.taskOpenCount}</div></div><div className="rounded-2xl border border-border/60 bg-card/70 px-3 py-3"><div className="text-[10px] uppercase tracking-[0.16em] text-muted-foreground">Closed</div><div className="mt-1 text-2xl font-semibold text-foreground">{period.taskClosedCount}</div></div></div></div></div><div className="mt-4 space-y-3"><div className="rounded-[20px] border border-border/60 bg-background/55 p-3"><div className="flex items-center justify-between gap-3 text-xs"><span className="font-medium uppercase tracking-[0.14em] text-muted-foreground">Open Split</span><span className="text-muted-foreground">Bug {formatMatrixPercent(period.bugOpenPercentage, period.openTotal)} / Task {formatMatrixPercent(period.taskOpenPercentage, period.openTotal)}</span></div><div className="mt-2 h-2.5 rounded-full border border-border/60 bg-background/70" style={{ backgroundImage: getMatrixBarStyle(period.bugOpenPercentage, period.openTotal) }} /></div><div className="rounded-[20px] border border-border/60 bg-background/55 p-3"><div className="flex items-center justify-between gap-3 text-xs"><span className="font-medium uppercase tracking-[0.14em] text-muted-foreground">Closed Split</span><span className="text-muted-foreground">Bug {formatMatrixPercent(period.bugClosedPercentage, period.closedTotal)} / Task {formatMatrixPercent(period.taskClosedPercentage, period.closedTotal)}</span></div><div className="mt-2 h-2.5 rounded-full border border-border/60 bg-background/70" style={{ backgroundImage: getMatrixBarStyle(period.bugClosedPercentage, period.closedTotal) }} /></div></div></div>)}</div> : controls.issueList ? <>
                 </> : <>
                   <div className="mt-4 min-h-0 flex-1 rounded-[24px] border border-border/70 bg-gradient-to-br from-background via-card to-accent/25 p-3">
                     <ResponsiveContainer width="100%" height="100%">{type === "pie" ? <PieChart><Pie data={breakdown} dataKey="value" nameKey="name" outerRadius={94}>{breakdown.map((item) => <Cell key={item.name} fill={item.fill} />)}</Pie><RechartsTooltip /><Legend /></PieChart> : type === "radar" ? <RadarChart data={breakdown}><PolarGrid /><PolarAngleAxis dataKey="name" /><PolarRadiusAxis /><Radar dataKey="value" fill="#14b8a6" fillOpacity={0.4} stroke="#14b8a6" /><RechartsTooltip /></RadarChart> : type === "contributors" ? <BarChart data={contributors}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="name" /><YAxis /><RechartsTooltip /><Bar dataKey="total" fill="#14b8a6" radius={[6, 6, 0, 0]} /></BarChart> : type === "line" ? <LineChart data={metrics.velocity}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" /><YAxis /><RechartsTooltip /><Legend /><Line type="monotone" dataKey="issuesOpened" stroke="#14b8a6" strokeWidth={2.4} /><Line type="monotone" dataKey="issuesClosed" stroke="#3b82f6" strokeWidth={2.4} /></LineChart> : type === "area" ? <AreaChart data={metrics.velocity}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" /><YAxis /><RechartsTooltip /><Legend /><Area type="monotone" dataKey="issuesOpened" fill="#14b8a6" stroke="#14b8a6" fillOpacity={0.3} /><Area type="monotone" dataKey="issuesClosed" fill="#3b82f6" stroke="#3b82f6" fillOpacity={0.25} /></AreaChart> : type === "stackedbar" ? <BarChart data={metrics.velocity}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" /><YAxis /><RechartsTooltip /><Legend /><Bar dataKey="issuesOpened" stackId="issues" fill="#14b8a6" /><Bar dataKey="issuesClosed" stackId="issues" fill="#3b82f6" /></BarChart> : type === "velocity" ? <BarChart data={metrics.velocity}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" /><YAxis /><RechartsTooltip /><Legend /><Bar dataKey="issuesOpened" fill="#14b8a6" radius={[6, 6, 0, 0]} /><Bar dataKey="issuesClosed" fill="#3b82f6" radius={[6, 6, 0, 0]} /></BarChart> : type === "commitsprogress" ? <LineChart data={commitProgress}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" /><YAxis /><RechartsTooltip /><Legend /><Line type="monotone" dataKey="commits" stroke="#22c55e" strokeWidth={2.5} dot={false} /></LineChart> : type === "linesaddedprogress" ? <BarChart data={linesAddedProgress}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="dateMs" type="number" scale="time" domain={["dataMin", "dataMax"]} tickFormatter={(value) => new Date(value).toLocaleDateString()} /><YAxis /><RechartsTooltip labelFormatter={(value) => new Date(value as number).toLocaleDateString()} /><Legend /><Bar dataKey="linesAdded" fill="#3b82f6" radius={[6, 6, 0, 0]} name="Lines Added" /></BarChart> : <BarChart data={breakdown}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="name" /><YAxis /><RechartsTooltip /><Bar dataKey="value" radius={[6, 6, 0, 0]}>{breakdown.map((item) => <Cell key={item.name} fill={item.fill} />)}</Bar></BarChart>}</ResponsiveContainer>

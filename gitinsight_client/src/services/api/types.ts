@@ -36,6 +36,21 @@ export interface DashboardIssueCountsDto {
   pullRequests: number;
 }
 
+export interface DashboardIssueMatrixPeriodDto {
+  periodKey: string;
+  periodLabel: string;
+  bugOpenCount: number;
+  bugClosedCount: number;
+  taskOpenCount: number;
+  taskClosedCount: number;
+  openTotal: number;
+  closedTotal: number;
+  bugOpenPercentage: number;
+  taskOpenPercentage: number;
+  bugClosedPercentage: number;
+  taskClosedPercentage: number;
+}
+
 export interface ContributorIssueCountDto {
   login: string;
   openIssues: number;
@@ -53,6 +68,7 @@ export interface DashboardDynamicMetricsDto {
   repositoryCount: number;
   projectCount: number;
   issueCounts: DashboardIssueCountsDto;
+  issueMatrix: DashboardIssueMatrixPeriodDto[];
   contributors: ContributorIssueCountDto[];
   velocity: VelocityDataPoint[];
   labelBreakdown: LabelIssueCountDto[];

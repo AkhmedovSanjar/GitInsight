@@ -56,6 +56,17 @@ describe("dashboardUtils", () => {
     expect(getVisibleDashboardControls("Bar").issueList).toBe(false);
   });
 
+  it("uses matrix-specific controls for issue matrix dashboards", () => {
+    expect(getVisibleDashboardControls("IssueMatrix")).toEqual({
+      issueType: false,
+      labelFilterMode: true,
+      labels: true,
+      range: false,
+      contributors: false,
+      issueList: false,
+    });
+  });
+
   it("exposes the expanded dashboard issue types", () => {
     expect(getIssueTypeOption("OpenBug").label).toBe("Open Bugs");
     expect(getIssueTypeOption("ClosedTask").label).toBe("Closed Tasks");

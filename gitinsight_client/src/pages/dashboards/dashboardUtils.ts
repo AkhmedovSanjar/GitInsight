@@ -49,11 +49,21 @@ const commitControls: ChartControlVisibility = {
   issueList: false,
 };
 
+const matrixControls: ChartControlVisibility = {
+  issueType: false,
+  labelFilterMode: true,
+  labels: true,
+  range: false,
+  contributors: false,
+  issueList: false,
+};
+
 export const dashboardTypeOptions: DashboardOption[] = [
   { value: "Overview", label: "Overview", description: "Balanced operational dashboards for issue volume, status, and delivery flow." },
   { value: "Quantity", label: "Quantity", description: "Single-number dashboards that spotlight the current count for one metric." },
   { value: "Delivery", label: "Delivery", description: "Time-oriented charts focused on throughput, progress, and completion pace." },
   { value: "Quality", label: "Quality", description: "Bug, issue hygiene, and reliability-focused dashboards for quality signals." },
+  { value: "Metrics", label: "Metrics", description: "Comparison dashboards for issue mix, recent workload balance, and key ratios." },
   { value: "Team", label: "Team", description: "Contributor-oriented views that highlight ownership and workload distribution." },
 ];
 
@@ -67,6 +77,7 @@ export const chartTypeOptions: ChartOption[] = [
   { value: "Contributors", label: "Contributors", description: "Rank the most active contributors for the filtered issue set.", controls: issueDrivenControls },
   { value: "Velocity", label: "Velocity", description: "Weekly opened versus closed issue throughput over time.", controls: timeSeriesIssueControls },
   { value: "Issues", label: "Issues List", description: "A focused issue list with label-aware filtering and count in the title.", controls: { ...issueDrivenControls, issueList: true } },
+  { value: "IssueMatrix", label: "Issue Matrix", description: "Compare bug and task workload by open and closed status across the last 2 weeks, 1 month, and 3 months.", controls: matrixControls },
   { value: "CommitsProgress", label: "Commits Progress", description: "Daily commit totals across the selected repository scope.", controls: commitControls },
   { value: "LinesAddedProgress", label: "Lines Added Progress", description: "Daily added lines, so each day reflects its own change volume.", controls: commitControls },
 ];

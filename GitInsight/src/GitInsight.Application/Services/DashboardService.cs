@@ -218,12 +218,14 @@ public sealed class DashboardService(
             .ThenBy(x => x.Name)
             .Take(25)
             .ToList();
+        var issueMatrix = BuildIssueMatrix(ApplyLabelFilter(rawIssues.Where(x => !x.IsPullRequest).ToList(), dashboard), DateTimeOffset.UtcNow);
 
         return new DashboardDynamicMetricsDto(
             dashboard.Id,
             effectiveRepositoryIds.Count,
             selectedProjects.Length,
             counts,
+            issueMatrix,
             contributors,
             velocity,
             labelBreakdown,
@@ -451,5 +453,78 @@ public sealed class DashboardService(
         }
 
         return points;
+    }
+
+    private static IReadOnlyList<DashboardIssueMatrixPeriodDto> BuildIssueMatrix(IReadOnlyList<Issue> issues, DateTimeOffset now)
+    {
+        var periods = new (string Key, string Label, int Days)[]
+        {
+            ("2w", "2 Weeks", 14),
+            ("1m", "1 Month", 30),
+            ("3m", "3 Months", 90),
+        };
+
+        return periods
+            .Select(period =>
+            {
+                var periodStart = now.AddDays(-(period.Days - 1));
+                var bugOpenCount = 0;
+                var bugClosedCount = 0;
+                var taskOpenCount = 0;
+                var taskClosedCount = 0;
+
+                foreach (var issue in issues.Where(x => x.CreatedAt >= periodStart))
+                {
+                    var isBug = IssueWorkItemFilter.IsBugLikeIssue(issue);
+                    var isTask = IssueWorkItemFilter.IsTaskLikeIssue(issue);
+
+                    if (isBug)
+                    {
+                        if (issue.State == IssueState.Closed)
+                        {
+                            bugClosedCount++;
+                        }
+                        else
+                        {
+                            bugOpenCount++;
+                        }
+                        continue;
+                    }
+
+                    if (isTask)
+                    {
+                        if (issue.State == IssueState.Closed)
+                        {
+                            taskClosedCount++;
+                        }
+                        else
+                        {
+                            taskOpenCount++;
+                        }
+                    }
+                }
+
+                var openTotal = bugOpenCount + taskOpenCount;
+                var closedTotal = bugClosedCount + taskClosedCount;
+                var bugOpenPercentage = openTotal == 0 ? 0 : (double)bugOpenCount / openTotal;
+                var taskOpenPercentage = openTotal == 0 ? 0 : (double)taskOpenCount / openTotal;
+                var bugClosedPercentage = closedTotal == 0 ? 0 : (double)bugClosedCount / closedTotal;
+                var taskClosedPercentage = closedTotal == 0 ? 0 : (double)taskClosedCount / closedTotal;
+
+                return new DashboardIssueMatrixPeriodDto(
+                    period.Key,
+                    period.Label,
+                    bugOpenCount,
+                    bugClosedCount,
+                    taskOpenCount,
+                    taskClosedCount,
+                    openTotal,
+                    closedTotal,
+                    bugOpenPercentage,
+                    taskOpenPercentage,
+                    bugClosedPercentage,
+                    taskClosedPercentage);
+            })
+            .ToList();
     }
 }

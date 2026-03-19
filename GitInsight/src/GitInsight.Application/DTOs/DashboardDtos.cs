@@ -56,6 +56,19 @@ public sealed record DashboardDto(
     IReadOnlyList<DashboardFolderDto> Folders);
 
 public sealed record DashboardIssueCountsDto(int Total, int Open, int Closed, int PullRequests);
+public sealed record DashboardIssueMatrixPeriodDto(
+    string PeriodKey,
+    string PeriodLabel,
+    int BugOpenCount,
+    int BugClosedCount,
+    int TaskOpenCount,
+    int TaskClosedCount,
+    int OpenTotal,
+    int ClosedTotal,
+    double BugOpenPercentage,
+    double TaskOpenPercentage,
+    double BugClosedPercentage,
+    double TaskClosedPercentage);
 public sealed record ContributorIssueCountDto(string Login, int OpenIssues, int ClosedIssues, int TotalIssues);
 public sealed record LabelIssueCountDto(string Name, int Count);
 public sealed record LabelDto(Guid Id, string Name, string Color, string? Description, Guid RepositoryId);
@@ -65,6 +78,7 @@ public sealed record DashboardDynamicMetricsDto(
     int RepositoryCount,
     int ProjectCount,
     DashboardIssueCountsDto IssueCounts,
+    IReadOnlyList<DashboardIssueMatrixPeriodDto> IssueMatrix,
     IReadOnlyList<ContributorIssueCountDto> Contributors,
     IReadOnlyList<VelocityDataPoint> Velocity,
     IReadOnlyList<LabelIssueCountDto> LabelBreakdown,
