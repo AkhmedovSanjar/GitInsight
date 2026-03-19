@@ -3,6 +3,7 @@ import {
   buildDashboardStatItems,
   buildDashboardTitle,
   clampTileLayout,
+  getIssueTypeOption,
   getDashboardTileHeight,
   getIssueListScrollClasses,
   getInitialSelection,
@@ -53,6 +54,12 @@ describe("dashboardUtils", () => {
   it("shows issue list controls only for issues chart type", () => {
     expect(getVisibleDashboardControls("Issues").issueList).toBe(true);
     expect(getVisibleDashboardControls("Bar").issueList).toBe(false);
+  });
+
+  it("exposes the expanded dashboard issue types", () => {
+    expect(getIssueTypeOption("OpenBug").label).toBe("Open Bugs");
+    expect(getIssueTypeOption("ClosedTask").label).toBe("Closed Tasks");
+    expect(getIssueTypeOption("PullRequest").label).toBe("Pull Requests");
   });
 
   it("adds a count to issue list titles only", () => {

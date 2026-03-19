@@ -164,7 +164,7 @@ public sealed class DashboardService(
         var rawIssues = await issues.ListByRepositoryIdsAsync(effectiveRepositoryIds, cancellationToken);
         var filteredIssues = ApplyDashboardIssueFilters(rawIssues, dashboard);
         var filteredIssueCountItems = ApplyDashboardIssueFilters(rawIssues.Where(x => !x.IsPullRequest).ToList(), dashboard);
-        var filteredPullRequests = ApplyLabelFilter(ApplyIssueTypeFilter(rawIssues, "PullRequest"), dashboard);
+        var filteredPullRequests = ApplyLabelFilter(IssueWorkItemFilter.ApplyIssueTypeFilter(rawIssues, "PullRequest"), dashboard);
 
         var counts = new DashboardIssueCountsDto(
             filteredIssueCountItems.Count,
@@ -247,7 +247,7 @@ public sealed class DashboardService(
         var (effectiveRepositoryIds, _) = await ResolveScopeAsync(dashboard, cancellationToken);
         var rawIssues = await issues.ListByRepositoryIdsAsync(effectiveRepositoryIds, cancellationToken);
         var filtered = string.Equals(mode, "all", StringComparison.OrdinalIgnoreCase)
-            ? ApplyIssueTypeFilter(rawIssues, dashboard.IssueType)
+            ? IssueWorkItemFilter.ApplyIssueTypeFilter(rawIssues, dashboard.IssueType)
             : ApplyDashboardIssueFilters(rawIssues, dashboard);
 
         if (labelId.HasValue && labelId.Value != Guid.Empty)
@@ -350,19 +350,9 @@ public sealed class DashboardService(
 
     private static List<Issue> ApplyDashboardIssueFilters(IReadOnlyList<Issue> source, Dashboard dashboard)
     {
-        var filtered = ApplyIssueTypeFilter(source, dashboard.IssueType);
+        var filtered = IssueWorkItemFilter.ApplyIssueTypeFilter(source, dashboard.IssueType);
         return ApplyLabelFilter(filtered, dashboard);
     }
-
-    private static List<Issue> ApplyIssueTypeFilter(IReadOnlyList<Issue> source, string issueType)
-        => issueType.ToLowerInvariant() switch
-        {
-            "open" => source.Where(x => !x.IsPullRequest && x.State == IssueState.Open).ToList(),
-            "closed" => source.Where(x => !x.IsPullRequest && x.State == IssueState.Closed).ToList(),
-            "pullrequest" => source.Where(x => x.IsPullRequest).ToList(),
-            "bug" => source.Where(x => !x.IsPullRequest && IsBugLikeIssue(x)).ToList(),
-            _ => source.Where(x => !x.IsPullRequest).ToList()
-        };
 
     private static List<Issue> ApplyLabelFilter(IReadOnlyList<Issue> source, Dashboard dashboard)
     {
@@ -415,15 +405,6 @@ public sealed class DashboardService(
 
         return "AllIssues";
     }
-
-    private static bool IsBugLikeIssue(Issue issue)
-    {
-        var inTitle = issue.Title.Contains("bug", StringComparison.OrdinalIgnoreCase);
-        var inBody = issue.Body?.Contains("bug", StringComparison.OrdinalIgnoreCase) ?? false;
-        var inLabels = issue.Labels.Any(x => x.Name.Contains("bug", StringComparison.OrdinalIgnoreCase));
-        return inTitle || inBody || inLabels;
-    }
-
     private static string? BuildGitHubWorkItemUrl(string? fullName, int number, bool isPullRequest)
         => string.IsNullOrWhiteSpace(fullName)
             ? null

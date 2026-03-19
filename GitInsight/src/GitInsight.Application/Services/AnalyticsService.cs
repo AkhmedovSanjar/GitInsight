@@ -37,7 +37,7 @@ public sealed class AnalyticsService(
 
         var allIssues = await LoadIssuesAsync(repositoryId, cancellationToken);
 
-        var bugCount = allIssues.Count(IsBugLikeIssue);
+        var bugCount = allIssues.Count(IssueWorkItemFilter.IsBugLikeIssue);
         var total = allIssues.Count;
         var ratio = total == 0 ? 0 : (double)bugCount / total;
 
@@ -155,7 +155,7 @@ public sealed class AnalyticsService(
                 break;
             }
 
-            all.AddRange(page);
+            all.AddRange(page.Where(x => !x.IsPullRequest));
             if (page.Count < pageSize)
             {
                 break;
@@ -166,16 +166,6 @@ public sealed class AnalyticsService(
 
         return all;
     }
-
-    private static bool IsBugLikeIssue(Issue issue)
-    {
-        var inText = issue.Title.Contains("bug", StringComparison.OrdinalIgnoreCase) ||
-                     (issue.Body?.Contains("bug", StringComparison.OrdinalIgnoreCase) ?? false);
-
-        var inLabels = issue.Labels.Any(x => x.Name.Contains("bug", StringComparison.OrdinalIgnoreCase));
-        return inText || inLabels;
-    }
-
     private static double Percentile(IReadOnlyList<double> ordered, int percentile)
     {
         if (ordered.Count == 0)

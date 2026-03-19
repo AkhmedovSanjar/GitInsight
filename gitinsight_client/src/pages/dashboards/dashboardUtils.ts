@@ -76,8 +76,17 @@ export const issueTypeOptions: DashboardOption[] = [
   { value: "Open", label: "Open Only", description: "Limit the dashboard to currently open issues." },
   { value: "Closed", label: "Closed Only", description: "Limit the dashboard to issues that have already been closed." },
   { value: "Bug", label: "Bugs", description: "Focus on issue records that look bug-related from labels or content." },
+  { value: "OpenBug", label: "Open Bugs", description: "Show only open issues that look bug-related from labels or content." },
+  { value: "ClosedBug", label: "Closed Bugs", description: "Show only closed issues that look bug-related from labels or content." },
+  { value: "Task", label: "Tasks", description: "Focus on task-like issues using labels first, then title and body text fallback." },
+  { value: "OpenTask", label: "Open Tasks", description: "Show only open task-like issues in the current scope." },
+  { value: "ClosedTask", label: "Closed Tasks", description: "Show only closed task-like issues in the current scope." },
   { value: "PullRequest", label: "Pull Requests", description: "Show pull requests only, separate from issue dashboards." },
 ];
+
+export function getIssueTypeOption(issueType: string): DashboardOption {
+  return issueTypeOptions.find((option) => option.value === issueType) ?? issueTypeOptions[0];
+}
 
 export const labelFilterModeOptions: DashboardOption[] = [
   { value: "AllIssues", label: "No Label Filter", description: "Use status and scope only, without filtering by selected labels." },

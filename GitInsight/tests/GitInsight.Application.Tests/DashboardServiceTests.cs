@@ -95,6 +95,61 @@ public sealed class DashboardServiceTests
     }
 
     [Fact]
+    public async Task GetDashboardIssuesAsync_OpenBugAndClosedTaskTypes_ReturnExpectedFilteredIssues()
+    {
+        var fixture = new DashboardServiceFixture();
+        var repository = fixture.AddRepository("platform/tasks");
+
+        fixture.Issues.Items.AddRange(
+            CreateIssue(repository.Id, 31, "Open production bug", IssueState.Open, false, labelNames: ["bug"]),
+            CreateIssue(repository.Id, 32, "Closed backlog task", IssueState.Closed, false, labelNames: ["task"]),
+            CreateIssue(repository.Id, 33, "Open chore item", IssueState.Open, false, body: "todo: refresh docs"),
+            CreateIssue(repository.Id, 34, "Task PR", IssueState.Closed, true, labelNames: ["task"]));
+
+        var openBugDashboard = await fixture.Service.CreateDashboardAsync(
+            fixture.TenantId,
+            new CreateDashboardRequest("Open Bugs", null, "Quality", "Issues", "OpenBug", "AllIssues", [], true, [repository.Id], []));
+        var closedTaskDashboard = await fixture.Service.CreateDashboardAsync(
+            fixture.TenantId,
+            new CreateDashboardRequest("Closed Tasks", null, "Team", "Issues", "ClosedTask", "AllIssues", [], true, [repository.Id], []));
+
+        var openBugResult = await fixture.Service.GetDashboardIssuesAsync(openBugDashboard.Id);
+        var closedTaskResult = await fixture.Service.GetDashboardIssuesAsync(closedTaskDashboard.Id);
+
+        openBugResult.Should().NotBeNull();
+        openBugResult!.Total.Should().Be(1);
+        openBugResult.Items.Single().Number.Should().Be(31);
+
+        closedTaskResult.Should().NotBeNull();
+        closedTaskResult!.Total.Should().Be(1);
+        closedTaskResult.Items.Single().Number.Should().Be(32);
+    }
+
+    [Fact]
+    public async Task GetDashboardMetricsAsync_TaskType_ExcludesPullRequestsAndUsesTaskLikeFallbackMatching()
+    {
+        var fixture = new DashboardServiceFixture();
+        var repository = fixture.AddRepository("platform/ops");
+
+        fixture.Issues.Items.AddRange(
+            CreateIssue(repository.Id, 41, "Chore: clean alerts", IssueState.Open, false),
+            CreateIssue(repository.Id, 42, "Task label item", IssueState.Closed, false, labelNames: ["task"]),
+            CreateIssue(repository.Id, 43, "Task pull request", IssueState.Open, true, labelNames: ["task"]));
+
+        var dashboard = await fixture.Service.CreateDashboardAsync(
+            fixture.TenantId,
+            new CreateDashboardRequest("Tasks", null, "Overview", "Bar", "Task", "AllIssues", [], true, [repository.Id], []));
+
+        var metrics = await fixture.Service.GetDashboardMetricsAsync(dashboard.Id);
+
+        metrics.Should().NotBeNull();
+        metrics!.IssueCounts.Total.Should().Be(2);
+        metrics.IssueCounts.Open.Should().Be(1);
+        metrics.IssueCounts.Closed.Should().Be(1);
+        metrics.IssueCounts.PullRequests.Should().Be(1);
+    }
+
+    [Fact]
     public async Task GetDashboardMetricsAsync_UsesRepositoriesFromSelectedProjects()
     {
         var fixture = new DashboardServiceFixture();
@@ -124,7 +179,8 @@ public sealed class DashboardServiceTests
         string title,
         IssueState state,
         bool isPullRequest,
-        string[]? labelNames = null)
+        string[]? labelNames = null,
+        string? body = null)
     {
         var issueId = Guid.NewGuid();
         var labels = (labelNames ?? [])
@@ -144,7 +200,7 @@ public sealed class DashboardServiceTests
             GitHubId = number,
             Number = number,
             Title = title,
-            Body = title,
+            Body = body ?? title,
             State = state,
             IsPullRequest = isPullRequest,
             AuthorLogin = "octocat",
