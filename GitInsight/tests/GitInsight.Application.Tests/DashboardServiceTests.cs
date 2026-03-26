@@ -17,9 +17,44 @@ public sealed class DashboardServiceTests
 
         var result = await fixture.Service.CreateDashboardAsync(
             fixture.TenantId,
-            new CreateDashboardRequest("Main", null, "Overview", "Bar", "All", "AllIssues", [], true, [], []));
+            new CreateDashboardRequest(null, "Main", null, "Overview", "Bar", "All", "AllIssues", [], true, [], []));
 
         result.Name.Should().Be("Main");
+        result.SubDashboardId.Should().NotBeEmpty();
+    }
+
+    [Fact]
+    public async Task CreateDashboardAsync_AssignsDashboardToSystemDefaultSubDashboard_WhenNoSubDashboardProvided()
+    {
+        var fixture = new DashboardServiceFixture();
+
+        var dashboard = await fixture.Service.CreateDashboardAsync(
+            fixture.TenantId,
+            new CreateDashboardRequest(null, "Main", null, "Overview", "Bar", "All", "AllIssues", [], true, [], []));
+
+        dashboard.SubDashboardId.Should().NotBeEmpty();
+        fixture.SubDashboards.Items.Should().ContainSingle(item => item.IsSystemDefault && item.Id == dashboard.SubDashboardId);
+    }
+
+    [Fact]
+    public async Task ListDashboardsAsync_FiltersBySubDashboardId()
+    {
+        var fixture = new DashboardServiceFixture();
+        var alpha = fixture.AddSubDashboard("Alpha");
+        var beta = fixture.AddSubDashboard("Beta");
+
+        await fixture.Service.CreateDashboardAsync(
+            fixture.TenantId,
+            new CreateDashboardRequest(alpha.Id, "Alpha Board", null, "Overview", "Bar", "All", "AllIssues", [], true, [], []));
+        await fixture.Service.CreateDashboardAsync(
+            fixture.TenantId,
+            new CreateDashboardRequest(beta.Id, "Beta Board", null, "Overview", "Bar", "All", "AllIssues", [], true, [], []));
+
+        var dashboards = await fixture.Service.ListDashboardsAsync(fixture.TenantId, alpha.Id);
+
+        dashboards.Should().ContainSingle();
+        dashboards[0].Name.Should().Be("Alpha Board");
+        dashboards[0].SubDashboardId.Should().Be(alpha.Id);
     }
 
     [Fact]
@@ -37,7 +72,7 @@ public sealed class DashboardServiceTests
 
         var dashboard = await fixture.Service.CreateDashboardAsync(
             fixture.TenantId,
-            new CreateDashboardRequest("Overview", null, "Overview", "Bar", "All", "AllIssues", [], true, [repository.Id], []));
+            new CreateDashboardRequest(null, "Overview", null, "Overview", "Bar", "All", "AllIssues", [], true, [repository.Id], []));
 
         var metrics = await fixture.Service.GetDashboardMetricsAsync(dashboard.Id);
 
@@ -60,7 +95,7 @@ public sealed class DashboardServiceTests
 
         var dashboard = await fixture.Service.CreateDashboardAsync(
             fixture.TenantId,
-            new CreateDashboardRequest("Bugs", null, "Overview", "Issues", "Bug", "AllIssues", [], true, [repository.Id], []));
+            new CreateDashboardRequest(null, "Bugs", null, "Overview", "Issues", "Bug", "AllIssues", [], true, [repository.Id], []));
 
         var result = await fixture.Service.GetDashboardIssuesAsync(dashboard.Id);
 
@@ -83,7 +118,7 @@ public sealed class DashboardServiceTests
 
         var dashboard = await fixture.Service.CreateDashboardAsync(
             fixture.TenantId,
-            new CreateDashboardRequest("PRs", null, "Overview", "Issues", "PullRequest", "AllIssues", [], true, [repository.Id], []));
+            new CreateDashboardRequest(null, "PRs", null, "Overview", "Issues", "PullRequest", "AllIssues", [], true, [repository.Id], []));
 
         var result = await fixture.Service.GetDashboardIssuesAsync(dashboard.Id);
 
@@ -108,10 +143,10 @@ public sealed class DashboardServiceTests
 
         var openBugDashboard = await fixture.Service.CreateDashboardAsync(
             fixture.TenantId,
-            new CreateDashboardRequest("Open Bugs", null, "Quality", "Issues", "OpenBug", "AllIssues", [], true, [repository.Id], []));
+            new CreateDashboardRequest(null, "Open Bugs", null, "Quality", "Issues", "OpenBug", "AllIssues", [], true, [repository.Id], []));
         var closedTaskDashboard = await fixture.Service.CreateDashboardAsync(
             fixture.TenantId,
-            new CreateDashboardRequest("Closed Tasks", null, "Team", "Issues", "ClosedTask", "AllIssues", [], true, [repository.Id], []));
+            new CreateDashboardRequest(null, "Closed Tasks", null, "Team", "Issues", "ClosedTask", "AllIssues", [], true, [repository.Id], []));
 
         var openBugResult = await fixture.Service.GetDashboardIssuesAsync(openBugDashboard.Id);
         var closedTaskResult = await fixture.Service.GetDashboardIssuesAsync(closedTaskDashboard.Id);
@@ -138,7 +173,7 @@ public sealed class DashboardServiceTests
 
         var dashboard = await fixture.Service.CreateDashboardAsync(
             fixture.TenantId,
-            new CreateDashboardRequest("Tasks", null, "Overview", "Bar", "Task", "AllIssues", [], true, [repository.Id], []));
+            new CreateDashboardRequest(null, "Tasks", null, "Overview", "Bar", "Task", "AllIssues", [], true, [repository.Id], []));
 
         var metrics = await fixture.Service.GetDashboardMetricsAsync(dashboard.Id);
 
@@ -170,7 +205,7 @@ public sealed class DashboardServiceTests
 
         var dashboard = await fixture.Service.CreateDashboardAsync(
             fixture.TenantId,
-            new CreateDashboardRequest("Issue Matrix", null, "Metrics", "IssueMatrix", "OpenTask", "AnySelectedLabel", [matrixLabelId], false, [repository.Id], []));
+            new CreateDashboardRequest(null, "Issue Matrix", null, "Metrics", "IssueMatrix", "OpenTask", "AnySelectedLabel", [matrixLabelId], false, [repository.Id], []));
 
         var metrics = await fixture.Service.GetDashboardMetricsAsync(dashboard.Id);
 
@@ -226,7 +261,7 @@ public sealed class DashboardServiceTests
 
         var dashboard = await fixture.Service.CreateDashboardAsync(
             fixture.TenantId,
-            new CreateDashboardRequest("Issue Matrix", null, "Metrics", "IssueMatrix", "All", "AllIssues", [], false, [repository.Id], []));
+            new CreateDashboardRequest(null, "Issue Matrix", null, "Metrics", "IssueMatrix", "All", "AllIssues", [], false, [repository.Id], []));
 
         var metrics = await fixture.Service.GetDashboardMetricsAsync(dashboard.Id);
 
@@ -251,7 +286,7 @@ public sealed class DashboardServiceTests
 
         var dashboard = await fixture.Service.CreateDashboardAsync(
             fixture.TenantId,
-            new CreateDashboardRequest("Issue Matrix Empty Closed", null, "Metrics", "IssueMatrix", "All", "AllIssues", [], false, [repository.Id], []));
+            new CreateDashboardRequest(null, "Issue Matrix Empty Closed", null, "Metrics", "IssueMatrix", "All", "AllIssues", [], false, [repository.Id], []));
 
         var metrics = await fixture.Service.GetDashboardMetricsAsync(dashboard.Id);
 
@@ -277,7 +312,7 @@ public sealed class DashboardServiceTests
 
         var dashboard = await fixture.Service.CreateDashboardAsync(
             fixture.TenantId,
-            new CreateDashboardRequest("Delivery", null, "Delivery", "Bar", "All", "AllIssues", [], true, [], [project.Id]));
+            new CreateDashboardRequest(null, "Delivery", null, "Delivery", "Bar", "All", "AllIssues", [], true, [], [project.Id]));
 
         var metrics = await fixture.Service.GetDashboardMetricsAsync(dashboard.Id);
 
@@ -341,13 +376,14 @@ public sealed class DashboardServiceTests
     {
         public Guid TenantId { get; } = Guid.NewGuid();
         public FakeDashboardRepository Dashboards { get; } = new();
+        public FakeSubDashboardRepository SubDashboards { get; } = new();
         public FakeFolderRepository Folders { get; } = new();
         public FakeIssueRepository Issues { get; } = new();
         public FakeCommitActivityRepository Commits { get; } = new();
         public FakeRepositoryRepository Repositories { get; } = new();
         public FakeProjectRepository Projects { get; } = new();
 
-        public IDashboardService Service => new DashboardService(Dashboards, Folders, Issues, Commits, Repositories, Projects);
+        public IDashboardService Service => new DashboardService(Dashboards, SubDashboards, Folders, Issues, Commits, Repositories, Projects);
 
         public Repository AddRepository(string fullName)
         {
@@ -381,6 +417,23 @@ public sealed class DashboardServiceTests
             Projects.Items.Add(project);
             return project;
         }
+
+        public SubDashboard AddSubDashboard(string name, bool isSystemDefault = false)
+        {
+            var subDashboard = new SubDashboard
+            {
+                Id = Guid.NewGuid(),
+                TenantId = TenantId,
+                Name = name,
+                SortOrder = SubDashboards.Items.Count,
+                IsSystemDefault = isSystemDefault,
+                CreatedAt = DateTimeOffset.UtcNow,
+                UpdatedAt = DateTimeOffset.UtcNow,
+            };
+
+            SubDashboards.Items.Add(subDashboard);
+            return subDashboard;
+        }
     }
 
     private sealed class FakeDashboardRepository : IDashboardRepository
@@ -390,8 +443,8 @@ public sealed class DashboardServiceTests
         public Task<Dashboard?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
             => Task.FromResult(_items.FirstOrDefault(x => x.Id == id));
 
-        public Task<IReadOnlyList<Dashboard>> ListByTenantAsync(Guid tenantId, CancellationToken cancellationToken = default)
-            => Task.FromResult<IReadOnlyList<Dashboard>>(_items.Where(x => x.TenantId == tenantId).ToList());
+        public Task<IReadOnlyList<Dashboard>> ListByTenantAsync(Guid tenantId, Guid? subDashboardId = null, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<Dashboard>>(_items.Where(x => x.TenantId == tenantId && (!subDashboardId.HasValue || x.SubDashboardId == subDashboardId.Value)).ToList());
 
         public Task AddAsync(Dashboard dashboard, CancellationToken cancellationToken = default)
         {
@@ -405,6 +458,38 @@ public sealed class DashboardServiceTests
         public Task DeleteAsync(Guid dashboardId, CancellationToken cancellationToken = default)
         {
             _items.RemoveAll(x => x.Id == dashboardId);
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class FakeSubDashboardRepository : ISubDashboardRepository
+    {
+        public List<SubDashboard> Items { get; } = [];
+
+        public Task<SubDashboard?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+            => Task.FromResult(Items.FirstOrDefault(x => x.Id == id));
+
+        public Task<SubDashboard?> GetSystemDefaultAsync(Guid tenantId, CancellationToken cancellationToken = default)
+            => Task.FromResult(Items.FirstOrDefault(x => x.TenantId == tenantId && x.IsSystemDefault));
+
+        public Task<IReadOnlyList<SubDashboard>> ListByTenantAsync(Guid tenantId, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<SubDashboard>>(Items.Where(x => x.TenantId == tenantId).OrderBy(x => x.SortOrder).ToList());
+
+        public Task<int> GetNextSortOrderAsync(Guid tenantId, CancellationToken cancellationToken = default)
+            => Task.FromResult((Items.Where(x => x.TenantId == tenantId).Select(x => (int?)x.SortOrder).Max() ?? 0) + 1);
+
+        public Task AddAsync(SubDashboard subDashboard, CancellationToken cancellationToken = default)
+        {
+            Items.Add(subDashboard);
+            return Task.CompletedTask;
+        }
+
+        public Task UpdateAsync(SubDashboard subDashboard, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+
+        public Task DeleteAsync(Guid subDashboardId, CancellationToken cancellationToken = default)
+        {
+            Items.RemoveAll(x => x.Id == subDashboardId);
             return Task.CompletedTask;
         }
     }

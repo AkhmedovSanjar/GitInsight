@@ -1,6 +1,7 @@
 namespace GitInsight.Application.DTOs;
 
 public sealed record CreateDashboardRequest(
+    Guid? SubDashboardId,
     string Name,
     string? Description,
     string DashboardType,
@@ -13,6 +14,7 @@ public sealed record CreateDashboardRequest(
     Guid[]? ProjectIds);
 
 public sealed record UpdateDashboardRequest(
+    Guid? SubDashboardId,
     string Name,
     string? Description,
     string DashboardType,
@@ -26,6 +28,7 @@ public sealed record UpdateDashboardRequest(
 
 public sealed record DashboardSummaryDto(
     Guid Id,
+    Guid SubDashboardId,
     string Name,
     string? Description,
     string DashboardType,
@@ -41,6 +44,7 @@ public sealed record DashboardSummaryDto(
 public sealed record DashboardFolderDto(Guid Id, string Name, string FolderType, int SortOrder, IReadOnlyList<DashboardFolderDto> Children);
 public sealed record DashboardDto(
     Guid Id,
+    Guid SubDashboardId,
     string Name,
     string? Description,
     string DashboardType,
@@ -54,6 +58,17 @@ public sealed record DashboardDto(
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
     IReadOnlyList<DashboardFolderDto> Folders);
+
+public sealed record CreateSubDashboardRequest(string Name);
+public sealed record UpdateSubDashboardRequest(string Name);
+public sealed record ReorderSubDashboardsRequest(Guid[] OrderedIds);
+public sealed record SubDashboardDto(
+    Guid Id,
+    string Name,
+    int SortOrder,
+    bool IsSystemDefault,
+    DateTimeOffset CreatedAt,
+    DateTimeOffset UpdatedAt);
 
 public sealed record DashboardIssueCountsDto(int Total, int Open, int Closed, int PullRequests);
 public sealed record DashboardIssueMatrixPeriodDto(

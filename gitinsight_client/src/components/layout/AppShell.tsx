@@ -15,7 +15,7 @@ import {
   CommandList,
   CommandShortcut,
 } from "@/components/ui/command";
-import { useDashboards, useRepositories } from "@/hooks/useGitInsight";
+import { useDashboards, useRepositories, useSubDashboards } from "@/hooks/useGitInsight";
 import { gitInsightApi } from "@/services/api/gitInsightApi";
 import type { SearchResultItem } from "@/services/api/types";
 import { GitBranch, LayoutDashboard, CircleDot, FolderKanban } from "lucide-react";
@@ -54,6 +54,7 @@ const AppShell = ({ children }: AppShellProps) => {
   const ThemeIcon = theme === "dark" ? Moon : theme === "light" ? Sun : Monitor;
   const repositoriesQuery = useRepositories();
   const dashboardsQuery = useDashboards();
+  const subDashboardsQuery = useSubDashboards();
 
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<SearchResultItem[]>([]);
@@ -97,7 +98,7 @@ const AppShell = ({ children }: AppShellProps) => {
     setSearchResults([]);
     switch (item.type) {
       case "repository": navigate("/repositories"); break;
-      case "dashboard": navigate(`/dashboards?active=${item.id}&board=${item.id}`); break;
+      case "dashboard": navigate(item.subDashboardId ? `/dashboards/${item.subDashboardId}?active=${item.id}&board=${item.id}` : `/dashboards?active=${item.id}&board=${item.id}`); break;
       case "issue": if (item.url) window.open(item.url, "_blank"); else navigate("/issues"); break;
       case "project": navigate("/projects"); break;
     }
@@ -126,14 +127,18 @@ const AppShell = ({ children }: AppShellProps) => {
     ],
     []
   );
+  const subDashboardNameById = useMemo(
+    () => new Map((subDashboardsQuery.data || []).map((item) => [item.id, item.name])),
+    [subDashboardsQuery.data]
+  );
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-[radial-gradient(circle_at_top,_hsl(var(--accent)/0.14),_transparent_34%),linear-gradient(180deg,_hsl(var(--background)),_hsl(var(--background)))]">
       <AppSidebar collapsed={collapsed} onToggle={() => setCollapsed(!collapsed)} />
 
-      <div className={cn("transition-all duration-200", collapsed ? "ml-16" : "ml-56")}>
-        <header className="h-14 border-b border-border flex items-center justify-between px-6 bg-background/80 backdrop-blur-sm sticky top-0 z-20">
-          <div className="flex items-center gap-2 flex-1 max-w-md">
+      <div className={cn("transition-all duration-200", collapsed ? "ml-16" : "ml-64")}>
+        <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-border/80 bg-background/78 px-5 backdrop-blur-xl lg:px-6">
+          <div className="flex max-w-xl flex-1 items-center gap-2">
             <Search className="h-4 w-4 text-muted-foreground" />
             <input
               type="text"
@@ -199,7 +204,7 @@ const AppShell = ({ children }: AppShellProps) => {
           </div>
         </header>
 
-        <main className="p-6">{children}</main>
+        <main className="mx-auto w-full max-w-[1760px] px-5 py-6 lg:px-6">{children}</main>
       </div>
 
       <Dialog open={showShortcuts} onOpenChange={setShowShortcuts}>
@@ -293,10 +298,13 @@ const AppShell = ({ children }: AppShellProps) => {
                   <CommandItem
                     key={dashboard.id}
                     value={`${dashboard.name} dashboard`}
-                    onSelect={() => { setOpenSearch(false); navigate(`/dashboards?active=${dashboard.id}&board=${dashboard.id}`); }}
+                    onSelect={() => { setOpenSearch(false); navigate(`/dashboards/${dashboard.subDashboardId}?active=${dashboard.id}&board=${dashboard.id}`); }}
                   >
                     <LayoutDashboard className="h-3.5 w-3.5 mr-2 text-muted-foreground" />
-                    {dashboard.name}
+                    <div className="flex-1 min-w-0">
+                      <div className="truncate">{dashboard.name}</div>
+                      <div className="truncate text-xs text-muted-foreground">{subDashboardNameById.get(dashboard.subDashboardId) || "SubDashboard"}</div>
+                    </div>
                     <CommandShortcut>dashboard</CommandShortcut>
                   </CommandItem>
                 ))}

@@ -41,8 +41,21 @@ public sealed class IntelligenceController(
         => Ok(await intelligenceService.GetPriorityScoresAsync(repoId, cancellationToken));
 
     [HttpGet("anomalies")]
-    public async Task<IActionResult> Anomalies([FromQuery] DateTime from, [FromQuery] DateTime to, CancellationToken cancellationToken)
-        => Ok(await intelligenceService.DetectAnomaliesAsync(tenantContext.TenantId, from, to, cancellationToken));
+    public async Task<IActionResult> Anomalies([FromQuery] DateTime from, [FromQuery] DateTime to, [FromQuery] string? repositoryIds = null, CancellationToken cancellationToken = default)
+    {
+        var parsedRepositoryIds = (repositoryIds ?? string.Empty)
+            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(value => Guid.TryParse(value, out var id) ? id : Guid.Empty)
+            .Where(id => id != Guid.Empty)
+            .ToArray();
+
+        return Ok(await intelligenceService.DetectAnomaliesAsync(
+            tenantContext.TenantId,
+            from,
+            to,
+            parsedRepositoryIds,
+            cancellationToken));
+    }
 
     [HttpGet("predict/{milestoneId:guid}")]
     public async Task<IActionResult> Predict(Guid milestoneId, CancellationToken cancellationToken)

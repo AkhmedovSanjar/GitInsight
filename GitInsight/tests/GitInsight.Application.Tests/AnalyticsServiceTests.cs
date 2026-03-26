@@ -118,7 +118,7 @@ public sealed class AnalyticsServiceTests
         public Task<Dashboard?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
             => Task.FromResult<Dashboard?>(null);
 
-        public Task<IReadOnlyList<Dashboard>> ListByTenantAsync(Guid tenantId, CancellationToken cancellationToken = default)
+        public Task<IReadOnlyList<Dashboard>> ListByTenantAsync(Guid tenantId, Guid? subDashboardId = null, CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyList<Dashboard>>([]);
 
         public Task AddAsync(Dashboard dashboard, CancellationToken cancellationToken = default)

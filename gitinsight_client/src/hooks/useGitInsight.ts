@@ -1,6 +1,7 @@
 import { useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { gitInsightApi } from "@/services/api/gitInsightApi";
+import type { SubDashboardDto } from "@/services/api/types";
 import { useAuthStore } from "@/store/useAuthStore";
 import { useAppConfigStore } from "@/store/useAppConfigStore";
 
@@ -11,6 +12,20 @@ function useDataScopeKey() {
   const isPlatformAdmin = useAuthStore((s) => s.isPlatformAdmin);
 
   return [apiBaseUrl, tenantId, authTenantId, isPlatformAdmin] as const;
+}
+
+function sortSubDashboards(items: SubDashboardDto[]) {
+  return [...items].sort((left, right) => {
+    if (left.isSystemDefault !== right.isSystemDefault) {
+      return left.isSystemDefault ? -1 : 1;
+    }
+
+    if (left.sortOrder !== right.sortOrder) {
+      return left.sortOrder - right.sortOrder;
+    }
+
+    return left.createdAt.localeCompare(right.createdAt);
+  });
 }
 
 export function useRegister() {
@@ -32,11 +47,68 @@ export function useLogin() {
   });
 }
 
-export function useDashboards() {
+export function useSubDashboards() {
   const scopeKey = useDataScopeKey();
   return useQuery({
-    queryKey: ["dashboards", ...scopeKey],
-    queryFn: gitInsightApi.listDashboards,
+    queryKey: ["subdashboards", ...scopeKey],
+    queryFn: gitInsightApi.listSubDashboards,
+  });
+}
+
+export function useCreateSubDashboard() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { name: string }) => gitInsightApi.createSubDashboard(payload),
+    onSuccess: async (created) => {
+      queryClient.setQueriesData<SubDashboardDto[]>({ queryKey: ["subdashboards"] }, (current) =>
+        sortSubDashboards([...(current || []).filter((item) => item.id !== created.id), created])
+      );
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["subdashboards"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboards"] }),
+      ]);
+    },
+  });
+}
+
+export function useUpdateSubDashboard() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { subDashboardId: string; name: string }) =>
+      gitInsightApi.updateSubDashboard(payload.subDashboardId, { name: payload.name }),
+    onSuccess: async (updated) => {
+      queryClient.setQueriesData<SubDashboardDto[]>({ queryKey: ["subdashboards"] }, (current) =>
+        current ? sortSubDashboards(current.map((item) => item.id === updated.id ? updated : item)) : current
+      );
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["subdashboards"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboards"] }),
+      ]);
+    },
+  });
+}
+
+export function useDeleteSubDashboard() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (subDashboardId: string) => gitInsightApi.deleteSubDashboard(subDashboardId),
+    onSuccess: async (_result, subDashboardId) => {
+      queryClient.setQueriesData<SubDashboardDto[]>({ queryKey: ["subdashboards"] }, (current) =>
+        current ? current.filter((item) => item.id !== subDashboardId) : current
+      );
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["subdashboards"] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboards"] }),
+      ]);
+    },
+  });
+}
+
+export function useDashboards(subDashboardId?: string) {
+  const scopeKey = useDataScopeKey();
+  return useQuery({
+    queryKey: ["dashboards", subDashboardId || "all", ...scopeKey],
+    queryFn: () => gitInsightApi.listDashboards(subDashboardId),
   });
 }
 
@@ -45,6 +117,7 @@ export function useCreateDashboard() {
 
   return useMutation({
     mutationFn: (payload: {
+      subDashboardId?: string;
       name: string;
       description?: string;
       dashboardType: string;
@@ -57,7 +130,10 @@ export function useCreateDashboard() {
       projectIds: string[];
     }) => gitInsightApi.createDashboard(payload),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["dashboards"] });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["dashboards"] }),
+        queryClient.invalidateQueries({ queryKey: ["subdashboards"] }),
+      ]);
     },
   });
 }
@@ -87,6 +163,7 @@ export function useUpdateDashboard() {
   return useMutation({
     mutationFn: (payload: {
       dashboardId: string;
+      subDashboardId?: string;
       name: string;
       description?: string;
       dashboardType: string;
@@ -104,6 +181,7 @@ export function useUpdateDashboard() {
         queryClient.invalidateQueries({ queryKey: ["dashboards"] }),
         queryClient.invalidateQueries({ queryKey: ["dashboard", variables.dashboardId] }),
         queryClient.invalidateQueries({ queryKey: ["dashboardMetrics", variables.dashboardId] }),
+        queryClient.invalidateQueries({ queryKey: ["subdashboards"] }),
       ]);
     },
   });
@@ -133,6 +211,7 @@ export function useDeleteDashboard() {
         queryClient.invalidateQueries({ queryKey: ["dashboards"] }),
         queryClient.invalidateQueries({ queryKey: ["dashboard"] }),
         queryClient.invalidateQueries({ queryKey: ["dashboardMetrics"] }),
+        queryClient.invalidateQueries({ queryKey: ["subdashboards"] }),
       ]);
     },
   });

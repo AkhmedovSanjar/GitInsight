@@ -167,6 +167,9 @@ namespace GitInsight.Infrastructure.Data.Migrations
                     b.Property<bool>("ShowContributors")
                         .HasColumnType("boolean");
 
+                    b.Property<Guid>("SubDashboardId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
 
@@ -175,7 +178,11 @@ namespace GitInsight.Infrastructure.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("SubDashboardId");
+
                     b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "SubDashboardId");
 
                     b.ToTable("Dashboards");
                 });
@@ -462,6 +469,43 @@ namespace GitInsight.Infrastructure.Data.Migrations
                     b.ToTable("Repositories");
                 });
 
+            modelBuilder.Entity("GitInsight.Domain.Entities.SubDashboard", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsSystemDefault")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "SortOrder");
+
+                    b.ToTable("SubDashboards");
+                });
+
             modelBuilder.Entity("GitInsight.Domain.Entities.SyncJob", b =>
                 {
                     b.Property<Guid>("Id")
@@ -594,6 +638,17 @@ namespace GitInsight.Infrastructure.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Repository");
+                });
+
+            modelBuilder.Entity("GitInsight.Domain.Entities.Dashboard", b =>
+                {
+                    b.HasOne("GitInsight.Domain.Entities.SubDashboard", "SubDashboard")
+                        .WithMany("Dashboards")
+                        .HasForeignKey("SubDashboardId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("SubDashboard");
                 });
 
             modelBuilder.Entity("GitInsight.Domain.Entities.DashboardFolder", b =>
@@ -736,6 +791,11 @@ namespace GitInsight.Infrastructure.Data.Migrations
                     b.Navigation("Labels");
 
                     b.Navigation("Milestones");
+                });
+
+            modelBuilder.Entity("GitInsight.Domain.Entities.SubDashboard", b =>
+                {
+                    b.Navigation("Dashboards");
                 });
 #pragma warning restore 612, 618
         }

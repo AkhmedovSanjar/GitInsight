@@ -16,6 +16,7 @@ public sealed class GitInsightDbContext(DbContextOptions<GitInsightDbContext> op
     public DbSet<CommitActivity> CommitActivities => Set<CommitActivity>();
     public DbSet<Milestone> Milestones => Set<Milestone>();
     public DbSet<GitHubProject> GitHubProjects => Set<GitHubProject>();
+    public DbSet<SubDashboard> SubDashboards => Set<SubDashboard>();
     public DbSet<Dashboard> Dashboards => Set<Dashboard>();
     public DbSet<DashboardFolder> DashboardFolders => Set<DashboardFolder>();
     public DbSet<SyncJob> SyncJobs => Set<SyncJob>();
@@ -33,6 +34,7 @@ public sealed class GitInsightDbContext(DbContextOptions<GitInsightDbContext> op
         modelBuilder.Entity<CommitActivity>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
         modelBuilder.Entity<Milestone>().HasQueryFilter(x => _tenantId == Guid.Empty || x.Repository!.TenantId == _tenantId);
         modelBuilder.Entity<GitHubProject>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
+        modelBuilder.Entity<SubDashboard>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
         modelBuilder.Entity<Dashboard>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
         modelBuilder.Entity<DashboardFolder>().HasQueryFilter(x => _tenantId == Guid.Empty || x.Dashboard!.TenantId == _tenantId);
         modelBuilder.Entity<SyncJob>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);

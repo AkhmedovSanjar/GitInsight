@@ -1,5 +1,6 @@
 export interface DashboardSummaryDto {
   id: string;
+  subDashboardId: string;
   name: string;
   description?: string | null;
   dashboardType: string;
@@ -15,6 +16,7 @@ export interface DashboardSummaryDto {
 
 export interface DashboardDto {
   id: string;
+  subDashboardId: string;
   name: string;
   description?: string | null;
   dashboardType: string;
@@ -25,6 +27,24 @@ export interface DashboardDto {
   showContributors: boolean;
   repositoryIds: string[];
   projectIds: string[];
+  createdAt: string;
+  updatedAt: string;
+  folders?: DashboardFolderDto[];
+}
+
+export interface DashboardFolderDto {
+  id: string;
+  name: string;
+  folderType: string;
+  sortOrder: number;
+  children: DashboardFolderDto[];
+}
+
+export interface SubDashboardDto {
+  id: string;
+  name: string;
+  sortOrder: number;
+  isSystemDefault: boolean;
   createdAt: string;
   updatedAt: string;
 }
@@ -205,6 +225,7 @@ export interface SearchResultItem {
   title: string;
   subtitle?: string | null;
   url?: string | null;
+  subDashboardId?: string | null;
 }
 
 export interface ProjectDto {

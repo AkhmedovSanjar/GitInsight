@@ -20,6 +20,7 @@ import type {
   VelocityDataPoint,
   WorkloadDto,
   SearchResultItem,
+  SubDashboardDto,
   PriorityScoreDto,
   AnomalyAlertDto,
   LabelSuggestionDto,
@@ -27,8 +28,31 @@ import type {
 } from "@/services/api/types";
 
 export const gitInsightApi = {
-  listDashboards: () => apiRequest<DashboardSummaryDto[]>("/api/dashboards"),
+  listSubDashboards: () => apiRequest<SubDashboardDto[]>("/api/subdashboards"),
+  createSubDashboard: (payload: { name: string }) =>
+    apiRequest<SubDashboardDto>("/api/subdashboards", {
+      method: "POST",
+      body: payload,
+    }),
+  updateSubDashboard: (subDashboardId: string, payload: { name: string }) =>
+    apiRequest<SubDashboardDto>(`/api/subdashboards/${subDashboardId}`, {
+      method: "PUT",
+      body: payload,
+    }),
+  deleteSubDashboard: (subDashboardId: string) =>
+    apiRequest<void>(`/api/subdashboards/${subDashboardId}`, {
+      method: "DELETE",
+    }),
+  reorderSubDashboards: (orderedIds: string[]) =>
+    apiRequest<SubDashboardDto[]>("/api/subdashboards/reorder", {
+      method: "PUT",
+      body: { orderedIds },
+    }),
+  listDashboards: (subDashboardId?: string) => apiRequest<DashboardSummaryDto[]>("/api/dashboards", {
+    query: { subDashboardId },
+  }),
   createDashboard: (payload: {
+    subDashboardId?: string;
     name: string;
     description?: string;
     dashboardType: string;
@@ -43,6 +67,7 @@ export const gitInsightApi = {
     apiRequest<DashboardSummaryDto>("/api/dashboards", {
       method: "POST",
       body: {
+        subDashboardId: payload.subDashboardId ?? null,
         name: payload.name,
         description: payload.description ?? null,
         dashboardType: payload.dashboardType,
@@ -58,6 +83,7 @@ export const gitInsightApi = {
   getDashboardById: (dashboardId: string) =>
     apiRequest<DashboardDto>(`/api/dashboards/${dashboardId}`),
   updateDashboard: (dashboardId: string, payload: {
+    subDashboardId?: string;
     name: string;
     description?: string;
     dashboardType: string;
@@ -72,6 +98,7 @@ export const gitInsightApi = {
     apiRequest<DashboardDto>(`/api/dashboards/${dashboardId}`, {
       method: "PUT",
       body: {
+        subDashboardId: payload.subDashboardId ?? null,
         name: payload.name,
         description: payload.description ?? null,
         dashboardType: payload.dashboardType,

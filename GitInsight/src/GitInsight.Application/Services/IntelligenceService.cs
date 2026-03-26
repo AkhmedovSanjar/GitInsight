@@ -57,9 +57,19 @@ public sealed class IntelligenceService(
         return scores.OrderByDescending(s => s.Score).ToList();
     }
 
-    public async Task<IReadOnlyList<AnomalyAlertDto>> DetectAnomaliesAsync(Guid tenantId, DateTime from, DateTime to, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<AnomalyAlertDto>> DetectAnomaliesAsync(Guid tenantId, DateTime from, DateTime to, IReadOnlyCollection<Guid>? repositoryIds = null, CancellationToken cancellationToken = default)
     {
+        var allowedRepositoryIds = repositoryIds?
+            .Where(id => id != Guid.Empty)
+            .Distinct()
+            .ToHashSet() ?? [];
+
         var repos = await repositories.ListByTenantAsync(tenantId, cancellationToken);
+        if (allowedRepositoryIds.Count > 0)
+        {
+            repos = repos.Where(repo => allowedRepositoryIds.Contains(repo.Id)).ToList();
+        }
+
         var repoIds = repos.Select(r => r.Id).ToArray();
         if (repoIds.Length == 0) return [];
 

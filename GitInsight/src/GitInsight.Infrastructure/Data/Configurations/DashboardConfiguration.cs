@@ -11,6 +11,7 @@ public sealed class DashboardConfiguration : IEntityTypeConfiguration<Dashboard>
     {
         builder.HasKey(x => x.Id);
         builder.HasIndex(x => x.TenantId);
+        builder.HasIndex(x => new { x.TenantId, x.SubDashboardId });
         builder.Property(x => x.DashboardType).HasMaxLength(100).HasDefaultValue("Overview");
         builder.Property(x => x.ChartType).HasMaxLength(50).HasDefaultValue("Bar");
         builder.Property(x => x.IssueType).HasMaxLength(100).HasDefaultValue("All");
@@ -18,5 +19,9 @@ public sealed class DashboardConfiguration : IEntityTypeConfiguration<Dashboard>
         builder.Property(x => x.LabelIds).HasDefaultValue(Array.Empty<string>());
         builder.Property(x => x.RepositoryIds).HasDefaultValue(Array.Empty<string>());
         builder.Property(x => x.ProjectIds).HasDefaultValue(Array.Empty<string>());
+        builder.HasOne(x => x.SubDashboard)
+            .WithMany(x => x.Dashboards)
+            .HasForeignKey(x => x.SubDashboardId)
+            .OnDelete(DeleteBehavior.Cascade);
     }
 }

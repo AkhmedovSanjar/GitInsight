@@ -10,8 +10,11 @@ public sealed class EfDashboardRepository(GitInsightDbContext db) : IDashboardRe
     public async Task<Dashboard?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
         => await db.Dashboards.Include(x => x.Folders).FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 
-    public async Task<IReadOnlyList<Dashboard>> ListByTenantAsync(Guid tenantId, CancellationToken cancellationToken = default)
-        => await db.Dashboards.Where(x => x.TenantId == tenantId).OrderByDescending(x => x.UpdatedAt).ToListAsync(cancellationToken);
+    public async Task<IReadOnlyList<Dashboard>> ListByTenantAsync(Guid tenantId, Guid? subDashboardId = null, CancellationToken cancellationToken = default)
+        => await db.Dashboards
+            .Where(x => x.TenantId == tenantId && (!subDashboardId.HasValue || x.SubDashboardId == subDashboardId.Value))
+            .OrderByDescending(x => x.UpdatedAt)
+            .ToListAsync(cancellationToken);
 
     public async Task AddAsync(Dashboard dashboard, CancellationToken cancellationToken = default)
     {

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQueries } from "@tanstack/react-query";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart, PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ResponsiveContainer, Tooltip as RechartsTooltip, XAxis, YAxis } from "recharts";
 import GridLayout, { WidthProvider, type Layout } from "react-grid-layout";
@@ -11,7 +11,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { cn } from "@/lib/utils";
 import { useAppConfigStore } from "@/store/useAppConfigStore";
 import { gitInsightApi } from "@/services/api/gitInsightApi";
-import { useCreateDashboard, useDashboard, useDashboards, useDeleteDashboard, useLabels, useProjects, useRepositories, useUpdateDashboard } from "@/hooks/useGitInsight";
+import { useCreateDashboard, useDashboard, useDashboards, useDeleteDashboard, useDeleteSubDashboard, useLabels, useProjects, useRepositories, useSubDashboards, useUpdateDashboard, useUpdateSubDashboard } from "@/hooks/useGitInsight";
 import { buildDashboardStatItems, buildDashboardTitle, buildIssueTimeSeriesSummary, buildLinesAddedSeries, chartTypeOptions, clampTileLayout, dashboardTypeOptions, getChartOption, getInitialSelection, getIssueListScrollClasses, getIssueTypeOption, getScopedItems, getVisibleDashboardControls, isIssueTimeSeriesChart, issueTypeOptions, labelFilterModeOptions, mergeVisibleDashboardOrder, normalizeDashboardLayouts, normalizeDashboardRanges, packDashboardLayouts, type DashboardDateRange, type DashboardRangePreset, type DashboardTileLayout } from "@/pages/dashboards/dashboardUtils";
 import "react-grid-layout/css/styles.css";
 import "react-resizable/css/styles.css";
@@ -28,8 +28,21 @@ type LabelFilterMode = "AllIssues" | "AllLabels" | "AnySelectedLabel" | "OnlySel
 const RANGE_KEY = "gitinsight.dashboardRanges.v2";
 const LAYOUT_KEY = "gitinsight.dashboardLayout.v2";
 const BOARD_KEY = "gitinsight.dashboardBoard.v2";
+const LAST_SUBDASHBOARD_KEY = "gitinsight.activeSubDashboard";
 const PIE = ["#14b8a6", "#3b82f6", "#f59e0b", "#22c55e", "#ef4444", "#8b5cf6", "#06b6d4", "#f97316"];
 const DashboardGridLayout = WidthProvider(GridLayout);
+
+function getScopedStorageKey(baseKey: string, subDashboardId: string) {
+  return `${baseKey}.${subDashboardId}`;
+}
+
+function dedupeIds(ids: string[]) {
+  return ids.filter((id, index) => ids.indexOf(id) === index);
+}
+
+function arraysEqual(left: string[], right: string[]) {
+  return left.length === right.length && left.every((value, index) => value === right[index]);
+}
 
 function getPresetRange(preset: Exclude<RangePreset, "custom">) {
   const now = new Date();
@@ -70,6 +83,15 @@ function getMatrixBarStyle(bugPercentage: number, total: number) {
   return `linear-gradient(90deg, rgba(20,184,166,0.9) 0%, rgba(20,184,166,0.9) ${taskStart}%, rgba(59,130,246,0.88) ${taskStart}%, rgba(59,130,246,0.88) 100%)`;
 }
 
+function getToolbarChipClass(active: boolean) {
+  return cn(
+    "rounded-full border px-3.5 transition-all",
+    active
+      ? "border-primary/35 bg-primary text-primary-foreground shadow-[0_10px_24px_-18px_hsl(var(--primary)/0.95)] hover:bg-primary/90 hover:text-primary-foreground"
+      : "border-border/70 bg-background/70 text-muted-foreground hover:border-primary/25 hover:bg-background hover:text-foreground"
+  );
+}
+
 function OptionGroup({ label, value, options, onChange, cols = "md:grid-cols-2" }: { label: string; value: string; options: Array<{ value: string; label: string; description: string }>; onChange: (value: string) => void; cols?: string }) {
   return (
     <div className="space-y-2">
@@ -95,10 +117,15 @@ function OptionGroup({ label, value, options, onChange, cols = "md:grid-cols-2" 
 }
 
 const Dashboards = () => {
+  const navigate = useNavigate();
+  const { subDashboardId = "" } = useParams<{ subDashboardId: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const [mode, setMode] = useState<FormMode>(null);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [isRenameWorkspaceOpen, setIsRenameWorkspaceOpen] = useState(false);
+  const [workspaceName, setWorkspaceName] = useState("");
+  const [isDeleteWorkspaceOpen, setIsDeleteWorkspaceOpen] = useState(false);
   const [dashboardType, setDashboardType] = useState("Overview");
   const [chartType, setChartType] = useState("Bar");
   const [issueType, setIssueType] = useState("All");
@@ -110,19 +137,25 @@ const Dashboards = () => {
   const [selectedProjectIds, setSelectedProjectIds] = useState<string[]>([]);
   const [repositoryFilter, setRepositoryFilter] = useState("");
   const [projectFilter, setProjectFilter] = useState("");
-  const [selectedDashboardId, setSelectedDashboardId] = useState<string>(() => searchParams.get("active") || readJson(BOARD_KEY, { activeId: "", boardIds: [], search: "" }).activeId || "");
-  const [selectedDashboardIds, setSelectedDashboardIds] = useState<string[]>(() => searchParams.get("board")?.split(",").filter(Boolean) || readJson(BOARD_KEY, { activeId: "", boardIds: [], search: "" }).boardIds || []);
-  const [dashboardSearch, setDashboardSearch] = useState(() => searchParams.get("q") || readJson(BOARD_KEY, { activeId: "", boardIds: [], search: "" }).search || "");
-  const [rangesByDashboard, setRangesByDashboard] = useState<Record<string, DateRange>>(() => readJson(RANGE_KEY, {}));
-  const [layoutByDashboard, setLayoutByDashboard] = useState<Record<string, TileLayout>>(() => readJson(LAYOUT_KEY, {}));
+  const scopedBoardKey = getScopedStorageKey(BOARD_KEY, subDashboardId || "unknown");
+  const scopedRangeKey = getScopedStorageKey(RANGE_KEY, subDashboardId || "unknown");
+  const scopedLayoutKey = getScopedStorageKey(LAYOUT_KEY, subDashboardId || "unknown");
+  const persistenceScopeKey = `${scopedBoardKey}|${scopedRangeKey}|${scopedLayoutKey}`;
+  const [selectedDashboardId, setSelectedDashboardId] = useState<string>("");
+  const [selectedDashboardIds, setSelectedDashboardIds] = useState<string[]>([]);
+  const [dashboardSearch, setDashboardSearch] = useState("");
+  const [rangesByDashboard, setRangesByDashboard] = useState<Record<string, DateRange>>({});
+  const [layoutByDashboard, setLayoutByDashboard] = useState<Record<string, TileLayout>>({});
   const [issueListModeByDashboard, setIssueListModeByDashboard] = useState<Record<string, IssueListMode>>({});
   const [issueListLabelByDashboard, setIssueListLabelByDashboard] = useState<Record<string, string>>({});
+  const [hydratedScopeKey, setHydratedScopeKey] = useState("");
   const [boardDensity, setBoardDensity] = useState<BoardDensity>("comfortable");
   const [dashboardSort, setDashboardSort] = useState<DashboardSort>("board");
   const [chartTypeFilter, setChartTypeFilter] = useState("all");
   const defaultRepositoryIds = useAppConfigStore((s) => s.defaultRepositoryIds);
   const defaultProjectIds = useAppConfigStore((s) => s.defaultProjectIds);
-  const dashboardsQuery = useDashboards();
+  const subDashboardsQuery = useSubDashboards();
+  const dashboardsQuery = useDashboards(subDashboardId);
   const repositoriesQuery = useRepositories();
   const projectsQuery = useProjects();
   const labelsQuery = useLabels();
@@ -130,13 +163,63 @@ const Dashboards = () => {
   const createDashboard = useCreateDashboard();
   const updateDashboard = useUpdateDashboard();
   const deleteDashboard = useDeleteDashboard();
+  const updateSubDashboard = useUpdateSubDashboard();
+  const deleteSubDashboard = useDeleteSubDashboard();
 
+  const subDashboards = subDashboardsQuery.data || [];
   const dashboards = dashboardsQuery.data || [];
   const repositories = repositoriesQuery.data || [];
   const projects = projectsQuery.data || [];
   const labels = labelsQuery.data || [];
   const selectedDashboard = selectedDashboardQuery.data;
   const defaultRange = getPresetRange("1y");
+  const searchParamsKey = searchParams.toString();
+  const activeSubDashboard = subDashboards.find((item) => item.id === subDashboardId);
+  const fallbackSubDashboard = subDashboards.find((item) => item.isSystemDefault) || subDashboards[0];
+  const isPersistenceHydrated = hydratedScopeKey === persistenceScopeKey;
+
+  useEffect(() => {
+    const stored = readJson(scopedBoardKey, { activeId: "", boardIds: [], search: "" });
+    const storedRanges = readJson<Record<string, DateRange>>(scopedRangeKey, {});
+    const storedLayouts = readJson<Record<string, TileLayout>>(scopedLayoutKey, {});
+
+    setHydratedScopeKey("");
+    const storedBoardIds = dedupeIds(searchParams.get("board")?.split(",").filter(Boolean) || stored.boardIds || []);
+    const nextActiveDashboardId = searchParams.get("active") || stored.activeId || "";
+    const nextDashboardSearch = searchParams.get("q") || stored.search || "";
+
+    setSelectedDashboardId((current) => current === nextActiveDashboardId ? current : nextActiveDashboardId);
+    setSelectedDashboardIds((current) => arraysEqual(current, storedBoardIds) ? current : storedBoardIds);
+    setDashboardSearch((current) => current === nextDashboardSearch ? current : nextDashboardSearch);
+    setRangesByDashboard(storedRanges);
+    setLayoutByDashboard(storedLayouts);
+    setHydratedScopeKey(persistenceScopeKey);
+  }, [persistenceScopeKey, scopedBoardKey, scopedLayoutKey, scopedRangeKey, searchParams, searchParamsKey, subDashboardId]);
+
+  useEffect(() => {
+    if (subDashboardsQuery.isLoading || subDashboardsQuery.isFetching) {
+      return;
+    }
+
+    if (!subDashboardId || !activeSubDashboard) {
+      if (fallbackSubDashboard) {
+        navigate(`/dashboards/${fallbackSubDashboard.id}`, { replace: true });
+      }
+      return;
+    }
+
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(LAST_SUBDASHBOARD_KEY, subDashboardId);
+    }
+  }, [activeSubDashboard, fallbackSubDashboard, navigate, subDashboardId, subDashboardsQuery.isFetching, subDashboardsQuery.isLoading]);
+
+  useEffect(() => {
+    if (!activeSubDashboard) {
+      return;
+    }
+
+    setWorkspaceName(activeSubDashboard.name);
+  }, [activeSubDashboard]);
 
   useEffect(() => {
     if (dashboards.length > 0 && (!selectedDashboardId || !dashboards.some((d) => d.id === selectedDashboardId))) {
@@ -148,40 +231,57 @@ const Dashboards = () => {
     if (dashboards.length === 0) return;
     setSelectedDashboardIds((current) => {
       const ids = dashboards.map((d) => d.id);
-      if (current.length === 0) return ids;
-      const kept = current.filter((id) => ids.includes(id));
+      const uniqueCurrent = dedupeIds(current);
+      if (uniqueCurrent.length === 0) return ids;
+      const kept = uniqueCurrent.filter((id) => ids.includes(id));
       return [...kept, ...ids.filter((id) => !kept.includes(id))];
     });
   }, [dashboards]);
 
   useEffect(() => {
+    if (!isPersistenceHydrated) {
+      return;
+    }
+
     const next = new URLSearchParams();
     if (selectedDashboardId) next.set("active", selectedDashboardId);
-    if (selectedDashboardIds.length) next.set("board", selectedDashboardIds.join(","));
+    const uniqueBoardIds = dedupeIds(selectedDashboardIds);
+    if (uniqueBoardIds.length) next.set("board", uniqueBoardIds.join(","));
     if (dashboardSearch.trim()) next.set("q", dashboardSearch.trim());
-    setSearchParams(next, { replace: true });
-  }, [dashboardSearch, selectedDashboardId, selectedDashboardIds, setSearchParams]);
-
-  useEffect(() => {
-    if (typeof window !== "undefined") {
-      window.localStorage.setItem(BOARD_KEY, JSON.stringify({ activeId: selectedDashboardId, boardIds: selectedDashboardIds, search: dashboardSearch }));
+    if (next.toString() !== searchParamsKey) {
+      setSearchParams(next, { replace: true });
     }
-  }, [dashboardSearch, selectedDashboardId, selectedDashboardIds]);
+  }, [dashboardSearch, isPersistenceHydrated, searchParamsKey, selectedDashboardId, selectedDashboardIds, setSearchParams]);
 
   useEffect(() => {
+    if (!isPersistenceHydrated) return;
+    if (typeof window !== "undefined") {
+      window.localStorage.setItem(scopedBoardKey, JSON.stringify({ activeId: selectedDashboardId, boardIds: dedupeIds(selectedDashboardIds), search: dashboardSearch }));
+    }
+  }, [dashboardSearch, isPersistenceHydrated, scopedBoardKey, selectedDashboardId, selectedDashboardIds]);
+
+  useEffect(() => {
+    if (!isPersistenceHydrated) return;
     if (dashboards.length === 0) return;
     const dashboardIds = dashboards.map((dashboard) => dashboard.id);
     setRangesByDashboard((current) => normalizeDashboardRanges(dashboardIds, current, { from: defaultRange.from, to: defaultRange.to, preset: "1y" }));
-  }, [dashboards, defaultRange.from, defaultRange.to]);
-
-  useEffect(() => { if (typeof window !== "undefined") window.localStorage.setItem(RANGE_KEY, JSON.stringify(rangesByDashboard)); }, [rangesByDashboard]);
+  }, [dashboards, defaultRange.from, defaultRange.to, isPersistenceHydrated]);
 
   useEffect(() => {
+    if (!isPersistenceHydrated) return;
+    if (typeof window !== "undefined") window.localStorage.setItem(scopedRangeKey, JSON.stringify(rangesByDashboard));
+  }, [isPersistenceHydrated, rangesByDashboard, scopedRangeKey]);
+
+  useEffect(() => {
+    if (!isPersistenceHydrated) return;
     if (dashboards.length === 0) return;
     setLayoutByDashboard((current) => normalizeDashboardLayouts(dashboards.map((dashboard) => dashboard.id), current));
-  }, [dashboards]);
+  }, [dashboards, isPersistenceHydrated]);
 
-  useEffect(() => { if (typeof window !== "undefined") window.localStorage.setItem(LAYOUT_KEY, JSON.stringify(layoutByDashboard)); }, [layoutByDashboard]);
+  useEffect(() => {
+    if (!isPersistenceHydrated) return;
+    if (typeof window !== "undefined") window.localStorage.setItem(scopedLayoutKey, JSON.stringify(layoutByDashboard));
+  }, [isPersistenceHydrated, layoutByDashboard, scopedLayoutKey]);
 
   useEffect(() => {
     if (mode === "edit" && selectedDashboard) {
@@ -213,7 +313,7 @@ const Dashboards = () => {
   const selectedDashboardsForBoard = useMemo(() => {
     const byId = new Map(dashboards.map((d) => [d.id, d]));
     const visible = new Set(visibleDashboards.map((d) => d.id));
-    return selectedDashboardIds.map((id) => byId.get(id)).filter((d): d is NonNullable<typeof d> => Boolean(d) && visible.has(d.id));
+    return dedupeIds(selectedDashboardIds).map((id) => byId.get(id)).filter((d): d is NonNullable<typeof d> => Boolean(d) && visible.has(d.id));
   }, [dashboards, selectedDashboardIds, visibleDashboards]);
 
   const createRepos = useMemo(() => getScopedItems(repositories, defaultRepositoryIds, "create"), [defaultRepositoryIds, repositories]);
@@ -253,6 +353,54 @@ const Dashboards = () => {
     setProjectFilter("");
   };
 
+  const handleDuplicateDashboard = async () => {
+    if (!selectedDashboardId) return;
+    const full = await gitInsightApi.getDashboardById(selectedDashboardId);
+    const duplicated = await createDashboard.mutateAsync({
+      subDashboardId: activeSubDashboard?.id || full.subDashboardId,
+      name: `${full.name} Copy`,
+      description: full.description || undefined,
+      dashboardType: full.dashboardType,
+      chartType: full.chartType,
+      issueType: full.issueType,
+      labelFilterMode: full.labelFilterMode || "AllIssues",
+      labelIds: full.labelIds || [],
+      showContributors: full.showContributors,
+      repositoryIds: full.repositoryIds,
+      projectIds: full.projectIds,
+    });
+    setSelectedDashboardIds((current) => dedupeIds([...current, duplicated.id]));
+    setSelectedDashboardId(duplicated.id);
+  };
+
+  const handleRenameWorkspace = async () => {
+    if (!activeSubDashboard || activeSubDashboard.isSystemDefault) {
+      setIsRenameWorkspaceOpen(false);
+      return;
+    }
+
+    await updateSubDashboard.mutateAsync({
+      subDashboardId: activeSubDashboard.id,
+      name: workspaceName.trim() || activeSubDashboard.name,
+    });
+    setIsRenameWorkspaceOpen(false);
+  };
+
+  const handleDeleteWorkspace = async () => {
+    if (!activeSubDashboard || activeSubDashboard.isSystemDefault) {
+      setIsDeleteWorkspaceOpen(false);
+      return;
+    }
+
+    await deleteSubDashboard.mutateAsync(activeSubDashboard.id);
+    setIsDeleteWorkspaceOpen(false);
+    if (fallbackSubDashboard && fallbackSubDashboard.id !== activeSubDashboard.id) {
+      navigate(`/dashboards/${fallbackSubDashboard.id}`, { replace: true });
+    } else {
+      navigate("/dashboards", { replace: true });
+    }
+  };
+
   const handleDashboardTypeChange = (value: string) => {
     setDashboardType(value);
     if (value === "Metrics" && chartType !== "IssueMatrix") {
@@ -288,26 +436,80 @@ const Dashboards = () => {
     ));
   };
 
+  if (!activeSubDashboard && subDashboardsQuery.isFetching) {
+    return (
+      <TooltipProvider delayDuration={120}>
+        <div className="rounded-[24px] border border-border/70 bg-card/70 px-4 py-10 text-center text-sm text-muted-foreground">
+          Preparing your dashboard workspace...
+        </div>
+      </TooltipProvider>
+    );
+  }
+
   return (
     <TooltipProvider delayDuration={120}>
-      <div className="animate-slide-in">
-        <div className="sticky top-14 z-10 mb-5 space-y-4 bg-background/95 pb-2 backdrop-blur supports-[backdrop-filter]:bg-background/85">
-          <div className="flex flex-col gap-4 rounded-[28px] border border-border/70 bg-card/75 p-5 shadow-sm lg:flex-row lg:items-end lg:justify-between">
-            <div className="max-w-2xl">
-              <h1 className="text-3xl font-semibold tracking-tight text-foreground">Dashboards</h1>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button size="sm" variant="outline" className="gap-1.5" disabled={!selectedDashboardId || createDashboard.isPending} onClick={async () => { if (!selectedDashboardId) return; const full = await gitInsightApi.getDashboardById(selectedDashboardId); const duplicated = await createDashboard.mutateAsync({ name: `${full.name} Copy`, description: full.description || undefined, dashboardType: full.dashboardType, chartType: full.chartType, issueType: full.issueType, labelFilterMode: full.labelFilterMode || "AllIssues", labelIds: full.labelIds || [], showContributors: full.showContributors, repositoryIds: full.repositoryIds, projectIds: full.projectIds }); setSelectedDashboardIds((current) => [...current, duplicated.id]); setSelectedDashboardId(duplicated.id); }}><Copy className="h-3.5 w-3.5" />Duplicate</Button>
-              <Button size="sm" variant="outline" className="gap-1.5" disabled={!selectedDashboardId} onClick={() => setMode("edit")}><Pencil className="h-3.5 w-3.5" />Edit</Button>
-              <Button size="sm" variant="outline" className="gap-1.5" disabled={!selectedDashboardId || deleteDashboard.isPending} onClick={async () => { if (!selectedDashboardId) return; const dashboard = dashboards.find((item) => item.id === selectedDashboardId); if (!dashboard || !window.confirm(`Delete dashboard '${dashboard.name}'?`)) return; await deleteDashboard.mutateAsync(selectedDashboardId); setSelectedDashboardIds((current) => current.filter((id) => id !== selectedDashboardId)); setSelectedDashboardId(""); }}><Trash2 className="h-3.5 w-3.5" />Delete</Button>
-              <Button size="sm" className="gap-1.5" onClick={startCreateDashboard}><Plus className="h-3.5 w-3.5" />New Dashboard</Button>
+      <div className="animate-slide-in space-y-6">
+        <div className="sticky top-14 z-10 space-y-4 bg-background/95 pb-2 backdrop-blur supports-[backdrop-filter]:bg-background/85">
+          <div className="rounded-[24px] border border-border/70 bg-card/78 px-4 py-4 shadow-sm sm:px-5">
+            <div className="flex flex-col gap-3.5 lg:flex-row lg:items-center lg:justify-between">
+              <div className="min-w-0">
+                <div className="text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground/90">Dashboards Workspace</div>
+                <div className="mt-1.5 flex flex-wrap items-center gap-2.5">
+                  <h1 className="text-[1.85rem] font-semibold leading-none tracking-tight text-foreground sm:text-[2rem]">{activeSubDashboard?.name || "Dashboards"}</h1>
+                  {activeSubDashboard?.isSystemDefault && <Badge variant="secondary" className="rounded-full px-2.5 py-0.5 text-[11px]">General</Badge>}
+                  <span className="inline-flex items-center rounded-full border border-border/70 bg-background/80 px-2.5 py-1 text-[11px] font-medium text-muted-foreground">
+                    {dashboards.length} dashboard{dashboards.length === 1 ? "" : "s"}
+                  </span>
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button size="sm" className="gap-1.5 shadow-sm" onClick={startCreateDashboard}>
+                  <Plus className="h-3.5 w-3.5" />
+                  New Dashboard
+                </Button>
+                <Button size="sm" variant="outline" className="gap-1.5 bg-background/75" disabled={!selectedDashboardId || createDashboard.isPending} onClick={handleDuplicateDashboard}>
+                  <Copy className="h-3.5 w-3.5" />
+                  Duplicate
+                </Button>
+                <Button size="sm" variant="outline" className="gap-1.5 bg-background/75" disabled={!selectedDashboardId} onClick={() => setMode("edit")}>
+                  <Pencil className="h-3.5 w-3.5" />
+                  Edit
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  className="gap-1.5 border-destructive/35 bg-background/75 text-destructive hover:border-destructive/55 hover:bg-destructive/10 hover:text-destructive"
+                  disabled={!selectedDashboardId || deleteDashboard.isPending}
+                  onClick={async () => {
+                    if (!selectedDashboardId) return;
+                    const dashboard = dashboards.find((item) => item.id === selectedDashboardId);
+                    if (!dashboard || !window.confirm(`Delete dashboard '${dashboard.name}'?`)) return;
+                    await deleteDashboard.mutateAsync(selectedDashboardId);
+                    setSelectedDashboardIds((current) => current.filter((id) => id !== selectedDashboardId));
+                    setSelectedDashboardId("");
+                  }}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  Delete
+                </Button>
+              </div>
             </div>
           </div>
-          <div className="grid gap-3 rounded-[24px] border border-border/70 bg-card/70 p-4 shadow-sm lg:grid-cols-[1.2fr_auto_auto_auto] lg:items-center">
-            <input value={dashboardSearch} onChange={(event) => setDashboardSearch(event.target.value)} placeholder="Search dashboards..." className="w-full rounded-2xl border border-border bg-background/80 px-4 py-2.5 text-sm text-foreground" />
-            <div className="flex flex-wrap gap-2">{["all", ...chartTypeOptions.map((option) => option.value)].map((value) => <Button key={value} size="sm" variant={chartTypeFilter.toLowerCase() === value.toLowerCase() ? "default" : "outline"} onClick={() => setChartTypeFilter(value)}>{value === "all" ? "All charts" : getChartOption(value).label}</Button>)}</div>
-            <div className="flex flex-wrap gap-2">{(["board", "name", "updated"] as const).map((value) => <Button key={value} size="sm" variant={dashboardSort === value ? "default" : "outline"} onClick={() => setDashboardSort(value)}>{value[0].toUpperCase() + value.slice(1)}</Button>)}</div>
-            <div className="flex flex-wrap gap-2">{(["compact", "comfortable", "spacious"] as const).map((value) => <Button key={value} size="sm" variant={boardDensity === value ? "default" : "outline"} onClick={() => setBoardDensity(value)}>{value[0].toUpperCase() + value.slice(1)}</Button>)}</div>
+          <div className="rounded-[20px] border border-border/65 bg-background/45 px-3 py-3">
+            <div className="mb-2 text-[10px] font-medium uppercase tracking-[0.18em] text-muted-foreground">Chart Type</div>
+            <div className="flex flex-wrap gap-1.5">
+              {["all", ...chartTypeOptions.map((option) => option.value)].map((value) => (
+                <Button
+                  key={value}
+                  size="sm"
+                  variant="outline"
+                  className={getToolbarChipClass(chartTypeFilter.toLowerCase() === value.toLowerCase())}
+                  onClick={() => setChartTypeFilter(value)}
+                >
+                  {value === "all" ? "All Charts" : getChartOption(value).label}
+                </Button>
+              ))}
+            </div>
           </div>
         </div>
 
@@ -345,7 +547,41 @@ const Dashboards = () => {
             </div>
             <DialogFooter>
               <Button size="sm" variant="outline" onClick={() => setMode(null)}>Cancel</Button>
-              <Button size="sm" disabled={!isFormValid || createDashboard.isPending || updateDashboard.isPending} onClick={async () => { const payload = { name: name.trim(), description: description.trim() || undefined, dashboardType, chartType, issueType: visibleControls.issueType ? issueType : "All", labelFilterMode: visibleControls.labelFilterMode ? labelFilterMode : "AllIssues", labelIds: visibleControls.labels ? selectedLabelIds : [], showContributors: visibleControls.contributors ? showContributors : false, repositoryIds: selectedRepositoryIds, projectIds: selectedProjectIds }; if (mode === "create") { const created = await createDashboard.mutateAsync(payload); setSelectedDashboardIds((current) => [...current, created.id]); setSelectedDashboardId(created.id); } else if (selectedDashboardId) await updateDashboard.mutateAsync({ dashboardId: selectedDashboardId, ...payload }); setMode(null); }}>{mode === "create" ? "Create Dashboard" : "Save Changes"}</Button>
+              <Button size="sm" disabled={!isFormValid || createDashboard.isPending || updateDashboard.isPending} onClick={async () => { const payload = { subDashboardId: activeSubDashboard?.id, name: name.trim(), description: description.trim() || undefined, dashboardType, chartType, issueType: visibleControls.issueType ? issueType : "All", labelFilterMode: visibleControls.labelFilterMode ? labelFilterMode : "AllIssues", labelIds: visibleControls.labels ? selectedLabelIds : [], showContributors: visibleControls.contributors ? showContributors : false, repositoryIds: selectedRepositoryIds, projectIds: selectedProjectIds }; if (mode === "create") { const created = await createDashboard.mutateAsync(payload); setSelectedDashboardIds((current) => dedupeIds([...current, created.id])); setSelectedDashboardId(created.id); } else if (selectedDashboardId) await updateDashboard.mutateAsync({ dashboardId: selectedDashboardId, ...payload }); setMode(null); }}>{mode === "create" ? "Create Dashboard" : "Save Changes"}</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={isRenameWorkspaceOpen} onOpenChange={setIsRenameWorkspaceOpen}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>Rename SubDashboard</DialogTitle>
+              <DialogDescription>Update the name that appears in the Dashboards menu and page header.</DialogDescription>
+            </DialogHeader>
+            <input
+              value={workspaceName}
+              onChange={(event) => setWorkspaceName(event.target.value)}
+              className="w-full rounded-xl border border-border bg-card px-3 py-2.5 text-sm text-foreground"
+              placeholder="Workspace name"
+            />
+            <DialogFooter>
+              <Button size="sm" variant="outline" onClick={() => setIsRenameWorkspaceOpen(false)}>Cancel</Button>
+              <Button size="sm" onClick={handleRenameWorkspace} disabled={updateSubDashboard.isPending}>Save Name</Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+
+        <Dialog open={isDeleteWorkspaceOpen} onOpenChange={setIsDeleteWorkspaceOpen}>
+          <DialogContent className="max-w-md">
+            <DialogHeader>
+              <DialogTitle>Delete SubDashboard</DialogTitle>
+              <DialogDescription>
+                This will permanently delete <strong>{activeSubDashboard?.name}</strong> and its {dashboards.length} dashboard{dashboards.length === 1 ? "" : "s"}.
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <Button size="sm" variant="outline" onClick={() => setIsDeleteWorkspaceOpen(false)}>Cancel</Button>
+              <Button size="sm" variant="destructive" onClick={handleDeleteWorkspace} disabled={deleteSubDashboard.isPending}>Delete Workspace</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -431,7 +667,7 @@ const Dashboards = () => {
                   </div>
                 </div>
                 <div className="mt-4 flex flex-wrap items-center gap-2 rounded-2xl border border-border/60 bg-background/55 px-3 py-2">
-                  <select value={dashboard.chartType || "Bar"} disabled={!detail || updateDashboard.isPending} onChange={async (event) => { event.stopPropagation(); if (!detail) return; const nextChartType = event.target.value; await updateDashboard.mutateAsync({ dashboardId: dashboard.id, name: detail.name, description: detail.description || undefined, dashboardType: nextChartType === "IssueMatrix" ? "Metrics" : detail.dashboardType, chartType: nextChartType, issueType: nextChartType === "IssueMatrix" ? "All" : detail.issueType, labelFilterMode: detail.labelFilterMode, labelIds: detail.labelIds || [], showContributors: nextChartType === "IssueMatrix" ? false : detail.showContributors, repositoryIds: detail.repositoryIds, projectIds: detail.projectIds }); }} className="rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground">{chartTypeOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
+                  <select value={dashboard.chartType || "Bar"} disabled={!detail || updateDashboard.isPending} onChange={async (event) => { event.stopPropagation(); if (!detail) return; const nextChartType = event.target.value; await updateDashboard.mutateAsync({ dashboardId: dashboard.id, subDashboardId: detail.subDashboardId, name: detail.name, description: detail.description || undefined, dashboardType: nextChartType === "IssueMatrix" ? "Metrics" : detail.dashboardType, chartType: nextChartType, issueType: nextChartType === "IssueMatrix" ? "All" : detail.issueType, labelFilterMode: detail.labelFilterMode, labelIds: detail.labelIds || [], showContributors: nextChartType === "IssueMatrix" ? false : detail.showContributors, repositoryIds: detail.repositoryIds, projectIds: detail.projectIds }); }} className="rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground">{chartTypeOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
                   {controls.issueList && <>
                     <select value={issueListModeByDashboard[dashboard.id] || "configured"} onChange={(event) => setIssueListModeByDashboard((current) => ({ ...current, [dashboard.id]: event.target.value as IssueListMode }))} className="rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground"><option value="configured">Dashboard labels</option><option value="all">All filtered issues</option></select>
                     <select value={issueListLabelByDashboard[dashboard.id] || ""} onChange={(event) => setIssueListLabelByDashboard((current) => ({ ...current, [dashboard.id]: event.target.value }))} className="rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground"><option value="">All labels</option>{labelOptions.map((label) => <option key={label.id} value={label.id}>{label.name}</option>)}</select>
@@ -444,9 +680,9 @@ const Dashboards = () => {
                 </div>
                 <div className="mt-4 flex flex-wrap gap-2">
                   {statItems.map((item) => (
-                    <div key={item.label} className="inline-flex items-center gap-2 rounded-full border border-border/70 bg-background/70 px-3 py-1.5">
-                      <span className="text-[10px] uppercase tracking-[0.16em] text-muted-foreground">{item.label}</span>
-                      <span className="text-sm font-semibold text-foreground">{item.value}</span>
+                    <div key={item.label} className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-background/70 px-2.5 py-1">
+                      <span className="text-[9px] uppercase tracking-[0.14em] text-muted-foreground">{item.label}</span>
+                      <span className="text-[12px] font-semibold text-foreground">{item.value}</span>
                     </div>
                   ))}
                 </div>
@@ -463,7 +699,7 @@ const Dashboards = () => {
             );
           })}
         </DashboardGridLayout>
-        {dashboards.length === 0 && !dashboardsQuery.isLoading && <div className="mt-6 rounded-[28px] border border-dashed border-border/80 bg-card/65 p-10 text-center"><div className="text-xl font-semibold text-foreground">No dashboards yet</div><div className="mt-2 text-sm text-muted-foreground">Create your first dashboard to start tracking issues, flow, or commit progress.</div><Button className="mt-5 gap-1.5" onClick={startCreateDashboard}><Plus className="h-3.5 w-3.5" />Create Dashboard</Button></div>}
+        {dashboards.length === 0 && !dashboardsQuery.isLoading && <div className="mt-6 rounded-[32px] border border-dashed border-border/80 bg-gradient-to-br from-card via-card/95 to-accent/20 p-10 text-center shadow-sm"><div className="text-xs font-medium uppercase tracking-[0.24em] text-muted-foreground">Empty Workspace</div><div className="mt-3 text-2xl font-semibold text-foreground">{activeSubDashboard?.name || "This SubDashboard"} is ready</div><div className="mt-2 text-sm leading-6 text-muted-foreground">Create a few dashboards here to keep related charts, issue flows, and commit metrics together in one focused view.</div><div className="mt-6 flex flex-wrap items-center justify-center gap-2"><Button className="gap-1.5" onClick={startCreateDashboard}><Plus className="h-3.5 w-3.5" />Create Dashboard</Button>{!activeSubDashboard?.isSystemDefault && <Button variant="outline" className="gap-1.5" onClick={() => setIsRenameWorkspaceOpen(true)}><Pencil className="h-3.5 w-3.5" />Rename SubDashboard</Button>}</div></div>}
         {selectedDashboardsForBoard.length === 0 && dashboards.length > 0 && !dashboardsQuery.isLoading && <div className="mt-6 rounded-[24px] border border-border/70 bg-card/70 px-4 py-8 text-center text-sm text-muted-foreground">No dashboards match the current search and chart filters.</div>}
         {(dashboardsQuery.isLoading || repositoriesQuery.isLoading || projectsQuery.isLoading) && <div className="mt-6 text-sm text-muted-foreground">Loading dashboard resources...</div>}
         {(dashboardsQuery.isError || repositoriesQuery.isError || projectsQuery.isError) && <div className="mt-6 text-sm text-destructive">Failed to load dashboard resources.</div>}

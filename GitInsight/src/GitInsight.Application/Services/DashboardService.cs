@@ -8,14 +8,18 @@ namespace GitInsight.Application.Services;
 
 public sealed class DashboardService(
     IDashboardRepository dashboards,
+    ISubDashboardRepository subDashboards,
     IDashboardFolderRepository folders,
     IIssueRepository issues,
     ICommitActivityRepository commitActivities,
     IRepositoryRepository repositories,
     IGitHubProjectRepository projects) : IDashboardService
 {
+    private const string DefaultSubDashboardName = "General";
+
     public async Task<DashboardDto> CreateDashboardAsync(Guid tenantId, CreateDashboardRequest request, CancellationToken cancellationToken = default)
     {
+        var subDashboardId = await ResolveCreateSubDashboardIdAsync(tenantId, request.SubDashboardId, cancellationToken);
         var repositoryIds = (request.RepositoryIds ?? [])
             .Where(x => x != Guid.Empty)
             .Distinct()
@@ -37,6 +41,7 @@ public sealed class DashboardService(
         {
             Id = Guid.NewGuid(),
             TenantId = tenantId,
+            SubDashboardId = subDashboardId,
             Name = request.Name,
             Description = request.Description,
             DashboardType = string.IsNullOrWhiteSpace(request.DashboardType) ? "Overview" : request.DashboardType,
@@ -62,6 +67,15 @@ public sealed class DashboardService(
         if (dashboard is null)
         {
             return null;
+        }
+
+        if (request.SubDashboardId.HasValue && request.SubDashboardId.Value != Guid.Empty)
+        {
+            var subDashboard = await subDashboards.GetByIdAsync(request.SubDashboardId.Value, cancellationToken);
+            if (subDashboard is not null && subDashboard.TenantId == dashboard.TenantId)
+            {
+                dashboard.SubDashboardId = subDashboard.Id;
+            }
         }
 
         dashboard.Name = request.Name;
@@ -134,11 +148,12 @@ public sealed class DashboardService(
         return ToDashboardDto(dashboard, roots);
     }
 
-    public async Task<IReadOnlyList<DashboardSummaryDto>> ListDashboardsAsync(Guid tenantId, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<DashboardSummaryDto>> ListDashboardsAsync(Guid tenantId, Guid? subDashboardId = null, CancellationToken cancellationToken = default)
     {
-        var results = await dashboards.ListByTenantAsync(tenantId, cancellationToken);
+        var results = await dashboards.ListByTenantAsync(tenantId, subDashboardId, cancellationToken);
         return results.Select(x => new DashboardSummaryDto(
             x.Id,
+            x.SubDashboardId,
             x.Name,
             x.Description,
             string.IsNullOrWhiteSpace(x.DashboardType) ? "Overview" : x.DashboardType,
@@ -301,6 +316,7 @@ public sealed class DashboardService(
 
         return new DashboardDto(
             dashboard.Id,
+            dashboard.SubDashboardId,
             dashboard.Name,
             dashboard.Description,
             string.IsNullOrWhiteSpace(dashboard.DashboardType) ? "Overview" : dashboard.DashboardType,
@@ -314,6 +330,43 @@ public sealed class DashboardService(
             dashboard.CreatedAt,
             dashboard.UpdatedAt,
             roots);
+    }
+
+    private async Task<Guid> ResolveCreateSubDashboardIdAsync(Guid tenantId, Guid? requestedSubDashboardId, CancellationToken cancellationToken)
+    {
+        var systemDefault = await EnsureDefaultSubDashboardAsync(tenantId, cancellationToken);
+        if (!requestedSubDashboardId.HasValue || requestedSubDashboardId.Value == Guid.Empty)
+        {
+            return systemDefault.Id;
+        }
+
+        var subDashboard = await subDashboards.GetByIdAsync(requestedSubDashboardId.Value, cancellationToken);
+        return subDashboard is not null && subDashboard.TenantId == tenantId
+            ? subDashboard.Id
+            : systemDefault.Id;
+    }
+
+    private async Task<SubDashboard> EnsureDefaultSubDashboardAsync(Guid tenantId, CancellationToken cancellationToken)
+    {
+        var systemDefault = await subDashboards.GetSystemDefaultAsync(tenantId, cancellationToken);
+        if (systemDefault is not null)
+        {
+            return systemDefault;
+        }
+
+        var subDashboard = new SubDashboard
+        {
+            Id = Guid.NewGuid(),
+            TenantId = tenantId,
+            Name = DefaultSubDashboardName,
+            SortOrder = 0,
+            IsSystemDefault = true,
+            CreatedAt = DateTimeOffset.UtcNow,
+            UpdatedAt = DateTimeOffset.UtcNow,
+        };
+
+        await subDashboards.AddAsync(subDashboard, cancellationToken);
+        return subDashboard;
     }
 
     private async Task<(IReadOnlyList<Guid> RepositoryIds, Guid[] ProjectIds)> ResolveScopeAsync(Dashboard dashboard, CancellationToken cancellationToken)

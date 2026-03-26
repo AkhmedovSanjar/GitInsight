@@ -14,7 +14,7 @@ public sealed class SearchController(
     IGitHubProjectRepository projects,
     ITenantContext tenantContext) : ControllerBase
 {
-    public sealed record SearchResultItem(string Type, string Id, string Title, string? Subtitle, string? Url);
+    public sealed record SearchResultItem(string Type, string Id, string Title, string? Subtitle, string? Url, string? SubDashboardId);
 
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<SearchResultItem>>> Search(
@@ -36,16 +36,17 @@ public sealed class SearchController(
         {
             results.Add(new SearchResultItem("repository", repo.Id.ToString(), repo.FullName,
                 $"{repo.Language ?? "Unknown"} · {repo.StarCount} stars",
-                $"https://github.com/{repo.FullName}"));
+                $"https://github.com/{repo.FullName}",
+                null));
         }
 
         // Search dashboards
-        var dashes = await dashboards.ListByTenantAsync(tenantId, cancellationToken);
+        var dashes = await dashboards.ListByTenantAsync(tenantId, cancellationToken: cancellationToken);
         foreach (var d in dashes.Where(d => d.Name.Contains(term, StringComparison.OrdinalIgnoreCase)
                                            || (d.Description ?? "").Contains(term, StringComparison.OrdinalIgnoreCase)).Take(5))
         {
             results.Add(new SearchResultItem("dashboard", d.Id.ToString(), d.Name,
-                d.Description, null));
+                d.Description, null, d.SubDashboardId.ToString()));
         }
 
         // Search issues across all repos
@@ -59,7 +60,8 @@ public sealed class SearchController(
                 var repoName = repos.FirstOrDefault(r => r.Id == issue.RepositoryId)?.FullName;
                 results.Add(new SearchResultItem("issue", issue.Id.ToString(), $"#{issue.Number} {issue.Title}",
                     $"{repoName} · {issue.AuthorLogin}",
-                    repoName != null ? $"https://github.com/{repoName}/issues/{issue.Number}" : null));
+                    repoName != null ? $"https://github.com/{repoName}/issues/{issue.Number}" : null,
+                    null));
             }
         }
 
@@ -68,7 +70,7 @@ public sealed class SearchController(
         foreach (var p in projs.Where(p => p.Title.Contains(term, StringComparison.OrdinalIgnoreCase)).Take(3))
         {
             results.Add(new SearchResultItem("project", p.Id.ToString(), p.Title,
-                p.Description, null));
+                p.Description, null, null));
         }
 
         return Ok(results.Take(limit).ToList());

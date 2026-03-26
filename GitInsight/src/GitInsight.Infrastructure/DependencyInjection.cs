@@ -28,6 +28,7 @@ public static class DependencyInjection
         services.AddScoped<ILabelRepository, EfLabelRepository>();
         services.AddScoped<ICommitActivityRepository, EfCommitActivityRepository>();
         services.AddScoped<IMilestoneRepository, EfMilestoneRepository>();
+        services.AddScoped<ISubDashboardRepository, EfSubDashboardRepository>();
         services.AddScoped<IDashboardRepository, EfDashboardRepository>();
         services.AddScoped<IDashboardFolderRepository, EfDashboardFolderRepository>();
         services.AddScoped<ISyncJobRepository, EfSyncJobRepository>();
@@ -55,6 +56,7 @@ public static class DependencyInjection
         });
 
         services.AddScoped<IDashboardService, DashboardService>();
+        services.AddScoped<ISubDashboardService, SubDashboardService>();
         services.AddScoped<IFolderEngineService, FolderEngineService>();
         services.AddScoped<ISyncService, SyncService>();
         services.AddScoped<ISyncExecutionService, SyncExecutionService>();

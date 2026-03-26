@@ -25,6 +25,19 @@ const chartTooltipStyle = {
   },
 };
 
+function formatChartDate(value: string) {
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) {
+    return value;
+  }
+
+  return parsed.toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+}
+
 function getPresetRange(preset: Exclude<RangePreset, "custom">): { from: string; to: string } {
   const now = new Date();
   const to = now.toISOString().slice(0, 10);
@@ -137,13 +150,12 @@ const Overview = () => {
   }, [defaultProjectIds]);
 
   const anomalyRepoIds = useMemo(() => {
-    const repoSet = new Set(selectedRepoIds);
-    for (const project of projects) {
-      if (!scopedProjectIds.includes(project.id)) continue;
-      if (project.repositoryId) repoSet.add(project.repositoryId);
+    if (defaultRepositoryIds.length > 0) {
+      return [...new Set(defaultRepositoryIds)];
     }
-    return Array.from(repoSet);
-  }, [projects, scopedProjectIds, selectedRepoIds]);
+
+    return [...new Set(selectedRepoIds)];
+  }, [defaultRepositoryIds, selectedRepoIds]);
 
   const anomaliesQuery = useQueries({
     queries: [{
@@ -153,10 +165,9 @@ const Overview = () => {
         to,
         {
           repositoryIds: anomalyRepoIds.length > 0 ? anomalyRepoIds : undefined,
-          projectIds: scopedProjectIds.length > 0 ? scopedProjectIds : undefined,
         },
       ),
-      enabled: anomalyRepoIds.length > 0 || scopedProjectIds.length > 0,
+      enabled: anomalyRepoIds.length > 0,
       retry: false,
     }],
   });
@@ -414,11 +425,18 @@ const Overview = () => {
           <ResponsiveContainer width="100%" height={320}>
             <LineChart data={velocity}>
               <CartesianGrid strokeDasharray="3 3" stroke="hsl(228 15% 18%)" />
-              <XAxis dataKey="date" tick={{ fontSize: 11, fill: "hsl(220 10% 55%)" }} axisLine={false} tickLine={false} />
+              <XAxis dataKey="date" tickFormatter={formatChartDate} tick={{ fontSize: 11, fill: "hsl(220 10% 55%)" }} axisLine={false} tickLine={false} />
               <YAxis tick={{ fontSize: 11, fill: "hsl(220 10% 55%)" }} axisLine={false} tickLine={false} />
-              <Tooltip {...chartTooltipStyle} />
-              <Line type="monotone" dataKey="issuesOpened" stroke="hsl(210 80% 55%)" strokeWidth={2.5} dot={{ fill: "hsl(210 80% 55%)", r: 3 }} />
-              <Line type="monotone" dataKey="issuesClosed" stroke="hsl(175 75% 42%)" strokeWidth={2.5} dot={{ fill: "hsl(175 75% 42%)", r: 3 }} />
+              <Tooltip
+                {...chartTooltipStyle}
+                labelFormatter={(value) => formatChartDate(String(value))}
+                formatter={(value, name) => [
+                  value,
+                  name === "issuesOpened" ? "Issues Opened" : name === "issuesClosed" ? "Issues Closed" : name,
+                ]}
+              />
+              <Line type="monotone" dataKey="issuesOpened" name="Issues Opened" stroke="hsl(210 80% 55%)" strokeWidth={2.5} dot={{ fill: "hsl(210 80% 55%)", r: 3 }} />
+              <Line type="monotone" dataKey="issuesClosed" name="Issues Closed" stroke="hsl(175 75% 42%)" strokeWidth={2.5} dot={{ fill: "hsl(175 75% 42%)", r: 3 }} />
             </LineChart>
           </ResponsiveContainer>
         </DataPanel>

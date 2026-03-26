@@ -105,20 +105,28 @@ if (usingFallbackEncryptionKey)
 var autoMigrate = app.Configuration.GetValue("Database:AutoMigrate", true);
 if (IsDatabaseEndpointReachable(connectionString, app.Logger))
 {
-    try
+    using var scope = app.Services.CreateScope();
+    var dbContext = scope.ServiceProvider.GetRequiredService<GitInsightDbContext>();
+    if (autoMigrate)
     {
-        using var scope = app.Services.CreateScope();
-        var dbContext = scope.ServiceProvider.GetRequiredService<GitInsightDbContext>();
-        if (autoMigrate)
+        try
         {
             dbContext.Database.Migrate();
         }
+        catch (Exception ex)
+        {
+            app.Logger.LogError(ex, "Automatic database migration failed. The API cannot safely start until the schema is updated.");
+            throw;
+        }
+    }
 
+    try
+    {
         await EnsurePlatformAdminAsync(scope.ServiceProvider, app.Configuration, app.Logger);
     }
     catch (Exception ex)
     {
-        app.Logger.LogWarning(ex, "Database bootstrap skipped because startup DB actions failed.");
+        app.Logger.LogWarning(ex, "Database bootstrap partially completed because seed admin setup failed.");
     }
 }
 

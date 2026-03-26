@@ -6,6 +6,7 @@ public sealed class Dashboard : ITenantScopedEntity
 {
     public Guid Id { get; set; }
     public Guid TenantId { get; set; }
+    public Guid SubDashboardId { get; set; }
     public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
     public string DashboardType { get; set; } = "Overview";
@@ -20,4 +21,5 @@ public sealed class Dashboard : ITenantScopedEntity
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 
     public ICollection<DashboardFolder> Folders { get; set; } = new List<DashboardFolder>();
+    public SubDashboard? SubDashboard { get; set; }
 }

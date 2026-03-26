@@ -15,6 +15,28 @@ import NotFound from "./pages/NotFound";
 import Login from "./pages/Login";
 import AdminPendingUsers from "./pages/AdminPendingUsers";
 import { useAuthStore } from "@/store/useAuthStore";
+import { useSubDashboards } from "@/hooks/useGitInsight";
+
+const LAST_SUBDASHBOARD_KEY = "gitinsight.activeSubDashboard";
+
+const DashboardsRedirect = () => {
+  const subDashboardsQuery = useSubDashboards();
+  const subDashboards = subDashboardsQuery.data || [];
+  const lastVisited = typeof window !== "undefined" ? window.localStorage.getItem(LAST_SUBDASHBOARD_KEY) : null;
+  const preferred = subDashboards.find((item) => item.id === lastVisited)
+    || subDashboards.find((item) => item.isSystemDefault)
+    || subDashboards[0];
+
+  if (subDashboardsQuery.isLoading) {
+    return <div className="text-sm text-muted-foreground">Loading dashboards...</div>;
+  }
+
+  if (!preferred) {
+    return <div className="text-sm text-muted-foreground">Preparing dashboard workspaces...</div>;
+  }
+
+  return <Navigate to={`/dashboards/${preferred.id}`} replace />;
+};
 
 const queryClient = new QueryClient();
 
@@ -32,7 +54,8 @@ const ProtectedLayout = () => {
     <AppShell>
       <Routes>
         <Route path="/" element={<Index />} />
-        <Route path="/dashboards" element={<Dashboards />} />
+        <Route path="/dashboards" element={<DashboardsRedirect />} />
+        <Route path="/dashboards/:subDashboardId" element={<Dashboards />} />
         <Route path="/repositories" element={<Repositories />} />
         <Route path="/projects" element={<Projects />} />
         <Route path="/issues" element={<Issues />} />

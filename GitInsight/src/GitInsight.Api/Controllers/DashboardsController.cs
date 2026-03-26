@@ -19,9 +19,9 @@ public sealed class DashboardsController(IDashboardService dashboards, ITenantCo
     }
 
     [HttpGet]
-    public async Task<ActionResult<IReadOnlyList<DashboardSummaryDto>>> List(CancellationToken cancellationToken)
+    public async Task<ActionResult<IReadOnlyList<DashboardSummaryDto>>> List([FromQuery] Guid? subDashboardId, CancellationToken cancellationToken)
     {
-        var items = await dashboards.ListDashboardsAsync(tenantContext.TenantId, cancellationToken);
+        var items = await dashboards.ListDashboardsAsync(tenantContext.TenantId, subDashboardId, cancellationToken);
         return Ok(items);
     }
 
