@@ -197,8 +197,8 @@ const AppSidebar = ({ collapsed, onToggle }: AppSidebarProps) => {
             </div>
 
             {dashboardsExpanded && (
-              <div className="space-y-1 px-1 pt-2">
-                {subDashboards.map((item) => {
+              <div className="space-y-0.5 px-1 pt-2">
+                {subDashboards.filter((item) => !item.isSystemDefault).map((item) => {
                   const isActive = currentSubDashboardId === item.id;
                   const isEditing = editingId === item.id;
 
@@ -244,7 +244,7 @@ const AppSidebar = ({ collapsed, onToggle }: AppSidebarProps) => {
                               }
                             }}
                             className={cn(
-                              "flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-2.5 py-2.5 text-sm transition-colors",
+                              "flex min-w-0 flex-1 items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-sm transition-colors",
                               isActive
                                 ? "text-foreground"
                                 : "text-sidebar-foreground hover:text-foreground"
@@ -253,20 +253,13 @@ const AppSidebar = ({ collapsed, onToggle }: AppSidebarProps) => {
                             <span
                               className={cn(
                                 "h-2.5 w-2.5 rounded-full flex-shrink-0",
-                                item.isSystemDefault
-                                  ? "bg-emerald-400 shadow-[0_0_0_4px_rgba(16,185,129,0.12)]"
-                                  : isActive
-                                    ? "bg-primary shadow-[0_0_0_4px_hsl(var(--primary)/0.12)]"
-                                    : "bg-muted-foreground/55"
+                                isActive
+                                  ? "bg-primary shadow-[0_0_0_4px_hsl(var(--primary)/0.12)]"
+                                  : "bg-muted-foreground/55"
                               )}
                             />
                             <div className="flex min-w-0 flex-1 items-center gap-2">
                               <span className="truncate font-medium">{item.name}</span>
-                              {item.isSystemDefault && (
-                                <span className="inline-flex items-center rounded-full border border-emerald-400/20 bg-emerald-400/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-300">
-                                  Default
-                                </span>
-                              )}
                             </div>
                           </RouterNavLink>
                           {!item.isSystemDefault && (
@@ -291,7 +284,7 @@ const AppSidebar = ({ collapsed, onToggle }: AppSidebarProps) => {
                   );
                 })}
 
-                {!subDashboardsQuery.isLoading && subDashboards.length === 0 && (
+                {!subDashboardsQuery.isLoading && subDashboards.filter((item) => !item.isSystemDefault).length === 0 && (
                   <div className="rounded-xl border border-dashed border-sidebar-border/80 bg-background/35 px-3 py-3 text-xs text-muted-foreground">
                     No workspaces yet. Use + to create one.
                   </div>

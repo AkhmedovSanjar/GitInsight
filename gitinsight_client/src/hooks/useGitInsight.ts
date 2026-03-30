@@ -181,6 +181,7 @@ export function useUpdateDashboard() {
         queryClient.invalidateQueries({ queryKey: ["dashboards"] }),
         queryClient.invalidateQueries({ queryKey: ["dashboard", variables.dashboardId] }),
         queryClient.invalidateQueries({ queryKey: ["dashboardMetrics", variables.dashboardId] }),
+        queryClient.invalidateQueries({ queryKey: ["dashboardBoardIssues", variables.dashboardId] }),
         queryClient.invalidateQueries({ queryKey: ["subdashboards"] }),
       ]);
     },

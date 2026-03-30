@@ -11,7 +11,13 @@ public sealed class GitHubRestClient(HttpClient httpClient) : IGitHubApiClient
         => SendAsync<UserResponse, GitHubUser>("/user", token, x => new GitHubUser(x.Id, x.Login), cancellationToken);
 
     public Task<IReadOnlyList<GitHubRepository>> ListRepositoriesAsync(string token, int page, int perPage, CancellationToken cancellationToken = default)
-        => SendListAsync<RepositoryResponse, GitHubRepository>($"/user/repos?page={page}&per_page={perPage}", token, x => new GitHubRepository(x.Id, x.Name, x.Full_Name, x.Private), cancellationToken);
+        => SendListAsync<RepositoryResponse, GitHubRepository>($"/user/repos?type=all&page={page}&per_page={perPage}", token, x => new GitHubRepository(x.Id, x.Name, x.Full_Name, x.Private), cancellationToken);
+
+    public Task<IReadOnlyList<GitHubOrganization>> ListUserOrganizationsAsync(string token, int page, int perPage, CancellationToken cancellationToken = default)
+        => SendListAsync<OrganizationResponse, GitHubOrganization>($"/user/orgs?page={page}&per_page={perPage}", token, x => new GitHubOrganization(x.Login), cancellationToken);
+
+    public Task<IReadOnlyList<GitHubRepository>> ListOrganizationRepositoriesAsync(string token, string org, int page, int perPage, CancellationToken cancellationToken = default)
+        => SendListAsync<RepositoryResponse, GitHubRepository>($"/orgs/{Uri.EscapeDataString(org)}/repos?type=all&page={page}&per_page={perPage}", token, x => new GitHubRepository(x.Id, x.Name, x.Full_Name, x.Private), cancellationToken);
 
     public Task<IReadOnlyList<GitHubIssue>> ListIssuesAsync(string token, string owner, string repo, DateTimeOffset? since, int page, int perPage, CancellationToken cancellationToken = default)
     {
@@ -263,6 +269,7 @@ public sealed class GitHubRestClient(HttpClient httpClient) : IGitHubApiClient
     }
 
     private sealed record UserResponse(long Id, string Login);
+    private sealed record OrganizationResponse(string Login);
     private sealed record RepositoryResponse(long Id, string Name, string Full_Name, bool Private);
     private sealed record IssueResponse(
         long Id,

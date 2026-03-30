@@ -1,8 +1,10 @@
+using System.Net;
+using System.Security.Cryptography;
 using GitInsight.Application.Interfaces;
 using GitInsight.Domain.Entities;
 using GitInsight.Domain.Enums;
 using GitInsight.Domain.Interfaces;
-using System.Security.Cryptography;
+using Microsoft.Extensions.Logging;
 
 namespace GitInsight.Application.Services;
 
@@ -16,7 +18,8 @@ public sealed class SyncExecutionService(
     ICommitActivityRepository commitActivities,
     IGitHubApiClient gitHubApiClient,
     IEncryptionService encryptionService,
-    IGitHubProjectRepository gitHubProjects) : ISyncExecutionService
+    IGitHubProjectRepository gitHubProjects,
+    ILogger<SyncExecutionService> logger) : ISyncExecutionService
 {
     public async Task ExecuteJobAsync(Guid tenantId, Guid jobId, CancellationToken cancellationToken = default)
     {
@@ -116,6 +119,9 @@ public sealed class SyncExecutionService(
                     continue;
                 }
 
+                try
+                {
+
                 var remoteIssues = await FetchAllIssuesAsync(token, parts[0], parts[1], cancellationToken);
                 if (remoteIssues.Count == 0)
                 {
@@ -200,6 +206,16 @@ public sealed class SyncExecutionService(
 
                 job.ItemsSynced = domainRepos.Count + totalIssues + totalProjects + totalCommits;
                 await syncJobs.UpdateAsync(job, cancellationToken);
+
+                }
+                catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized)
+                {
+                    logger.LogWarning(
+                        ex,
+                        "Skipping repository {FullName} during sync — GitHub returned {StatusCode}. " +
+                        "The repository may have been deleted, renamed, or the token may have lost access.",
+                        syncedRepo.FullName, ex.StatusCode);
+                }
             }
 
             connection.LastSyncAt = DateTimeOffset.UtcNow;
@@ -223,18 +239,50 @@ public sealed class SyncExecutionService(
     private async Task<IReadOnlyList<GitHubRepository>> FetchAllRepositoriesAsync(string token, CancellationToken cancellationToken)
     {
         const int pageSize = 100;
-        var page = 1;
+        var seenIds = new HashSet<long>();
         var results = new List<GitHubRepository>();
 
+        // Fetch repos the authenticated user has explicit access to.
+        await foreach (var repo in PaginateAsync((p) => gitHubApiClient.ListRepositoriesAsync(token, p, pageSize, cancellationToken)))
+        {
+            if (seenIds.Add(repo.Id))
+            {
+                results.Add(repo);
+            }
+        }
+
+        // Fetch repos from each organization the user belongs to.
+        var orgs = new List<GitHubOrganization>();
+        await foreach (var org in PaginateAsync((p) => gitHubApiClient.ListUserOrganizationsAsync(token, p, pageSize, cancellationToken)))
+        {
+            orgs.Add(org);
+        }
+
+        foreach (var org in orgs)
+        {
+            await foreach (var repo in PaginateAsync((p) => gitHubApiClient.ListOrganizationRepositoriesAsync(token, org.Login, p, pageSize, cancellationToken)))
+            {
+                if (seenIds.Add(repo.Id))
+                {
+                    results.Add(repo);
+                }
+            }
+        }
+
+        return results;
+    }
+
+    private static async IAsyncEnumerable<T> PaginateAsync<T>(Func<int, Task<IReadOnlyList<T>>> fetchPage, int pageSize = 100)
+    {
+        var page = 1;
         while (true)
         {
-            var chunk = await gitHubApiClient.ListRepositoriesAsync(token, page, pageSize, cancellationToken);
-            if (chunk.Count == 0)
+            var chunk = await fetchPage(page);
+            foreach (var item in chunk)
             {
-                break;
+                yield return item;
             }
 
-            results.AddRange(chunk);
             if (chunk.Count < pageSize)
             {
                 break;
@@ -242,8 +290,6 @@ public sealed class SyncExecutionService(
 
             page++;
         }
-
-        return results;
     }
 
     private async Task<IReadOnlyList<GitHubIssue>> FetchAllIssuesAsync(string token, string owner, string repo, CancellationToken cancellationToken)

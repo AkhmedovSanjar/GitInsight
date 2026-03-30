@@ -111,7 +111,7 @@ if (IsDatabaseEndpointReachable(connectionString, app.Logger))
     {
         try
         {
-            dbContext.Database.Migrate();
+            dbContext.Database.MigrateAsync().GetAwaiter().GetResult();
         }
         catch (Exception ex)
         {

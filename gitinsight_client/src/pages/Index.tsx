@@ -192,7 +192,7 @@ const Overview = () => {
     const status = job.status.toLowerCase();
     return status === "pending" || status === "running";
   });
-  const reposSynced = syncJobsQuery.data?.filter((job) => job.status.toLowerCase() === "completed").length || 0;
+  const reposSynced = repositories.filter((repo) => Boolean(repo.lastSyncAt)).length;
 
   const velocity = useMemo(() => {
     const byDate = new Map<string, { date: string; issuesOpened: number; issuesClosed: number }>();
