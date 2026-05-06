@@ -1,5 +1,6 @@
 using GitInsight.Application.DTOs;
 using GitInsight.Application.Interfaces;
+using GitInsight.Application.Services.Internal;
 using GitInsight.Domain.Entities;
 using GitInsight.Domain.Interfaces;
 
@@ -65,8 +66,23 @@ public sealed class DeliveryMetricsService(
         var byTeam = ComputeByTeam(teamFilteredIssues, allTeams, loginToTeamId, settings, period);
         var byPriority = ComputeByPriority(teamFilteredIssues, settings, period);
         var trend = ComputeTrend(teamFilteredIssues, period);
+        var aging = ComputeAging(teamFilteredIssues, DateTimeOffset.UtcNow);
 
-        return new DeliveryMetricsDto(period, cards, byRepo, byTeam, byPriority, trend);
+        return new DeliveryMetricsDto(period, cards, byRepo, byTeam, byPriority, trend, aging);
+    }
+
+    private static AgingBucketsDto ComputeAging(IReadOnlyList<Issue> issuesScoped, DateTimeOffset asOf)
+    {
+        int b07 = 0, b830 = 0, b30plus = 0;
+        foreach (var issue in issuesScoped)
+        {
+            if (issue.ClosedAt is not null) continue;
+            var ageDays = (int)Math.Floor((asOf - issue.CreatedAt).TotalDays);
+            if (ageDays <= 7) b07++;
+            else if (ageDays <= 30) b830++;
+            else b30plus++;
+        }
+        return new AgingBucketsDto(b07, b830, b30plus);
     }
 
     private async Task<DeliveryPeriodDto> ResolvePeriodAsync(
@@ -241,7 +257,7 @@ public sealed class DeliveryMetricsService(
         if (totalDays < 1) totalDays = 7;
 
         var buckets = new SortedDictionary<DateTimeOffset, (int Opened, int Closed)>();
-        var weekStart = StartOfWeekUtc(period.Start);
+        var weekStart = MetricsHelpers.StartOfWeekUtc(period.Start);
         while (weekStart <= period.End)
         {
             buckets[weekStart] = (0, 0);
@@ -252,25 +268,17 @@ public sealed class DeliveryMetricsService(
         {
             if (issue.CreatedAt >= period.Start && issue.CreatedAt <= period.End)
             {
-                var bucket = StartOfWeekUtc(issue.CreatedAt);
+                var bucket = MetricsHelpers.StartOfWeekUtc(issue.CreatedAt);
                 if (buckets.TryGetValue(bucket, out var v)) buckets[bucket] = (v.Opened + 1, v.Closed);
             }
             if (issue.ClosedAt is { } closed && closed >= period.Start && closed <= period.End)
             {
-                var bucket = StartOfWeekUtc(closed);
+                var bucket = MetricsHelpers.StartOfWeekUtc(closed);
                 if (buckets.TryGetValue(bucket, out var v)) buckets[bucket] = (v.Opened, v.Closed + 1);
             }
         }
 
         return buckets.Select(kv => new DeliveryTrendPointDto(kv.Key, kv.Value.Opened, kv.Value.Closed)).ToList();
-    }
-
-    private static DateTimeOffset StartOfWeekUtc(DateTimeOffset value)
-    {
-        var utc = value.UtcDateTime;
-        var diff = (7 + (int)utc.DayOfWeek - (int)DayOfWeek.Monday) % 7;
-        var monday = new DateTime(utc.Year, utc.Month, utc.Day, 0, 0, 0, DateTimeKind.Utc).AddDays(-diff);
-        return new DateTimeOffset(monday, TimeSpan.Zero);
     }
 
     private sealed class MutableBreakdown

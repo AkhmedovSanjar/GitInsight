@@ -6,6 +6,8 @@ import type {
   CreateCycleRequest,
   CreateTeamRequest,
   CycleDto,
+  CycleInsightsDto,
+  CycleInsightsQueryParams,
   CycleTimeDto,
   DashboardDto,
   DashboardDynamicMetricsDto,
@@ -284,6 +286,19 @@ export const gitInsightApi = {
         cycleId: params.cycleId,
         from: params.from,
         to: params.to,
+        repos: params.repos,
+        teams: params.teams,
+      },
+    }),
+
+  getCycleInsights: (params: CycleInsightsQueryParams = {}) =>
+    apiRequest<CycleInsightsDto>("/api/cycle-insights", {
+      query: {
+        cycleId: params.cycleId,
+        compareCount: params.compareCount,
+        flow: params.flow,
+        flowFrom: params.flowFrom,
+        flowTo: params.flowTo,
         repos: params.repos,
         teams: params.teams,
       },

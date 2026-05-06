@@ -10,6 +10,7 @@ import {
   GitBranch,
   Hexagon,
   LayoutDashboard,
+  LineChart,
   Pencil,
   Plus,
   RefreshCw,
@@ -29,6 +30,7 @@ const LAST_SUBDASHBOARD_KEY = "gitinsight.activeSubDashboard";
 const baseNavItems = [
   { title: "Overview", path: "/", icon: LayoutDashboard },
   { title: "Delivery", path: "/delivery", icon: Target },
+  { title: "Cycle Insights", path: "/cycle-insights", icon: LineChart },
   { title: "Cycles", path: "/cycles", icon: CalendarRange },
   { title: "Teams", path: "/teams", icon: Users },
   { title: "Repositories", path: "/repositories", icon: GitBranch },

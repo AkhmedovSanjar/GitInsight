@@ -71,6 +71,7 @@ public static class DependencyInjection
         services.AddScoped<ITeamService, TeamService>();
         services.AddScoped<IClassificationSettingsService, ClassificationSettingsService>();
         services.AddScoped<IDeliveryMetricsService, DeliveryMetricsService>();
+        services.AddScoped<ICycleInsightsService, CycleInsightsService>();
 
         return services;
     }

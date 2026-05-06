@@ -5,6 +5,7 @@ import type {
   CreateCycleRequest,
   CreateTeamRequest,
   CycleDto,
+  CycleInsightsQueryParams,
   DeliveryMetricsQueryParams,
   SubDashboardDto,
   TeamDto,
@@ -471,6 +472,14 @@ export function useDeliveryMetrics(params: DeliveryMetricsQueryParams) {
   return useQuery({
     queryKey: ["delivery-metrics", params, ...scopeKey],
     queryFn: () => gitInsightApi.getDeliveryMetrics(params),
+  });
+}
+
+export function useCycleInsights(params: CycleInsightsQueryParams) {
+  const scopeKey = useDataScopeKey();
+  return useQuery({
+    queryKey: ["cycle-insights", params, ...scopeKey],
+    queryFn: () => gitInsightApi.getCycleInsights(params),
   });
 }
 

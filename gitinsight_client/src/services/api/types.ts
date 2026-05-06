@@ -325,6 +325,12 @@ export interface DeliveryTrendPointDto {
   closed: number;
 }
 
+export interface AgingBucketsDto {
+  bucket0To7: number;
+  bucket8To30: number;
+  bucket30Plus: number;
+}
+
 export interface DeliveryMetricsDto {
   period: DeliveryPeriodDto;
   cards: DeliveryCardsDto;
@@ -332,6 +338,7 @@ export interface DeliveryMetricsDto {
   byTeam: DeliveryTeamBreakdownDto[];
   byPriority: DeliveryPriorityBreakdownDto[];
   trend: DeliveryTrendPointDto[];
+  aging: AgingBucketsDto;
 }
 
 export type DeliveryPeriodKind = "current_cycle" | "last_30" | "custom" | "cycle";
@@ -403,3 +410,65 @@ export interface IssueClassificationSettingsDto {
 }
 
 export type UpdateIssueClassificationSettingsRequest = Omit<IssueClassificationSettingsDto, "updatedAt">;
+
+export interface CycleSummaryDto {
+  id: string;
+  name: string;
+  cycleKey: string;
+  featureStartUtc: string;
+  featureEndUtc: string;
+  cooldownEndUtc: string;
+}
+
+export interface BurnupDayDto {
+  dayIndex: number;
+  date: string;
+  scopeCumulative: number;
+  closedCumulative: number;
+}
+
+export interface CycleBurnupDto {
+  days: BurnupDayDto[];
+  cooldownStartDayIndex: number;
+}
+
+export interface BugsIncomingPointDto {
+  weekIndex: number;
+  weekStartUtc: string;
+  bugsCreated: number;
+}
+
+export interface MultiCycleBugPointDto {
+  cycleId: string;
+  cycleName: string;
+  bugsOpened: number;
+  bugsClosed: number;
+}
+
+export interface TasksVsBugsRatioPointDto {
+  cycleId: string;
+  cycleName: string;
+  tasksClosed: number;
+  bugsClosed: number;
+}
+
+export interface CycleInsightsDto {
+  cycle: CycleSummaryDto;
+  burnup: CycleBurnupDto;
+  bugsIncoming: BugsIncomingPointDto[];
+  bugTrend: MultiCycleBugPointDto[];
+  flow: DeliveryTrendPointDto[];
+  ratio: TasksVsBugsRatioPointDto[];
+}
+
+export type CycleInsightsFlowKind = "cycle" | "last_30" | "custom";
+
+export interface CycleInsightsQueryParams {
+  cycleId?: string;
+  compareCount?: number;
+  flow?: CycleInsightsFlowKind;
+  flowFrom?: string;
+  flowTo?: string;
+  repos?: string[];
+  teams?: string[];
+}

@@ -43,13 +43,19 @@ public sealed record DeliveryTrendPointDto(
     int Opened,
     int Closed);
 
+public sealed record AgingBucketsDto(
+    int Bucket0To7,
+    int Bucket8To30,
+    int Bucket30Plus);
+
 public sealed record DeliveryMetricsDto(
     DeliveryPeriodDto Period,
     DeliveryCardsDto Cards,
     IReadOnlyList<DeliveryRepoBreakdownDto> ByRepo,
     IReadOnlyList<DeliveryTeamBreakdownDto> ByTeam,
     IReadOnlyList<DeliveryPriorityBreakdownDto> ByPriority,
-    IReadOnlyList<DeliveryTrendPointDto> Trend);
+    IReadOnlyList<DeliveryTrendPointDto> Trend,
+    AgingBucketsDto Aging);
 
 public sealed record CycleDto(
     Guid Id,

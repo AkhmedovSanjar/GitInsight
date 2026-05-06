@@ -6,6 +6,7 @@ import PeriodSelector from "@/components/delivery/PeriodSelector";
 import KpiCards from "@/components/delivery/KpiCards";
 import BreakdownTable from "@/components/delivery/BreakdownTable";
 import TrendChart from "@/components/delivery/TrendChart";
+import AgingCard from "@/components/delivery/AgingCard";
 import { useCycles, useDeliveryMetrics } from "@/hooks/useGitInsight";
 import type { DeliveryPeriodKind } from "@/services/api/types";
 
@@ -139,6 +140,8 @@ const Delivery = () => {
       {!metricsQuery.isLoading && !metricsQuery.isError && data && (
         <>
           <KpiCards data={data.cards} />
+
+          <AgingCard data={data.aging} />
 
           <div className="grid gap-4 lg:grid-cols-3">
             <BreakdownTable

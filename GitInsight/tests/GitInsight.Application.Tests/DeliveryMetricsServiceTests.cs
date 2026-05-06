@@ -117,6 +117,26 @@ public sealed class DeliveryMetricsServiceTests
         result.ByPriority.First(x => x.Priority == "unset").TasksOpen.Should().Be(1);
     }
 
+    [Fact]
+    public async Task GetMetricsAsync_AgingBuckets_RespectBoundariesAndExcludeClosed()
+    {
+        var fixture = new Fixture();
+        var repo = fixture.AddRepository("benevia/core");
+
+        fixture.AddIssue(repo.Id, IssueState.Open, createdDaysAgo: 5, labelNames: ["type:task"]);
+        fixture.AddIssue(repo.Id, IssueState.Open, createdDaysAgo: 7, labelNames: ["type:task"]);
+        fixture.AddIssue(repo.Id, IssueState.Open, createdDaysAgo: 8, labelNames: ["type:bug"]);
+        fixture.AddIssue(repo.Id, IssueState.Open, createdDaysAgo: 30, labelNames: ["type:bug"]);
+        fixture.AddIssue(repo.Id, IssueState.Open, createdDaysAgo: 45, labelNames: ["type:bug"]);
+        fixture.AddIssue(repo.Id, IssueState.Closed, createdDaysAgo: 60, closedDaysAgo: 5, labelNames: ["type:bug"]);
+
+        var result = await fixture.Service.GetMetricsAsync(TenantId, new DeliveryMetricsQuery("last_30", null, null, null, null, null));
+
+        result.Aging.Bucket0To7.Should().Be(2);
+        result.Aging.Bucket8To30.Should().Be(2);
+        result.Aging.Bucket30Plus.Should().Be(1);
+    }
+
     private sealed class Fixture
     {
         public FakeCycleRepository Cycles { get; } = new();
