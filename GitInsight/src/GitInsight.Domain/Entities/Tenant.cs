@@ -7,4 +7,5 @@ public sealed class Tenant
     public string Slug { get; set; } = string.Empty;
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public bool IsActive { get; set; } = true;
+    public bool HasSeededIssueMetricsStarter { get; set; }
 }

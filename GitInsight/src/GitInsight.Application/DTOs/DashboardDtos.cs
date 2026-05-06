@@ -11,7 +11,9 @@ public sealed record CreateDashboardRequest(
     Guid[]? LabelIds,
     bool ShowContributors,
     Guid[]? RepositoryIds,
-    Guid[]? ProjectIds);
+    Guid[]? ProjectIds,
+    string? IssueMetricKey,
+    string? IssueMetricDisplayMode);
 
 public sealed record UpdateDashboardRequest(
     Guid? SubDashboardId,
@@ -24,7 +26,9 @@ public sealed record UpdateDashboardRequest(
     Guid[]? LabelIds,
     bool ShowContributors,
     Guid[]? RepositoryIds,
-    Guid[]? ProjectIds);
+    Guid[]? ProjectIds,
+    string? IssueMetricKey,
+    string? IssueMetricDisplayMode);
 
 public sealed record DashboardSummaryDto(
     Guid Id,
@@ -35,6 +39,8 @@ public sealed record DashboardSummaryDto(
     string ChartType,
     string IssueType,
     string LabelFilterMode,
+    string IssueMetricKey,
+    string IssueMetricDisplayMode,
     int LabelCount,
     bool ShowContributors,
     int RepositoryCount,
@@ -51,6 +57,8 @@ public sealed record DashboardDto(
     string ChartType,
     string IssueType,
     string LabelFilterMode,
+    string IssueMetricKey,
+    string IssueMetricDisplayMode,
     Guid[] LabelIds,
     bool ShowContributors,
     Guid[] RepositoryIds,
@@ -88,6 +96,7 @@ public sealed record ContributorIssueCountDto(string Login, int OpenIssues, int 
 public sealed record LabelIssueCountDto(string Name, int Count);
 public sealed record LabelDto(Guid Id, string Name, string Color, string? Description, Guid RepositoryId);
 public sealed record DashboardIssuesDto(Guid DashboardId, int Total, IReadOnlyList<IssueDto> Items);
+public sealed record IssueMetricPointDto(DateTime Date, int Count);
 public sealed record DashboardDynamicMetricsDto(
     Guid DashboardId,
     int RepositoryCount,
@@ -97,7 +106,8 @@ public sealed record DashboardDynamicMetricsDto(
     IReadOnlyList<ContributorIssueCountDto> Contributors,
     IReadOnlyList<VelocityDataPoint> Velocity,
     IReadOnlyList<LabelIssueCountDto> LabelBreakdown,
-    IReadOnlyList<CommitProgressDataPoint> CommitProgress);
+    IReadOnlyList<CommitProgressDataPoint> CommitProgress,
+    IReadOnlyList<IssueMetricPointDto> IssueMetricSeries);
 
 public sealed record FolderRuleSetDto(string[] GroupBy, string[] NestingOrder, string[] ExcludeLabels, int MaxDepth);
 public sealed record AddFolderRequest(Guid? ParentFolderId, string Name, string FolderType, string? FilterField, string? FilterOperator, string? FilterValue);

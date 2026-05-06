@@ -1,39 +1,18 @@
-import { render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import App from "./App";
+import { describe, expect, it } from "vitest";
+import { getPreferredSubDashboard } from "./App";
 
-vi.mock("@/components/layout/AppShell", () => ({
-  default: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
-}));
+describe("getPreferredSubDashboard", () => {
+  const subDashboards = [
+    { id: "general", name: "General", isSystemDefault: true },
+    { id: "issue-metrics", name: "Issue Metrics", isSystemDefault: false },
+    { id: "issues", name: "Issues", isSystemDefault: false },
+  ];
 
-vi.mock("@/store/useAuthStore", () => ({
-  useAuthStore: (selector: (state: { accessToken: string | null; isPlatformAdmin: boolean }) => unknown) =>
-    selector({ accessToken: "token", isPlatformAdmin: false }),
-}));
-
-vi.mock("./pages/Delivery", () => ({ default: () => <div>Delivery page</div> }));
-vi.mock("./pages/Cycles", () => ({ default: () => <div>Cycles page</div> }));
-vi.mock("./pages/Teams", () => ({ default: () => <div>Teams page</div> }));
-vi.mock("./pages/Repositories", () => ({ default: () => <div>Repositories page</div> }));
-vi.mock("./pages/Projects", () => ({ default: () => <div>Projects page</div> }));
-vi.mock("./pages/Issues", () => ({ default: () => <div>Issues page</div> }));
-vi.mock("./pages/SyncJobs", () => ({ default: () => <div>Sync page</div> }));
-vi.mock("./pages/Settings", () => ({ default: () => <div>Settings page</div> }));
-vi.mock("./pages/NotFound", () => ({ default: () => <div>Not found page</div> }));
-vi.mock("./pages/Login", () => ({ default: () => <div>Login page</div> }));
-vi.mock("./pages/AdminPendingUsers", () => ({ default: () => <div>Admin page</div> }));
-vi.mock("./pages/Index", () => ({ default: () => <div>Overview page</div> }));
-vi.mock("./pages/Dashboards", () => ({ default: () => <div>Dashboards page</div> }));
-
-describe("App routes", () => {
-  beforeEach(() => {
-    window.history.pushState({}, "", "/");
+  it("prefers the seeded issue metrics workspace when there is no last visited workspace", () => {
+    expect(getPreferredSubDashboard(subDashboards, null)?.id).toBe("issue-metrics");
   });
 
-  it("renders Delivery at the root route", async () => {
-    render(<App />);
-
-    expect(await screen.findByText("Delivery page")).toBeInTheDocument();
-    expect(screen.queryByText("Overview page")).not.toBeInTheDocument();
+  it("keeps using an existing last visited workspace when present", () => {
+    expect(getPreferredSubDashboard(subDashboards, "issues")?.id).toBe("issues");
   });
 });

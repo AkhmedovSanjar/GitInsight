@@ -21,14 +21,23 @@ import { useAuthStore } from "@/store/useAuthStore";
 import { useSubDashboards } from "@/hooks/useGitInsight";
 
 const LAST_SUBDASHBOARD_KEY = "gitinsight.activeSubDashboard";
+const ISSUE_METRICS_SUBDASHBOARD_NAME = "Issue Metrics";
+
+export function getPreferredSubDashboard(
+  subDashboards: Array<{ id: string; name: string; isSystemDefault: boolean }>,
+  lastVisited: string | null,
+) {
+  return (lastVisited ? subDashboards.find((item) => item.id === lastVisited) : undefined)
+    || subDashboards.find((item) => item.name === ISSUE_METRICS_SUBDASHBOARD_NAME)
+    || subDashboards.find((item) => item.isSystemDefault)
+    || subDashboards[0];
+}
 
 const DashboardsRedirect = () => {
   const subDashboardsQuery = useSubDashboards();
   const subDashboards = subDashboardsQuery.data || [];
   const lastVisited = typeof window !== "undefined" ? window.localStorage.getItem(LAST_SUBDASHBOARD_KEY) : null;
-  const preferred = subDashboards.find((item) => item.id === lastVisited)
-    || subDashboards.find((item) => item.isSystemDefault)
-    || subDashboards[0];
+  const preferred = getPreferredSubDashboard(subDashboards, lastVisited);
 
   if (subDashboardsQuery.isLoading) {
     return <div className="text-sm text-muted-foreground">Loading dashboards...</div>;

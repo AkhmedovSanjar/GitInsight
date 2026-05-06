@@ -17,10 +17,12 @@ public sealed class DashboardServiceTests
 
         var result = await fixture.Service.CreateDashboardAsync(
             fixture.TenantId,
-            new CreateDashboardRequest(null, "Main", null, "Overview", "Bar", "All", "AllIssues", [], true, [], []));
+            new CreateDashboardRequest(null, "Main", null, "Overview", "Bar", "All", "AllIssues", [], true, [], [], null, null));
 
         result.Name.Should().Be("Main");
         result.SubDashboardId.Should().NotBeEmpty();
+        result.IssueMetricKey.Should().Be("BugTotal");
+        result.IssueMetricDisplayMode.Should().Be("DailyChart");
     }
 
     [Fact]
@@ -30,7 +32,7 @@ public sealed class DashboardServiceTests
 
         var dashboard = await fixture.Service.CreateDashboardAsync(
             fixture.TenantId,
-            new CreateDashboardRequest(null, "Main", null, "Overview", "Bar", "All", "AllIssues", [], true, [], []));
+            new CreateDashboardRequest(null, "Main", null, "Overview", "Bar", "All", "AllIssues", [], true, [], [], null, null));
 
         dashboard.SubDashboardId.Should().NotBeEmpty();
         fixture.SubDashboards.Items.Should().ContainSingle(item => item.IsSystemDefault && item.Id == dashboard.SubDashboardId);
@@ -45,10 +47,10 @@ public sealed class DashboardServiceTests
 
         await fixture.Service.CreateDashboardAsync(
             fixture.TenantId,
-            new CreateDashboardRequest(alpha.Id, "Alpha Board", null, "Overview", "Bar", "All", "AllIssues", [], true, [], []));
+            new CreateDashboardRequest(alpha.Id, "Alpha Board", null, "Overview", "Bar", "All", "AllIssues", [], true, [], [], null, null));
         await fixture.Service.CreateDashboardAsync(
             fixture.TenantId,
-            new CreateDashboardRequest(beta.Id, "Beta Board", null, "Overview", "Bar", "All", "AllIssues", [], true, [], []));
+            new CreateDashboardRequest(beta.Id, "Beta Board", null, "Overview", "Bar", "All", "AllIssues", [], true, [], [], null, null));
 
         var dashboards = await fixture.Service.ListDashboardsAsync(fixture.TenantId, alpha.Id);
 
@@ -72,7 +74,7 @@ public sealed class DashboardServiceTests
 
         var dashboard = await fixture.Service.CreateDashboardAsync(
             fixture.TenantId,
-            new CreateDashboardRequest(null, "Overview", null, "Overview", "Bar", "All", "AllIssues", [], true, [repository.Id], []));
+            new CreateDashboardRequest(null, "Overview", null, "Overview", "Bar", "All", "AllIssues", [], true, [repository.Id], [], null, null));
 
         var metrics = await fixture.Service.GetDashboardMetricsAsync(dashboard.Id);
 
@@ -95,7 +97,7 @@ public sealed class DashboardServiceTests
 
         var dashboard = await fixture.Service.CreateDashboardAsync(
             fixture.TenantId,
-            new CreateDashboardRequest(null, "Bugs", null, "Overview", "Issues", "Bug", "AllIssues", [], true, [repository.Id], []));
+            new CreateDashboardRequest(null, "Bugs", null, "Overview", "Issues", "Bug", "AllIssues", [], true, [repository.Id], [], null, null));
 
         var result = await fixture.Service.GetDashboardIssuesAsync(dashboard.Id);
 
@@ -118,7 +120,7 @@ public sealed class DashboardServiceTests
 
         var dashboard = await fixture.Service.CreateDashboardAsync(
             fixture.TenantId,
-            new CreateDashboardRequest(null, "PRs", null, "Overview", "Issues", "PullRequest", "AllIssues", [], true, [repository.Id], []));
+            new CreateDashboardRequest(null, "PRs", null, "Overview", "Issues", "PullRequest", "AllIssues", [], true, [repository.Id], [], null, null));
 
         var result = await fixture.Service.GetDashboardIssuesAsync(dashboard.Id);
 
@@ -143,10 +145,10 @@ public sealed class DashboardServiceTests
 
         var openBugDashboard = await fixture.Service.CreateDashboardAsync(
             fixture.TenantId,
-            new CreateDashboardRequest(null, "Open Bugs", null, "Quality", "Issues", "OpenBug", "AllIssues", [], true, [repository.Id], []));
+            new CreateDashboardRequest(null, "Open Bugs", null, "Quality", "Issues", "OpenBug", "AllIssues", [], true, [repository.Id], [], null, null));
         var closedTaskDashboard = await fixture.Service.CreateDashboardAsync(
             fixture.TenantId,
-            new CreateDashboardRequest(null, "Closed Tasks", null, "Team", "Issues", "ClosedTask", "AllIssues", [], true, [repository.Id], []));
+            new CreateDashboardRequest(null, "Closed Tasks", null, "Team", "Issues", "ClosedTask", "AllIssues", [], true, [repository.Id], [], null, null));
 
         var openBugResult = await fixture.Service.GetDashboardIssuesAsync(openBugDashboard.Id);
         var closedTaskResult = await fixture.Service.GetDashboardIssuesAsync(closedTaskDashboard.Id);
@@ -173,7 +175,7 @@ public sealed class DashboardServiceTests
 
         var dashboard = await fixture.Service.CreateDashboardAsync(
             fixture.TenantId,
-            new CreateDashboardRequest(null, "Tasks", null, "Overview", "Bar", "Task", "AllIssues", [], true, [repository.Id], []));
+            new CreateDashboardRequest(null, "Tasks", null, "Overview", "Bar", "Task", "AllIssues", [], true, [repository.Id], [], null, null));
 
         var metrics = await fixture.Service.GetDashboardMetricsAsync(dashboard.Id);
 
@@ -185,117 +187,48 @@ public sealed class DashboardServiceTests
     }
 
     [Fact]
-    public async Task GetDashboardMetricsAsync_IssueMatrix_BuildsFixedBugTaskWindowsWithBugPrecedence()
+    public async Task GetDashboardMetricsAsync_IssueMetric_BuildsDailySeriesForRequestedMetric()
     {
         var fixture = new DashboardServiceFixture();
-        var repository = fixture.AddRepository("platform/matrix");
+        var repository = fixture.AddRepository("platform/issue-metric");
         var now = DateTimeOffset.UtcNow;
-        var matrixLabelId = Guid.NewGuid();
 
         fixture.Issues.Items.AddRange(
-            CreateIssue(repository.Id, 51, "Payment bug", IssueState.Open, false, labelNames: ["bug", "matrix"], createdAt: now.AddDays(-5), labelIds: [Guid.NewGuid(), matrixLabelId]),
-            CreateIssue(repository.Id, 52, "Create follow-up task", IssueState.Open, false, labelNames: ["task", "matrix"], createdAt: now.AddDays(-10), labelIds: [Guid.NewGuid(), matrixLabelId]),
-            CreateIssue(repository.Id, 53, "Resolved regression bug", IssueState.Closed, false, labelNames: ["bug", "matrix"], createdAt: now.AddDays(-12), closedAt: now.AddDays(-3), labelIds: [Guid.NewGuid(), matrixLabelId]),
-            CreateIssue(repository.Id, 54, "Closed docs task", IssueState.Closed, false, labelNames: ["task", "matrix"], createdAt: now.AddDays(-25), closedAt: now.AddDays(-8), labelIds: [Guid.NewGuid(), matrixLabelId]),
-            CreateIssue(repository.Id, 55, "Bug and task overlap", IssueState.Open, false, labelNames: ["bug", "task", "matrix"], createdAt: now.AddDays(-20), labelIds: [Guid.NewGuid(), Guid.NewGuid(), matrixLabelId]),
-            CreateIssue(repository.Id, 56, "Chore backlog", IssueState.Open, false, body: "todo: refresh onboarding", labelNames: ["matrix"], createdAt: now.AddDays(-40), labelIds: [matrixLabelId]),
-            CreateIssue(repository.Id, 57, "Matrix PR", IssueState.Closed, true, labelNames: ["bug", "matrix"], createdAt: now.AddDays(-3), closedAt: now.AddDays(-2), labelIds: [Guid.NewGuid(), matrixLabelId]),
-            CreateIssue(repository.Id, 58, "Legacy production bug", IssueState.Closed, false, labelNames: ["bug", "matrix"], createdAt: now.AddDays(-70), closedAt: now.AddDays(-6), labelIds: [Guid.NewGuid(), matrixLabelId]),
-            CreateIssue(repository.Id, 59, "Recent docs task", IssueState.Closed, false, labelNames: ["task", "matrix"], createdAt: now.AddDays(-2), closedAt: now.AddDays(-1), labelIds: [Guid.NewGuid(), matrixLabelId]));
+            CreateIssue(repository.Id, 51, "Payment bug", IssueState.Open, false, labelNames: ["bug"], createdAt: now.AddDays(-5)),
+            CreateIssue(repository.Id, 52, "Resolved regression bug", IssueState.Closed, false, labelNames: ["bug"], createdAt: now.AddDays(-6), closedAt: now.AddDays(-3)),
+            CreateIssue(repository.Id, 53, "Bug PR", IssueState.Closed, true, labelNames: ["bug"], createdAt: now.AddDays(-4), closedAt: now.AddDays(-2)));
 
         var dashboard = await fixture.Service.CreateDashboardAsync(
             fixture.TenantId,
-            new CreateDashboardRequest(null, "Issue Matrix", null, "Metrics", "IssueMatrix", "OpenTask", "AnySelectedLabel", [matrixLabelId], false, [repository.Id], []));
+            new CreateDashboardRequest(null, "Bugs Alive", null, "Metrics", "IssueMetric", "All", "AllIssues", [], false, [repository.Id], [], "BugTotal", "DailyChart"));
 
-        var metrics = await fixture.Service.GetDashboardMetricsAsync(dashboard.Id);
+        var metrics = await fixture.Service.GetDashboardMetricsAsync(dashboard.Id, now.AddDays(-6).UtcDateTime, now.UtcDateTime);
 
         metrics.Should().NotBeNull();
-        metrics!.IssueMatrix.Should().HaveCount(3);
-
-        var twoWeeks = metrics.IssueMatrix.Single(item => item.PeriodKey == "2w");
-        twoWeeks.BugOpenCount.Should().Be(2);
-        twoWeeks.BugClosedCount.Should().Be(2);
-        twoWeeks.TaskOpenCount.Should().Be(2);
-        twoWeeks.TaskClosedCount.Should().Be(2);
-        twoWeeks.OpenTotal.Should().Be(4);
-        twoWeeks.ClosedTotal.Should().Be(4);
-        twoWeeks.BugOpenPercentage.Should().BeApproximately(0.5, 0.001);
-        twoWeeks.TaskOpenPercentage.Should().BeApproximately(0.5, 0.001);
-        twoWeeks.BugClosedPercentage.Should().BeApproximately(0.5, 0.001);
-        twoWeeks.TaskClosedPercentage.Should().BeApproximately(0.5, 0.001);
-
-        var oneMonth = metrics.IssueMatrix.Single(item => item.PeriodKey == "1m");
-        oneMonth.BugOpenCount.Should().Be(3);
-        oneMonth.BugClosedCount.Should().Be(2);
-        oneMonth.TaskOpenCount.Should().Be(3);
-        oneMonth.TaskClosedCount.Should().Be(2);
-        oneMonth.OpenTotal.Should().Be(6);
-        oneMonth.ClosedTotal.Should().Be(4);
-        oneMonth.BugOpenPercentage.Should().BeApproximately(0.5, 0.001);
-        oneMonth.TaskOpenPercentage.Should().BeApproximately(0.5, 0.001);
-        oneMonth.BugClosedPercentage.Should().BeApproximately(0.5, 0.001);
-        oneMonth.TaskClosedPercentage.Should().BeApproximately(0.5, 0.001);
-
-        var threeMonths = metrics.IssueMatrix.Single(item => item.PeriodKey == "3m");
-        threeMonths.BugOpenCount.Should().Be(4);
-        threeMonths.BugClosedCount.Should().Be(2);
-        threeMonths.TaskOpenCount.Should().Be(4);
-        threeMonths.TaskClosedCount.Should().Be(2);
-        threeMonths.OpenTotal.Should().Be(8);
-        threeMonths.ClosedTotal.Should().Be(4);
-        threeMonths.BugOpenPercentage.Should().BeApproximately(0.5, 0.001);
-        threeMonths.TaskOpenPercentage.Should().BeApproximately(0.5, 0.001);
-        threeMonths.BugClosedPercentage.Should().BeApproximately(0.5, 0.001);
-        threeMonths.TaskClosedPercentage.Should().BeApproximately(0.5, 0.001);
+        metrics!.IssueMetricSeries.Should().HaveCountGreaterThan(0);
+        metrics.IssueMetricSeries.Should().Contain(point => point.Count == 2);
     }
 
     [Fact]
-    public async Task GetDashboardMetricsAsync_IssueMatrix_CountsOlderIssuesThatCloseInsideTheWindow()
+    public async Task GetDashboardIssuesAsync_IssueMetricList_UsesMetricRangeFiltering()
     {
         var fixture = new DashboardServiceFixture();
-        var repository = fixture.AddRepository("platform/matrix-older-close");
+        var repository = fixture.AddRepository("platform/issue-metric-list");
         var now = DateTimeOffset.UtcNow;
 
-        fixture.Issues.Items.Add(
-            CreateIssue(repository.Id, 71, "Historic bug", IssueState.Closed, false, labelNames: ["bug"], createdAt: now.AddDays(-120), closedAt: now.AddDays(-4)));
-
-        var dashboard = await fixture.Service.CreateDashboardAsync(
-            fixture.TenantId,
-            new CreateDashboardRequest(null, "Issue Matrix", null, "Metrics", "IssueMatrix", "All", "AllIssues", [], false, [repository.Id], []));
-
-        var metrics = await fixture.Service.GetDashboardMetricsAsync(dashboard.Id);
-
-        metrics.Should().NotBeNull();
-
-        var twoWeeks = metrics!.IssueMatrix.Single(item => item.PeriodKey == "2w");
-        twoWeeks.BugOpenCount.Should().Be(0);
-        twoWeeks.BugClosedCount.Should().Be(1);
-        twoWeeks.OpenTotal.Should().Be(0);
-        twoWeeks.ClosedTotal.Should().Be(1);
-    }
-
-    [Fact]
-    public async Task GetDashboardMetricsAsync_IssueMatrix_ReturnsZeroPercentagesWhenOneStatusGroupIsEmpty()
-    {
-        var fixture = new DashboardServiceFixture();
-        var repository = fixture.AddRepository("platform/matrix-zero");
-
         fixture.Issues.Items.AddRange(
-            CreateIssue(repository.Id, 61, "Fresh bug", IssueState.Open, false, labelNames: ["bug"]),
-            CreateIssue(repository.Id, 62, "Fresh task", IssueState.Open, false, labelNames: ["task"]));
+            CreateIssue(repository.Id, 71, "Recent bug", IssueState.Open, false, labelNames: ["bug"], createdAt: now.AddDays(-3)),
+            CreateIssue(repository.Id, 72, "Old bug", IssueState.Open, false, labelNames: ["bug"], createdAt: now.AddDays(-30)));
 
         var dashboard = await fixture.Service.CreateDashboardAsync(
             fixture.TenantId,
-            new CreateDashboardRequest(null, "Issue Matrix Empty Closed", null, "Metrics", "IssueMatrix", "All", "AllIssues", [], false, [repository.Id], []));
+            new CreateDashboardRequest(null, "Opened Bugs", null, "Metrics", "IssueMetric", "All", "AllIssues", [], false, [repository.Id], [], "BugOpened", "List"));
 
-        var metrics = await fixture.Service.GetDashboardMetricsAsync(dashboard.Id);
+        var result = await fixture.Service.GetDashboardIssuesAsync(dashboard.Id, "all", null, 0, 100, now.AddDays(-7).UtcDateTime, now.UtcDateTime, "BugOpened");
 
-        metrics.Should().NotBeNull();
-
-        var twoWeeks = metrics!.IssueMatrix.Single(item => item.PeriodKey == "2w");
-        twoWeeks.ClosedTotal.Should().Be(0);
-        twoWeeks.BugClosedPercentage.Should().Be(0);
-        twoWeeks.TaskClosedPercentage.Should().Be(0);
+        result.Should().NotBeNull();
+        result!.Items.Should().ContainSingle();
+        result.Items[0].Number.Should().Be(71);
     }
 
     [Fact]
@@ -312,7 +245,7 @@ public sealed class DashboardServiceTests
 
         var dashboard = await fixture.Service.CreateDashboardAsync(
             fixture.TenantId,
-            new CreateDashboardRequest(null, "Delivery", null, "Delivery", "Bar", "All", "AllIssues", [], true, [], [project.Id]));
+            new CreateDashboardRequest(null, "Delivery", null, "Delivery", "Bar", "All", "AllIssues", [], true, [], [project.Id], null, null));
 
         var metrics = await fixture.Service.GetDashboardMetricsAsync(dashboard.Id);
 

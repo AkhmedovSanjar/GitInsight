@@ -52,6 +52,8 @@ public sealed class DashboardService(
             ShowContributors = request.ShowContributors,
             RepositoryIds = repositoryIds,
             ProjectIds = projectIds,
+            IssueMetricKey = NormalizeIssueMetricKey(request.IssueMetricKey),
+            IssueMetricDisplayMode = NormalizeIssueMetricDisplayMode(request.IssueMetricDisplayMode),
             CreatedAt = DateTimeOffset.UtcNow,
             UpdatedAt = DateTimeOffset.UtcNow
         };
@@ -100,6 +102,8 @@ public sealed class DashboardService(
             .Distinct()
             .Select(x => x.ToString())
             .ToArray();
+        dashboard.IssueMetricKey = NormalizeIssueMetricKey(request.IssueMetricKey);
+        dashboard.IssueMetricDisplayMode = NormalizeIssueMetricDisplayMode(request.IssueMetricDisplayMode);
         dashboard.UpdatedAt = DateTimeOffset.UtcNow;
 
         await dashboards.UpdateAsync(dashboard, cancellationToken);
@@ -160,6 +164,8 @@ public sealed class DashboardService(
             string.IsNullOrWhiteSpace(x.ChartType) ? "Bar" : x.ChartType,
             string.IsNullOrWhiteSpace(x.IssueType) ? "All" : x.IssueType,
             NormalizeLabelFilterMode(x.LabelFilterMode),
+            NormalizeIssueMetricKey(x.IssueMetricKey),
+            NormalizeIssueMetricDisplayMode(x.IssueMetricDisplayMode),
             x.LabelIds.Length,
             x.ShowContributors,
             x.RepositoryIds.Length,
@@ -224,6 +230,9 @@ public sealed class DashboardService(
             await commitActivities.ListByRepositoryIdsAsync(effectiveRepositoryIds, rangeStart, rangeEnd.AddDays(1).AddTicks(-1), cancellationToken),
             rangeStart,
             rangeEnd);
+        var issueMetricSeries = string.Equals(dashboard.ChartType, "IssueMetric", StringComparison.OrdinalIgnoreCase)
+            ? BuildIssueMetricSeries(filteredIssueCountItems, rangeStart, rangeEnd, NormalizeIssueMetricKey(dashboard.IssueMetricKey))
+            : [];
         var labelBreakdown = filteredIssues
             .SelectMany(x => x.Labels.GroupBy(y => y.Id).Select(y => y.First()))
             .Where(x => !string.IsNullOrWhiteSpace(x.Name))
@@ -244,7 +253,8 @@ public sealed class DashboardService(
             contributors,
             velocity,
             labelBreakdown,
-            commitProgress);
+            commitProgress,
+            issueMetricSeries);
     }
 
     public async Task<DashboardIssuesDto?> GetDashboardIssuesAsync(
@@ -253,6 +263,9 @@ public sealed class DashboardService(
         Guid? labelId = null,
         int skip = 0,
         int take = 100,
+        DateTime? from = null,
+        DateTime? to = null,
+        string? issueMetricKey = null,
         CancellationToken cancellationToken = default)
     {
         var dashboard = await dashboards.GetByIdAsync(dashboardId, cancellationToken);
@@ -266,6 +279,15 @@ public sealed class DashboardService(
         var filtered = string.Equals(mode, "all", StringComparison.OrdinalIgnoreCase)
             ? IssueWorkItemFilter.ApplyIssueTypeFilter(rawIssues, dashboard.IssueType)
             : ApplyDashboardIssueFilters(rawIssues, dashboard);
+
+        if (ShouldApplyIssueMetricListFilter(dashboard, issueMetricKey))
+        {
+            filtered = ApplyIssueMetricListFilter(
+                filtered.Where(x => !x.IsPullRequest).ToList(),
+                from,
+                to,
+                issueMetricKey ?? dashboard.IssueMetricKey);
+        }
 
         if (labelId.HasValue && labelId.Value != Guid.Empty)
         {
@@ -323,6 +345,8 @@ public sealed class DashboardService(
             string.IsNullOrWhiteSpace(dashboard.ChartType) ? "Bar" : dashboard.ChartType,
             string.IsNullOrWhiteSpace(dashboard.IssueType) ? "All" : dashboard.IssueType,
             NormalizeLabelFilterMode(dashboard.LabelFilterMode),
+            NormalizeIssueMetricKey(dashboard.IssueMetricKey),
+            NormalizeIssueMetricDisplayMode(dashboard.IssueMetricDisplayMode),
             labelIds,
             dashboard.ShowContributors,
             repositoryIds,
@@ -441,6 +465,46 @@ public sealed class DashboardService(
         return source.ToList();
     }
 
+    private static bool ShouldApplyIssueMetricListFilter(Dashboard dashboard, string? issueMetricKey)
+        => string.Equals(dashboard.ChartType, "IssueMetric", StringComparison.OrdinalIgnoreCase)
+            && (string.Equals(NormalizeIssueMetricDisplayMode(dashboard.IssueMetricDisplayMode), "List", StringComparison.OrdinalIgnoreCase)
+                || !string.IsNullOrWhiteSpace(issueMetricKey));
+
+    private static List<Issue> ApplyIssueMetricListFilter(
+        IReadOnlyList<Issue> source,
+        DateTime? from,
+        DateTime? to,
+        string? issueMetricKey)
+    {
+        var metricKey = NormalizeIssueMetricKey(issueMetricKey);
+        var rangeEnd = (to ?? DateTime.UtcNow).Date;
+        var rangeStart = (from ?? rangeEnd.AddDays(-30)).Date;
+        if (rangeStart > rangeEnd)
+        {
+            (rangeStart, rangeEnd) = (rangeEnd, rangeStart);
+        }
+
+        return metricKey switch
+        {
+            "BugOpened" or "TaskOpened" => source.Where(x =>
+                    IsMatchingMetricType(x, metricKey) &&
+                    x.CreatedAt.UtcDateTime.Date >= rangeStart &&
+                    x.CreatedAt.UtcDateTime.Date <= rangeEnd)
+                .ToList(),
+            "BugClosed" or "TaskClosed" => source.Where(x =>
+                    IsMatchingMetricType(x, metricKey) &&
+                    x.ClosedAt.HasValue &&
+                    x.ClosedAt.Value.UtcDateTime.Date >= rangeStart &&
+                    x.ClosedAt.Value.UtcDateTime.Date <= rangeEnd)
+                .ToList(),
+            _ => source.Where(x =>
+                    IsMatchingMetricType(x, metricKey) &&
+                    x.CreatedAt.UtcDateTime.Date <= rangeEnd &&
+                    (!x.ClosedAt.HasValue || x.ClosedAt.Value.UtcDateTime.Date >= rangeStart))
+                .ToList(),
+        };
+    }
+
     private static string NormalizeLabelFilterMode(string? value)
     {
         if (string.Equals(value, "AnySelectedLabel", StringComparison.OrdinalIgnoreCase))
@@ -460,6 +524,42 @@ public sealed class DashboardService(
 
         return "AllIssues";
     }
+
+    private static string NormalizeIssueMetricKey(string? value)
+    {
+        if (string.Equals(value, "BugOpened", StringComparison.OrdinalIgnoreCase))
+        {
+            return "BugOpened";
+        }
+
+        if (string.Equals(value, "BugClosed", StringComparison.OrdinalIgnoreCase))
+        {
+            return "BugClosed";
+        }
+
+        if (string.Equals(value, "TaskTotal", StringComparison.OrdinalIgnoreCase))
+        {
+            return "TaskTotal";
+        }
+
+        if (string.Equals(value, "TaskOpened", StringComparison.OrdinalIgnoreCase))
+        {
+            return "TaskOpened";
+        }
+
+        if (string.Equals(value, "TaskClosed", StringComparison.OrdinalIgnoreCase))
+        {
+            return "TaskClosed";
+        }
+
+        return "BugTotal";
+    }
+
+    private static string NormalizeIssueMetricDisplayMode(string? value)
+        => string.Equals(value, "List", StringComparison.OrdinalIgnoreCase)
+            ? "List"
+            : "DailyChart";
+
     private static string? BuildGitHubWorkItemUrl(string? fullName, int number, bool isPullRequest)
         => string.IsNullOrWhiteSpace(fullName)
             ? null
@@ -507,6 +607,36 @@ public sealed class DashboardService(
 
         return points;
     }
+
+    private static IReadOnlyList<IssueMetricPointDto> BuildIssueMetricSeries(
+        IReadOnlyList<Issue> source,
+        DateTime from,
+        DateTime to,
+        string metricKey)
+    {
+        var points = new List<IssueMetricPointDto>();
+        for (var cursor = from.Date; cursor <= to.Date; cursor = cursor.AddDays(1))
+        {
+            points.Add(new IssueMetricPointDto(cursor, source.Count(x => MatchesIssueMetricOnDate(x, metricKey, cursor))));
+        }
+
+        return points;
+    }
+
+    private static bool MatchesIssueMetricOnDate(Issue issue, string metricKey, DateTime date)
+        => metricKey switch
+        {
+            "BugOpened" or "TaskOpened" => IsMatchingMetricType(issue, metricKey) && issue.CreatedAt.UtcDateTime.Date == date,
+            "BugClosed" or "TaskClosed" => IsMatchingMetricType(issue, metricKey) && issue.ClosedAt.HasValue && issue.ClosedAt.Value.UtcDateTime.Date == date,
+            _ => IsMatchingMetricType(issue, metricKey)
+                && issue.CreatedAt.UtcDateTime.Date <= date
+                && (!issue.ClosedAt.HasValue || issue.ClosedAt.Value.UtcDateTime.Date >= date),
+        };
+
+    private static bool IsMatchingMetricType(Issue issue, string metricKey)
+        => metricKey.StartsWith("Bug", StringComparison.OrdinalIgnoreCase)
+            ? IssueWorkItemFilter.IsBugLikeIssue(issue)
+            : IssueWorkItemFilter.IsTaskLikeIssue(issue);
 
     private static IReadOnlyList<DashboardIssueMatrixPeriodDto> BuildIssueMatrix(IReadOnlyList<Issue> issues, DateTimeOffset now)
     {

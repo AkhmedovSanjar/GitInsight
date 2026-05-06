@@ -138,6 +138,8 @@ export function useCreateDashboard() {
       showContributors: boolean;
       repositoryIds: string[];
       projectIds: string[];
+      issueMetricKey?: string;
+      issueMetricDisplayMode?: string;
     }) => gitInsightApi.createDashboard(payload),
     onSuccess: async () => {
       await Promise.all([
@@ -184,6 +186,8 @@ export function useUpdateDashboard() {
       showContributors: boolean;
       repositoryIds: string[];
       projectIds: string[];
+      issueMetricKey?: string;
+      issueMetricDisplayMode?: string;
     }) =>
       gitInsightApi.updateDashboard(payload.dashboardId, payload),
     onSuccess: async (_, variables) => {

@@ -7,6 +7,8 @@ export interface DashboardSummaryDto {
   chartType: string;
   issueType: string;
   labelFilterMode: string;
+  issueMetricKey: string;
+  issueMetricDisplayMode: string;
   labelCount: number;
   showContributors: boolean;
   repositoryCount: number;
@@ -23,6 +25,8 @@ export interface DashboardDto {
   chartType: string;
   issueType: string;
   labelFilterMode: string;
+  issueMetricKey: string;
+  issueMetricDisplayMode: string;
   labelIds: string[];
   showContributors: boolean;
   repositoryIds: string[];
@@ -83,6 +87,11 @@ export interface LabelIssueCountDto {
   count: number;
 }
 
+export interface IssueMetricPointDto {
+  date: string;
+  count: number;
+}
+
 export interface DashboardDynamicMetricsDto {
   dashboardId: string;
   repositoryCount: number;
@@ -93,6 +102,7 @@ export interface DashboardDynamicMetricsDto {
   velocity: VelocityDataPoint[];
   labelBreakdown: LabelIssueCountDto[];
   commitProgress: CommitProgressDataPoint[];
+  issueMetricSeries: IssueMetricPointDto[];
 }
 
 export interface RepositoryDto {

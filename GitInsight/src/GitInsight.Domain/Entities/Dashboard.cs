@@ -17,6 +17,8 @@ public sealed class Dashboard : ITenantScopedEntity
     public bool ShowContributors { get; set; }
     public string[] RepositoryIds { get; set; } = [];
     public string[] ProjectIds { get; set; } = [];
+    public string IssueMetricKey { get; set; } = "BugTotal";
+    public string IssueMetricDisplayMode { get; set; } = "DailyChart";
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 

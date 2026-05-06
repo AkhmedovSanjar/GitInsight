@@ -19,6 +19,8 @@ public sealed class DashboardConfiguration : IEntityTypeConfiguration<Dashboard>
         builder.Property(x => x.LabelIds).HasDefaultValue(Array.Empty<string>());
         builder.Property(x => x.RepositoryIds).HasDefaultValue(Array.Empty<string>());
         builder.Property(x => x.ProjectIds).HasDefaultValue(Array.Empty<string>());
+        builder.Property(x => x.IssueMetricKey).HasMaxLength(50).HasDefaultValue("BugTotal");
+        builder.Property(x => x.IssueMetricDisplayMode).HasMaxLength(50).HasDefaultValue("DailyChart");
         builder.HasOne(x => x.SubDashboard)
             .WithMany(x => x.Dashboards)
             .HasForeignKey(x => x.SubDashboardId)

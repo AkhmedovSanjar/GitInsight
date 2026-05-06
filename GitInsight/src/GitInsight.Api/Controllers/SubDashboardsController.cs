@@ -42,7 +42,14 @@ public sealed class SubDashboardsController(ISubDashboardService subDashboards, 
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
-        await subDashboards.DeleteAsync(tenantContext.TenantId, id, cancellationToken);
-        return NoContent();
+        try
+        {
+            await subDashboards.DeleteAsync(tenantContext.TenantId, id, cancellationToken);
+            return NoContent();
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Conflict(new { message = ex.Message });
+        }
     }
 }
