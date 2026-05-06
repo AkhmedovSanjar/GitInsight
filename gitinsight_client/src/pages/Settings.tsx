@@ -1,8 +1,12 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, Building2, CheckCircle2, FileText, FolderOpen, Link2, Save, Search, Shield } from "lucide-react";
+import { AlertTriangle, Building2, CheckCircle2, FileText, FolderOpen, Link2, Save, Search, Shield, Tags } from "lucide-react";
 import PageHeader from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
+import { Textarea } from "@/components/ui/textarea";
+import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
 import { gitInsightApi } from "@/services/api/gitInsightApi";
 import {
   AlertDialog,
@@ -17,16 +21,54 @@ import {
 import { toast } from "@/components/ui/sonner";
 import { cn } from "@/lib/utils";
 import { useAppConfigStore } from "@/store/useAppConfigStore";
-import { useConnections, useCreateConnection, useDeactivateConnection, useProjects, useRepositories } from "@/hooks/useGitInsight";
+import {
+  useClassificationSettings,
+  useConnections,
+  useCreateConnection,
+  useDeactivateConnection,
+  useProjects,
+  useRepositories,
+  useUpdateClassificationSettings,
+} from "@/hooks/useGitInsight";
 import { DataPanel, FilterToolbar, InlineNotice, StatPillRow } from "@/components/layout/PageScaffold";
 
 const tabs = [
   { id: "general", label: "General", icon: Building2 },
   { id: "connections", label: "Connections", icon: Link2 },
   { id: "scope", label: "Default Scope", icon: FolderOpen },
+  { id: "classification", label: "Classification", icon: Tags },
   { id: "security", label: "Security", icon: Shield },
   { id: "audit", label: "Audit Log", icon: FileText },
 ];
+
+interface ClassificationFormState {
+  bugLabels: string;
+  taskLabels: string;
+  featureLabels: string;
+  bugFallbackEnabled: boolean;
+  bugFallbackKeywords: string;
+  priorityP0Label: string;
+  priorityP1Label: string;
+  priorityP2Label: string;
+}
+
+const blankClassification: ClassificationFormState = {
+  bugLabels: "",
+  taskLabels: "",
+  featureLabels: "",
+  bugFallbackEnabled: true,
+  bugFallbackKeywords: "",
+  priorityP0Label: "p0",
+  priorityP1Label: "p1",
+  priorityP2Label: "p2",
+};
+
+function csvToArray(value: string): string[] {
+  return value
+    .split(/[\n,]+/)
+    .map((part) => part.trim().toLowerCase())
+    .filter(Boolean);
+}
 
 const Settings = () => {
   const [activeTab, setActiveTab] = useState("general");
@@ -64,6 +106,41 @@ const Settings = () => {
     queryFn: () => gitInsightApi.listActivity(0, 50),
     enabled: activeTab === "audit",
   });
+
+  const classificationQuery = useClassificationSettings();
+  const updateClassification = useUpdateClassificationSettings();
+  const [classificationForm, setClassificationForm] = useState<ClassificationFormState>(blankClassification);
+  const [classificationSaved, setClassificationSaved] = useState(false);
+
+  useEffect(() => {
+    if (activeTab === "classification" && classificationQuery.data) {
+      setClassificationForm({
+        bugLabels: classificationQuery.data.bugLabels.join(", "),
+        taskLabels: classificationQuery.data.taskLabels.join(", "),
+        featureLabels: classificationQuery.data.featureLabels.join(", "),
+        bugFallbackEnabled: classificationQuery.data.bugFallbackEnabled,
+        bugFallbackKeywords: classificationQuery.data.bugFallbackKeywords.join(", "),
+        priorityP0Label: classificationQuery.data.priorityP0Label,
+        priorityP1Label: classificationQuery.data.priorityP1Label,
+        priorityP2Label: classificationQuery.data.priorityP2Label,
+      });
+    }
+  }, [activeTab, classificationQuery.data]);
+
+  const saveClassification = async () => {
+    await updateClassification.mutateAsync({
+      bugLabels: csvToArray(classificationForm.bugLabels),
+      taskLabels: csvToArray(classificationForm.taskLabels),
+      featureLabels: csvToArray(classificationForm.featureLabels),
+      bugFallbackEnabled: classificationForm.bugFallbackEnabled,
+      bugFallbackKeywords: csvToArray(classificationForm.bugFallbackKeywords),
+      priorityP0Label: classificationForm.priorityP0Label.trim().toLowerCase() || "p0",
+      priorityP1Label: classificationForm.priorityP1Label.trim().toLowerCase() || "p1",
+      priorityP2Label: classificationForm.priorityP2Label.trim().toLowerCase() || "p2",
+    });
+    setClassificationSaved(true);
+    window.setTimeout(() => setClassificationSaved(false), 2000);
+  };
 
   useEffect(() => {
     if (activeTab === "scope") {
@@ -364,6 +441,122 @@ const Settings = () => {
               {(connectionsQuery.data || []).length === 0 && !connectionsQuery.isLoading && (
                 <div className="text-sm text-muted-foreground">No connections have been saved yet.</div>
               )}
+            </div>
+          </DataPanel>
+        </div>
+      )}
+
+      {activeTab === "classification" && (
+        <div className="space-y-4">
+          <DataPanel
+            title="Issue classification rules"
+            description="Decides whether each GitHub issue is a feature, bug, or task. Precedence: feature > bug > heuristic-bug > task. Settings are tenant-shared."
+          >
+            <div className="grid gap-4 lg:grid-cols-3">
+              <div className="grid gap-1.5">
+                <Label>Feature labels</Label>
+                <Textarea
+                  rows={3}
+                  value={classificationForm.featureLabels}
+                  onChange={(event) => setClassificationForm((prev) => ({ ...prev, featureLabels: event.target.value }))}
+                  placeholder="type:feature"
+                />
+                <span className="text-xs text-muted-foreground">Comma- or newline-separated. Lowercased on save.</span>
+              </div>
+              <div className="grid gap-1.5">
+                <Label>Bug labels</Label>
+                <Textarea
+                  rows={3}
+                  value={classificationForm.bugLabels}
+                  onChange={(event) => setClassificationForm((prev) => ({ ...prev, bugLabels: event.target.value }))}
+                  placeholder="type:bug"
+                />
+              </div>
+              <div className="grid gap-1.5">
+                <Label>Task labels</Label>
+                <Textarea
+                  rows={3}
+                  value={classificationForm.taskLabels}
+                  onChange={(event) => setClassificationForm((prev) => ({ ...prev, taskLabels: event.target.value }))}
+                  placeholder="type:task"
+                />
+              </div>
+            </div>
+          </DataPanel>
+
+          <DataPanel
+            title="Bug fallback heuristic"
+            description="When no explicit bug label is present, treat issues with these label keywords as bugs. Useful for legacy issues that pre-date label policy."
+          >
+            <div className="flex flex-col gap-3">
+              <div className="flex items-center gap-3">
+                <Switch
+                  id="bug-fallback"
+                  checked={classificationForm.bugFallbackEnabled}
+                  onCheckedChange={(checked) => setClassificationForm((prev) => ({ ...prev, bugFallbackEnabled: checked }))}
+                />
+                <Label htmlFor="bug-fallback">Enable fallback heuristic</Label>
+              </div>
+              <Textarea
+                rows={2}
+                disabled={!classificationForm.bugFallbackEnabled}
+                value={classificationForm.bugFallbackKeywords}
+                onChange={(event) => setClassificationForm((prev) => ({ ...prev, bugFallbackKeywords: event.target.value }))}
+                placeholder="regression, customer-reported, error-log"
+              />
+            </div>
+          </DataPanel>
+
+          <DataPanel
+            title="Priority labels"
+            description="Map your label naming to the P0/P1/P2 buckets shown on the Delivery dashboard."
+          >
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="grid gap-1.5">
+                <Label htmlFor="p0-label">P0 label</Label>
+                <Input
+                  id="p0-label"
+                  value={classificationForm.priorityP0Label}
+                  onChange={(event) => setClassificationForm((prev) => ({ ...prev, priorityP0Label: event.target.value }))}
+                />
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="p1-label">P1 label</Label>
+                <Input
+                  id="p1-label"
+                  value={classificationForm.priorityP1Label}
+                  onChange={(event) => setClassificationForm((prev) => ({ ...prev, priorityP1Label: event.target.value }))}
+                />
+              </div>
+              <div className="grid gap-1.5">
+                <Label htmlFor="p2-label">P2 label</Label>
+                <Input
+                  id="p2-label"
+                  value={classificationForm.priorityP2Label}
+                  onChange={(event) => setClassificationForm((prev) => ({ ...prev, priorityP2Label: event.target.value }))}
+                />
+              </div>
+            </div>
+          </DataPanel>
+
+          <DataPanel
+            title="Save classification rules"
+            description="Updates take effect on the next Delivery dashboard fetch."
+            actions={(
+              <div className="flex flex-wrap items-center gap-2">
+                <Button size="sm" className="gap-1.5" onClick={saveClassification} disabled={updateClassification.isPending}>
+                  <Save className="h-3.5 w-3.5" /> Save rules
+                </Button>
+                {classificationSaved && (
+                  <span className="inline-flex items-center gap-1 text-xs text-success">
+                    <CheckCircle2 className="h-3.5 w-3.5" /> Saved
+                  </span>
+                )}
+              </div>
+            )}
+          >
+            <div className="text-sm leading-6 text-muted-foreground">
+              The defaults match the <span className="font-mono">type:feature / type:bug / type:task</span> labels added by the Excel concept's <span className="font-mono">setup-labels.sh</span>.
             </div>
           </DataPanel>
         </div>

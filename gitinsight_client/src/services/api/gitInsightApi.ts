@@ -3,12 +3,18 @@ import type {
   BugDensityDto,
   AdminUserDto,
   ConnectionDto,
+  CreateCycleRequest,
+  CreateTeamRequest,
+  CycleDto,
+  CycleTimeDto,
   DashboardDto,
   DashboardDynamicMetricsDto,
   DashboardIssuesDto,
-  CycleTimeDto,
   DashboardSummaryDto,
+  DeliveryMetricsDto,
+  DeliveryMetricsQueryParams,
   HealthScoreDto,
+  IssueClassificationSettingsDto,
   IssueDto,
   LabelDto,
   LoginResponse,
@@ -25,6 +31,11 @@ import type {
   AnomalyAlertDto,
   LabelSuggestionDto,
   AuditLogEntryDto,
+  TeamDto,
+  TeamMembershipDto,
+  UpdateCycleRequest,
+  UpdateIssueClassificationSettingsRequest,
+  UpdateTeamRequest,
 } from "@/services/api/types";
 
 export const gitInsightApi = {
@@ -248,4 +259,52 @@ export const gitInsightApi = {
 
   listActivity: (skip = 0, take = 50) =>
     apiRequest<AuditLogEntryDto[]>("/api/activity", { query: { skip, take } }),
+
+  getDeliveryMetrics: (params: DeliveryMetricsQueryParams = {}) =>
+    apiRequest<DeliveryMetricsDto>("/api/delivery/metrics", {
+      query: {
+        period: params.period,
+        cycleId: params.cycleId,
+        from: params.from,
+        to: params.to,
+        repos: params.repos,
+        teams: params.teams,
+      },
+    }),
+
+  listCycles: () => apiRequest<CycleDto[]>("/api/cycles"),
+  getCurrentCycle: () => apiRequest<CycleDto | null>("/api/cycles/current"),
+  createCycle: (payload: CreateCycleRequest) =>
+    apiRequest<CycleDto>("/api/cycles", { method: "POST", body: payload }),
+  updateCycle: (cycleId: string, payload: UpdateCycleRequest) =>
+    apiRequest<CycleDto>(`/api/cycles/${cycleId}`, { method: "PUT", body: payload }),
+  deleteCycle: (cycleId: string) =>
+    apiRequest<void>(`/api/cycles/${cycleId}`, { method: "DELETE" }),
+
+  listTeams: () => apiRequest<TeamDto[]>("/api/teams"),
+  createTeam: (payload: CreateTeamRequest) =>
+    apiRequest<TeamDto>("/api/teams", { method: "POST", body: payload }),
+  updateTeam: (teamId: string, payload: UpdateTeamRequest) =>
+    apiRequest<TeamDto>(`/api/teams/${teamId}`, { method: "PUT", body: payload }),
+  deleteTeam: (teamId: string) =>
+    apiRequest<void>(`/api/teams/${teamId}`, { method: "DELETE" }),
+
+  listTeamMemberships: (teamId: string, cycleId: string) =>
+    apiRequest<TeamMembershipDto[]>(`/api/teams/${teamId}/memberships`, {
+      query: { cycleId },
+    }),
+  replaceTeamMemberships: (teamId: string, cycleId: string, gitHubLogins: string[]) =>
+    apiRequest<TeamMembershipDto[]>(`/api/teams/${teamId}/memberships`, {
+      method: "PUT",
+      query: { cycleId },
+      body: { gitHubLogins },
+    }),
+
+  getClassificationSettings: () =>
+    apiRequest<IssueClassificationSettingsDto>("/api/settings/classification"),
+  updateClassificationSettings: (payload: UpdateIssueClassificationSettingsRequest) =>
+    apiRequest<IssueClassificationSettingsDto>("/api/settings/classification", {
+      method: "PUT",
+      body: payload,
+    }),
 };

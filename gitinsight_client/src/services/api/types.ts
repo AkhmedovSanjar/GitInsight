@@ -265,3 +265,131 @@ export interface AuditLogEntryDto {
   timestamp: string;
   details?: string | null;
 }
+
+export interface DeliveryPeriodDto {
+  start: string;
+  end: string;
+  label: string;
+  cycleId: string | null;
+}
+
+export interface DeliveryCardsDto {
+  tasksOpen: number;
+  tasksClosed: number;
+  tasksTotal: number;
+  bugsOpen: number;
+  bugsClosed: number;
+  bugsTotal: number;
+}
+
+export interface DeliveryRepoBreakdownDto {
+  repositoryId: string;
+  repositoryFullName: string;
+  tasksOpen: number;
+  tasksClosed: number;
+  bugsOpen: number;
+  bugsClosed: number;
+}
+
+export interface DeliveryTeamBreakdownDto {
+  teamId: string | null;
+  teamName: string;
+  colorHex: string;
+  tasksOpen: number;
+  tasksClosed: number;
+  bugsOpen: number;
+  bugsClosed: number;
+}
+
+export interface DeliveryPriorityBreakdownDto {
+  priority: string;
+  tasksOpen: number;
+  tasksClosed: number;
+  bugsOpen: number;
+  bugsClosed: number;
+}
+
+export interface DeliveryTrendPointDto {
+  weekStart: string;
+  opened: number;
+  closed: number;
+}
+
+export interface DeliveryMetricsDto {
+  period: DeliveryPeriodDto;
+  cards: DeliveryCardsDto;
+  byRepo: DeliveryRepoBreakdownDto[];
+  byTeam: DeliveryTeamBreakdownDto[];
+  byPriority: DeliveryPriorityBreakdownDto[];
+  trend: DeliveryTrendPointDto[];
+}
+
+export type DeliveryPeriodKind = "current_cycle" | "last_30" | "custom" | "cycle";
+
+export interface DeliveryMetricsQueryParams {
+  period?: DeliveryPeriodKind;
+  cycleId?: string;
+  from?: string;
+  to?: string;
+  repos?: string[];
+  teams?: string[];
+}
+
+export interface CycleDto {
+  id: string;
+  name: string;
+  cycleKey: string;
+  featureStartUtc: string;
+  featureEndUtc: string;
+  cooldownEndUtc: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateCycleRequest {
+  name: string;
+  cycleKey?: string;
+  featureStartUtc: string;
+  featureEndUtc: string;
+  cooldownEndUtc: string;
+}
+
+export type UpdateCycleRequest = CreateCycleRequest;
+
+export interface TeamDto {
+  id: string;
+  name: string;
+  colorHex: string;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateTeamRequest {
+  name: string;
+  colorHex?: string;
+}
+
+export interface UpdateTeamRequest {
+  name: string;
+  colorHex?: string;
+  sortOrder?: number;
+}
+
+export interface TeamMembershipDto {
+  gitHubLogin: string;
+}
+
+export interface IssueClassificationSettingsDto {
+  bugLabels: string[];
+  taskLabels: string[];
+  featureLabels: string[];
+  bugFallbackEnabled: boolean;
+  bugFallbackKeywords: string[];
+  priorityP0Label: string;
+  priorityP1Label: string;
+  priorityP2Label: string;
+  updatedAt: string;
+}
+
+export type UpdateIssueClassificationSettingsRequest = Omit<IssueClassificationSettingsDto, "updatedAt">;

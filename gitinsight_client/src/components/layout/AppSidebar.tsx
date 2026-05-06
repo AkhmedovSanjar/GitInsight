@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { NavLink as RouterNavLink, useLocation, useNavigate } from "react-router-dom";
 import {
+  CalendarRange,
   ChevronDown,
   ChevronLeft,
   CircleDot,
@@ -14,6 +15,8 @@ import {
   RefreshCw,
   Settings,
   ShieldCheck,
+  Target,
+  Users,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "@/components/ui/sonner";
@@ -25,6 +28,9 @@ const LAST_SUBDASHBOARD_KEY = "gitinsight.activeSubDashboard";
 
 const baseNavItems = [
   { title: "Overview", path: "/", icon: LayoutDashboard },
+  { title: "Delivery", path: "/delivery", icon: Target },
+  { title: "Cycles", path: "/cycles", icon: CalendarRange },
+  { title: "Teams", path: "/teams", icon: Users },
   { title: "Repositories", path: "/repositories", icon: GitBranch },
   { title: "Projects", path: "/projects", icon: FolderKanban },
   { title: "Issues", path: "/issues", icon: CircleDot },
