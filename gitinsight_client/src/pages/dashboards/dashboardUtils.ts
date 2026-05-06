@@ -11,6 +11,16 @@ export type DashboardStatItem = {
   value: string;
 };
 
+export type IssueMetricKey =
+  | "BugTotal"
+  | "BugOpened"
+  | "BugClosed"
+  | "TaskTotal"
+  | "TaskOpened"
+  | "TaskClosed";
+
+export type IssueMetricDisplayMode = "DailyChart" | "List";
+
 export type IssueTimeSeriesSummary = {
   opened: number;
   closed: number;
@@ -71,11 +81,11 @@ const commitControls: ChartControlVisibility = {
   issueList: false,
 };
 
-const matrixControls: ChartControlVisibility = {
+const issueMetricControls: ChartControlVisibility = {
   issueType: false,
   labelFilterMode: true,
   labels: true,
-  range: false,
+  range: true,
   contributors: false,
   issueList: false,
 };
@@ -99,7 +109,7 @@ export const chartTypeOptions: ChartOption[] = [
   { value: "Contributors", label: "Contributors", description: "Rank the most active contributors for the filtered issue set.", controls: issueDrivenControls },
   { value: "Velocity", label: "Velocity", description: "Weekly opened versus closed issue throughput over time.", controls: timeSeriesIssueControls },
   { value: "Issues", label: "Issues List", description: "A focused issue list with label-aware filtering and count in the title.", controls: { ...issueDrivenControls, issueList: true } },
-  { value: "IssueMatrix", label: "Issue Matrix", description: "Compare bug and task workload by open and closed status across the last 2 weeks, 1 month, and 3 months.", controls: matrixControls },
+  { value: "IssueMetric", label: "Issue Metric", description: "Track one bug or task metric per day across the selected date range, or switch to a matching issues list.", controls: issueMetricControls },
   { value: "CommitsProgress", label: "Commits Progress", description: "Daily commit totals across the selected repository scope.", controls: commitControls },
   { value: "LinesAddedProgress", label: "Lines Added Progress", description: "Daily added lines, so each day reflects its own change volume.", controls: commitControls },
 ];
@@ -128,8 +138,30 @@ export const labelFilterModeOptions: DashboardOption[] = [
   { value: "OnlySelectedLabel", label: "Only Selected Labels", description: "Include records only when all selected labels are present." },
 ];
 
+export const issueMetricKeyOptions: DashboardOption[] = [
+  { value: "BugTotal", label: "Bugs Alive In Range", description: "Count bug issues that existed at any point in the selected date range." },
+  { value: "BugOpened", label: "Opened Bugs", description: "Count bug issues created on each selected day." },
+  { value: "BugClosed", label: "Closed Bugs", description: "Count bug issues closed on each selected day." },
+  { value: "TaskTotal", label: "Tasks Count", description: "Count all task issues that already exist in scope on each selected day." },
+  { value: "TaskOpened", label: "Opened Tasks", description: "Count task issues created on each selected day." },
+  { value: "TaskClosed", label: "Closed Tasks", description: "Count task issues closed on each selected day." },
+];
+
+export const issueMetricDisplayModeOptions: DashboardOption[] = [
+  { value: "DailyChart", label: "Daily Chart", description: "Show one point per day between the selected from and to dates." },
+  { value: "List", label: "List", description: "Show the matching issues for the selected metric and date range." },
+];
+
 export function getChartOption(chartType: string): ChartOption {
   return chartTypeOptions.find((option) => option.value === chartType) ?? chartTypeOptions[0];
+}
+
+export function getIssueMetricKeyOption(issueMetricKey: string): DashboardOption {
+  return issueMetricKeyOptions.find((option) => option.value === issueMetricKey) ?? issueMetricKeyOptions[0];
+}
+
+export function getIssueMetricDisplayModeOption(displayMode: string): DashboardOption {
+  return issueMetricDisplayModeOptions.find((option) => option.value === displayMode) ?? issueMetricDisplayModeOptions[0];
 }
 
 export function getVisibleDashboardControls(chartType: string): ChartControlVisibility {
