@@ -32,6 +32,9 @@ public sealed class GitInsightDbContext(DbContextOptions<GitInsightDbContext> op
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(GitInsightDbContext).Assembly);
 
+        // Tenant deliberately has no query filter — platform admins (TenantId=Empty)
+        // need to enumerate tenants. Repositories that access Tenants must guard on
+        // platform-admin role themselves.
         modelBuilder.Entity<GitHubConnection>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
         modelBuilder.Entity<Repository>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
         modelBuilder.Entity<Issue>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
@@ -49,6 +52,7 @@ public sealed class GitInsightDbContext(DbContextOptions<GitInsightDbContext> op
         modelBuilder.Entity<TeamMembership>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
         modelBuilder.Entity<IssueClassificationSettings>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
         modelBuilder.Entity<OrganizationScopeSettings>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
+        modelBuilder.Entity<UserAccount>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
     }
 
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
