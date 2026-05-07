@@ -103,6 +103,14 @@ var encryptionKey = builder.Configuration["Encryption:MasterKey"];
 var usingFallbackEncryptionKey = false;
 if (string.IsNullOrWhiteSpace(encryptionKey))
 {
+    if (!allowDevDefaults)
+    {
+        throw new InvalidOperationException(
+            "Encryption:MasterKey is required outside Development. " +
+            "Set Encryption:MasterKey (e.g. env Encryption__MasterKey) to a base64-encoded 32-byte key, " +
+            "or set Auth:AllowDevDefaults=true to opt into the deprecated dev fallback (will be removed).");
+    }
+    Console.Error.WriteLine("[CRITICAL] Encryption:MasterKey not configured; using deterministic dev fallback. ALL ENCRYPTED TOKENS ARE TRIVIALLY DECRYPTABLE.");
     encryptionKey = "R2l0SW5zaWdodERldkVuY3J5cHRpb25LZXlGb3JSdW5zISE=";
     usingFallbackEncryptionKey = true;
 }
