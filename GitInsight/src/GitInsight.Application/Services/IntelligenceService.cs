@@ -42,11 +42,16 @@ public sealed class IntelligenceService(
             if (issue.AssigneeLogins.Length == 0)
                 score += 10;
 
-            // Milestone deadline proximity (max 10 points)
+            // Milestone deadline proximity. Overdue keeps growing past 10 so
+            // a 30-day-overdue milestone doesn't tie with a same-day-overdue one.
             if (issue.Milestone?.DueOn is not null)
             {
                 var daysUntilDue = (issue.Milestone.DueOn.Value - now).TotalDays;
-                if (daysUntilDue <= 0) score += 10;
+                if (daysUntilDue <= 0)
+                {
+                    var daysOverdue = -daysUntilDue;
+                    score += 10 + Math.Min(daysOverdue / 7, 10); // +1 per week overdue, capped at +10
+                }
                 else if (daysUntilDue <= 7) score += 7;
                 else if (daysUntilDue <= 14) score += 4;
             }
