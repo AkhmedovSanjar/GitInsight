@@ -214,6 +214,11 @@ public sealed class SubDashboardService(
 
     private async Task<Tenant?> EnsureTenantRecordAsync(Guid tenantId, CancellationToken cancellationToken)
     {
+        if (tenantId == Guid.Empty)
+        {
+            return null;
+        }
+
         var tenant = await tenants.GetByIdAsync(tenantId, cancellationToken);
         if (tenant is not null)
         {
@@ -229,7 +234,15 @@ public sealed class SubDashboardService(
             CreatedAt = DateTimeOffset.UtcNow,
         };
 
-        await tenants.AddAsync(tenant, cancellationToken);
+        try
+        {
+            await tenants.AddAsync(tenant, cancellationToken);
+        }
+        catch (Microsoft.EntityFrameworkCore.DbUpdateException)
+        {
+            tenant = await tenants.GetByIdAsync(tenantId, cancellationToken);
+        }
+
         return tenant;
     }
 
