@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, Building2, CheckCircle2, FileText, FolderOpen, Link2, Save, Search, Shield, Tags } from "lucide-react";
+import { AlertTriangle, Building2, CheckCircle2, FileText, FolderOpen, Globe, Link2, RefreshCw, Save, Search, Shield, Tags } from "lucide-react";
 import PageHeader from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
@@ -22,19 +22,23 @@ import { toast } from "@/components/ui/sonner";
 import { cn } from "@/lib/utils";
 import { useAppConfigStore } from "@/store/useAppConfigStore";
 import {
+  useAvailableOrganizations,
   useClassificationSettings,
   useConnections,
   useCreateConnection,
   useDeactivateConnection,
+  useOrganizationScope,
   useProjects,
   useRepositories,
   useUpdateClassificationSettings,
+  useUpdateOrganizationScope,
 } from "@/hooks/useGitInsight";
 import { DataPanel, FilterToolbar, InlineNotice, StatPillRow } from "@/components/layout/PageScaffold";
 
 const tabs = [
   { id: "general", label: "General", icon: Building2 },
   { id: "connections", label: "Connections", icon: Link2 },
+  { id: "organizations", label: "Organizations", icon: Globe },
   { id: "scope", label: "Default Scope", icon: FolderOpen },
   { id: "classification", label: "Classification", icon: Tags },
   { id: "security", label: "Security", icon: Shield },
@@ -140,6 +144,37 @@ const Settings = () => {
     });
     setClassificationSaved(true);
     window.setTimeout(() => setClassificationSaved(false), 2000);
+  };
+
+  // Organizations tab — restrict every read (repos, dashboards, delivery, sync) to the chosen GitHub orgs.
+  const orgScopeQuery = useOrganizationScope();
+  const availableOrgsQuery = useAvailableOrganizations(activeTab === "organizations");
+  const updateOrgScope = useUpdateOrganizationScope();
+  const [selectedOrgs, setSelectedOrgs] = useState<string[]>([]);
+  const [orgScopeSaved, setOrgScopeSaved] = useState(false);
+
+  useEffect(() => {
+    if (activeTab === "organizations" && orgScopeQuery.data) {
+      setSelectedOrgs(orgScopeQuery.data.selectedOrganizations ?? []);
+    }
+  }, [activeTab, orgScopeQuery.data]);
+
+  const toggleOrg = (org: string) =>
+    setSelectedOrgs((current) =>
+      current.includes(org) ? current.filter((value) => value !== org) : [...current, org],
+    );
+
+  const saveOrgScope = async () => {
+    await updateOrgScope.mutateAsync({ selectedOrganizations: selectedOrgs });
+    setOrgScopeSaved(true);
+    window.setTimeout(() => setOrgScopeSaved(false), 2000);
+  };
+
+  const clearOrgScope = async () => {
+    setSelectedOrgs([]);
+    await updateOrgScope.mutateAsync({ selectedOrganizations: [] });
+    setOrgScopeSaved(true);
+    window.setTimeout(() => setOrgScopeSaved(false), 2000);
   };
 
   useEffect(() => {
@@ -441,6 +476,100 @@ const Settings = () => {
               {(connectionsQuery.data || []).length === 0 && !connectionsQuery.isLoading && (
                 <div className="text-sm text-muted-foreground">No connections have been saved yet.</div>
               )}
+            </div>
+          </DataPanel>
+        </div>
+      )}
+
+      {activeTab === "organizations" && (
+        <div className="space-y-4">
+          <DataPanel
+            title="GitHub organizations"
+            description="Pick which orgs the workspace tracks. Once saved, sync, repos, dashboards, Delivery, and Cycle Insights all stay scoped to repos owned by these orgs."
+          >
+            <div className="space-y-4">
+              {orgScopeSaved && (
+                <InlineNotice
+                  title="Organization scope saved"
+                  description="Sync, dashboards, Delivery, and Cycle Insights will refresh to show only the selected orgs."
+                  icon={<CheckCircle2 className="h-4 w-4 text-primary" />}
+                  tone="success"
+                />
+              )}
+
+              {(connectionsQuery.data?.length ?? 0) === 0 ? (
+                <InlineNotice
+                  title="No GitHub connection"
+                  description="Add a Personal Access Token from the Connections tab first — the available orgs come from that token."
+                  icon={<AlertTriangle className="h-4 w-4 text-amber-400" />}
+                  tone="warning"
+                />
+              ) : availableOrgsQuery.isLoading ? (
+                <div className="rounded-2xl border border-border/60 bg-background/40 px-4 py-6 text-center text-sm text-muted-foreground">
+                  Loading organizations from GitHub…
+                </div>
+              ) : availableOrgsQuery.isError ? (
+                <InlineNotice
+                  title="Couldn't load organizations"
+                  description={(availableOrgsQuery.error as Error)?.message ?? "GitHub API call failed. Check the PAT scope (read:org) and try again."}
+                  icon={<AlertTriangle className="h-4 w-4 text-rose-400" />}
+                  tone="warning"
+                />
+              ) : (availableOrgsQuery.data?.length ?? 0) === 0 ? (
+                <InlineNotice
+                  title="No organizations visible"
+                  description="The PAT didn't return any orgs. Make sure the token has the read:org scope and you're a member of at least one organization."
+                  icon={<AlertTriangle className="h-4 w-4 text-amber-400" />}
+                  tone="warning"
+                />
+              ) : (
+                <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                  {availableOrgsQuery.data!.map((org) => {
+                    const checked = selectedOrgs.includes(org);
+                    return (
+                      <label
+                        key={org}
+                        className={cn(
+                          "flex items-center gap-3 rounded-2xl border px-4 py-3 text-sm transition-colors cursor-pointer",
+                          checked
+                            ? "border-primary/40 bg-primary/10 text-foreground"
+                            : "border-border/70 bg-background/60 text-muted-foreground hover:text-foreground",
+                        )}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleOrg(org)}
+                          className="h-4 w-4 rounded border-border/70 bg-background"
+                        />
+                        <Globe className="h-4 w-4 text-muted-foreground" />
+                        <span className="font-medium text-foreground">{org}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center gap-2 border-t border-border/60 pt-3">
+                <Button onClick={saveOrgScope} disabled={updateOrgScope.isPending}>
+                  <Save className="mr-2 h-4 w-4" />
+                  {updateOrgScope.isPending ? "Saving…" : "Save selection"}
+                </Button>
+                <Button variant="outline" onClick={() => availableOrgsQuery.refetch()} disabled={availableOrgsQuery.isFetching}>
+                  <RefreshCw className={cn("mr-2 h-4 w-4", availableOrgsQuery.isFetching && "animate-spin")} />
+                  Refresh from GitHub
+                </Button>
+                {selectedOrgs.length > 0 && (
+                  <Button variant="ghost" onClick={clearOrgScope} disabled={updateOrgScope.isPending}>
+                    Clear (track all orgs from token)
+                  </Button>
+                )}
+                <span className="ml-auto text-xs text-muted-foreground">
+                  {selectedOrgs.length === 0
+                    ? "No filter set — all orgs the PAT can see are tracked."
+                    : `${selectedOrgs.length} organization${selectedOrgs.length === 1 ? "" : "s"} selected.`}
+                </span>
+              </div>
             </div>
           </DataPanel>
         </div>

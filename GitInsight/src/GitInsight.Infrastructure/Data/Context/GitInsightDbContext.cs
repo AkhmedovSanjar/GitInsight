@@ -26,6 +26,7 @@ public sealed class GitInsightDbContext(DbContextOptions<GitInsightDbContext> op
     public DbSet<Team> Teams => Set<Team>();
     public DbSet<TeamMembership> TeamMemberships => Set<TeamMembership>();
     public DbSet<IssueClassificationSettings> IssueClassificationSettings => Set<IssueClassificationSettings>();
+    public DbSet<OrganizationScopeSettings> OrganizationScopeSettings => Set<OrganizationScopeSettings>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -47,6 +48,7 @@ public sealed class GitInsightDbContext(DbContextOptions<GitInsightDbContext> op
         modelBuilder.Entity<Team>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
         modelBuilder.Entity<TeamMembership>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
         modelBuilder.Entity<IssueClassificationSettings>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
+        modelBuilder.Entity<OrganizationScopeSettings>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
     }
 
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)

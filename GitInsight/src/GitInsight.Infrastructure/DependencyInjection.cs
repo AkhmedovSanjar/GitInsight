@@ -38,6 +38,7 @@ public static class DependencyInjection
         services.AddScoped<ITeamRepository, EfTeamRepository>();
         services.AddScoped<ITeamMembershipRepository, EfTeamMembershipRepository>();
         services.AddScoped<IIssueClassificationSettingsRepository, EfIssueClassificationSettingsRepository>();
+        services.AddScoped<IOrganizationScopeSettingsRepository, EfOrganizationScopeSettingsRepository>();
 
         services.AddScoped<IEncryptionService>(_ => new AesEncryptionService(encryptionKey));
         services.AddScoped<IPasswordHasher, Pbkdf2PasswordHasher>();
@@ -72,6 +73,7 @@ public static class DependencyInjection
         services.AddScoped<IClassificationSettingsService, ClassificationSettingsService>();
         services.AddScoped<IDeliveryMetricsService, DeliveryMetricsService>();
         services.AddScoped<ICycleInsightsService, CycleInsightsService>();
+        services.AddScoped<IOrganizationScopeService, OrganizationScopeService>();
 
         return services;
     }

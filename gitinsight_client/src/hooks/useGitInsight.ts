@@ -11,6 +11,7 @@ import type {
   TeamDto,
   UpdateCycleRequest,
   UpdateIssueClassificationSettingsRequest,
+  UpdateOrganizationScopeRequest,
   UpdateTeamRequest,
 } from "@/services/api/types";
 import { useAuthStore } from "@/store/useAuthStore";
@@ -613,6 +614,42 @@ export function useUpdateClassificationSettings() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["classification-settings"] });
       queryClient.invalidateQueries({ queryKey: ["delivery-metrics"] });
+    },
+  });
+}
+
+export function useOrganizationScope() {
+  const scopeKey = useDataScopeKey();
+  return useQuery({
+    queryKey: ["organization-scope", ...scopeKey],
+    queryFn: gitInsightApi.getOrganizationScope,
+  });
+}
+
+export function useAvailableOrganizations(enabled = true) {
+  const scopeKey = useDataScopeKey();
+  return useQuery({
+    queryKey: ["organization-scope-available", ...scopeKey],
+    queryFn: gitInsightApi.listAvailableOrganizations,
+    enabled,
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+export function useUpdateOrganizationScope() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: UpdateOrganizationScopeRequest) =>
+      gitInsightApi.updateOrganizationScope(payload),
+    onSuccess: () => {
+      // Invalidate every read that depends on the repository scope.
+      queryClient.invalidateQueries({ queryKey: ["organization-scope"] });
+      queryClient.invalidateQueries({ queryKey: ["repositories"] });
+      queryClient.invalidateQueries({ queryKey: ["delivery-metrics"] });
+      queryClient.invalidateQueries({ queryKey: ["cycle-insights"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboards"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboardMetrics"] });
+      queryClient.invalidateQueries({ queryKey: ["projects"] });
     },
   });
 }

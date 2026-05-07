@@ -37,7 +37,9 @@ import type {
   TeamMembershipDto,
   UpdateCycleRequest,
   UpdateIssueClassificationSettingsRequest,
+  UpdateOrganizationScopeRequest,
   UpdateTeamRequest,
+  OrganizationScopeDto,
 } from "@/services/api/types";
 
 export const gitInsightApi = {
@@ -339,4 +341,14 @@ export const gitInsightApi = {
       method: "PUT",
       body: payload,
     }),
+
+  getOrganizationScope: () =>
+    apiRequest<OrganizationScopeDto>("/api/settings/organizations"),
+  updateOrganizationScope: (payload: UpdateOrganizationScopeRequest) =>
+    apiRequest<OrganizationScopeDto>("/api/settings/organizations", {
+      method: "PUT",
+      body: payload,
+    }),
+  listAvailableOrganizations: () =>
+    apiRequest<string[]>("/api/settings/organizations/available"),
 };

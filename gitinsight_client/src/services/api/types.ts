@@ -432,6 +432,15 @@ export interface IssueClassificationSettingsDto {
 
 export type UpdateIssueClassificationSettingsRequest = Omit<IssueClassificationSettingsDto, "updatedAt">;
 
+export interface OrganizationScopeDto {
+  selectedOrganizations: string[];
+  updatedAt: string;
+}
+
+export interface UpdateOrganizationScopeRequest {
+  selectedOrganizations: string[];
+}
+
 export interface CycleSummaryDto {
   id: string;
   name: string;

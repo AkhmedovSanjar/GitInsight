@@ -134,3 +134,9 @@ public sealed record UpdateIssueClassificationSettingsRequest(
     string PriorityP0Label,
     string PriorityP1Label,
     string PriorityP2Label);
+
+public sealed record OrganizationScopeDto(
+    string[] SelectedOrganizations,
+    DateTimeOffset UpdatedAt);
+
+public sealed record UpdateOrganizationScopeRequest(string[] SelectedOrganizations);
