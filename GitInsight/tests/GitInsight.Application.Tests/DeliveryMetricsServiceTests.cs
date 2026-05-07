@@ -118,23 +118,48 @@ public sealed class DeliveryMetricsServiceTests
     }
 
     [Fact]
-    public async Task GetMetricsAsync_AgingBuckets_RespectBoundariesAndExcludeClosed()
+    public async Task GetMetricsAsync_AgingBuckets_AreCumulativeAndExcludeClosed()
     {
         var fixture = new Fixture();
         var repo = fixture.AddRepository("benevia/core");
 
-        fixture.AddIssue(repo.Id, IssueState.Open, createdDaysAgo: 5, labelNames: ["type:task"]);
-        fixture.AddIssue(repo.Id, IssueState.Open, createdDaysAgo: 7, labelNames: ["type:task"]);
-        fixture.AddIssue(repo.Id, IssueState.Open, createdDaysAgo: 8, labelNames: ["type:bug"]);
-        fixture.AddIssue(repo.Id, IssueState.Open, createdDaysAgo: 30, labelNames: ["type:bug"]);
-        fixture.AddIssue(repo.Id, IssueState.Open, createdDaysAgo: 45, labelNames: ["type:bug"]);
+        fixture.AddIssue(repo.Id, IssueState.Open, createdDaysAgo: 3, labelNames: ["type:task"]);
+        fixture.AddIssue(repo.Id, IssueState.Open, createdDaysAgo: 10, labelNames: ["type:task"]);
+        fixture.AddIssue(repo.Id, IssueState.Open, createdDaysAgo: 20, labelNames: ["type:bug"]);
+        fixture.AddIssue(repo.Id, IssueState.Open, createdDaysAgo: 35, labelNames: ["type:bug"]);
+        fixture.AddIssue(repo.Id, IssueState.Open, createdDaysAgo: 50, labelNames: ["type:bug"]);
+        fixture.AddIssue(repo.Id, IssueState.Open, createdDaysAgo: 100, labelNames: ["type:bug"]);
         fixture.AddIssue(repo.Id, IssueState.Closed, createdDaysAgo: 60, closedDaysAgo: 5, labelNames: ["type:bug"]);
 
         var result = await fixture.Service.GetMetricsAsync(TenantId, new DeliveryMetricsQuery("last_30", null, null, null, null, null));
 
-        result.Aging.Bucket0To7.Should().Be(2);
-        result.Aging.Bucket8To30.Should().Be(2);
-        result.Aging.Bucket30Plus.Should().Be(1);
+        result.Aging.Days7.Should().Be(1);
+        result.Aging.Days14.Should().Be(2);
+        result.Aging.Days28.Should().Be(3);
+        result.Aging.Days42.Should().Be(4);
+        result.Aging.Days56.Should().Be(5);
+        result.Aging.TotalOpen.Should().Be(6);
+    }
+
+    [Fact]
+    public async Task GetMetricsAsync_CardBuckets_CountTasksAndBugsByCumulativeWindow()
+    {
+        var fixture = new Fixture();
+        var repo = fixture.AddRepository("benevia/erp");
+
+        fixture.AddIssue(repo.Id, IssueState.Open, createdDaysAgo: 3, labelNames: ["type:task"]);
+        fixture.AddIssue(repo.Id, IssueState.Closed, createdDaysAgo: 30, closedDaysAgo: 10, labelNames: ["type:task"]);
+        fixture.AddIssue(repo.Id, IssueState.Closed, createdDaysAgo: 70, closedDaysAgo: 50, labelNames: ["type:bug"]);
+
+        var result = await fixture.Service.GetMetricsAsync(TenantId, new DeliveryMetricsQuery("last_30", null, null, null, null, null));
+
+        result.CardBuckets.TasksOpen.Days7.Should().Be(1);
+        result.CardBuckets.TasksOpen.Days56.Should().Be(1);
+        result.CardBuckets.TasksClosed.Days7.Should().Be(0);
+        result.CardBuckets.TasksClosed.Days14.Should().Be(1);
+        result.CardBuckets.TasksTotal.Days14.Should().Be(2);
+        result.CardBuckets.BugsClosed.Days42.Should().Be(0);
+        result.CardBuckets.BugsClosed.Days56.Should().Be(1);
     }
 
     private sealed class Fixture

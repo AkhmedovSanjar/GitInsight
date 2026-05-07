@@ -325,15 +325,36 @@ export interface DeliveryTrendPointDto {
   closed: number;
 }
 
+export interface BucketCountsDto {
+  days7: number;
+  days14: number;
+  days28: number;
+  days42: number;
+  days56: number;
+}
+
 export interface AgingBucketsDto {
-  bucket0To7: number;
-  bucket8To30: number;
-  bucket30Plus: number;
+  days7: number;
+  days14: number;
+  days28: number;
+  days42: number;
+  days56: number;
+  totalOpen: number;
+}
+
+export interface DeliveryCardBucketsDto {
+  tasksOpen: BucketCountsDto;
+  tasksClosed: BucketCountsDto;
+  tasksTotal: BucketCountsDto;
+  bugsOpen: BucketCountsDto;
+  bugsClosed: BucketCountsDto;
+  bugsTotal: BucketCountsDto;
 }
 
 export interface DeliveryMetricsDto {
   period: DeliveryPeriodDto;
   cards: DeliveryCardsDto;
+  cardBuckets: DeliveryCardBucketsDto;
   byRepo: DeliveryRepoBreakdownDto[];
   byTeam: DeliveryTeamBreakdownDto[];
   byPriority: DeliveryPriorityBreakdownDto[];

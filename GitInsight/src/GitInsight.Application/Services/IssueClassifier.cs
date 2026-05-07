@@ -38,7 +38,8 @@ public static class IssueClassifier
             return TypeTask;
         }
 
-        return TypeOther;
+        // Default any non-feature, non-bug issue to task so unlabeled work doesn't disappear from delivery cards.
+        return TypeTask;
     }
 
     public static string ClassifyPriority(Issue issue, IssueClassificationSettings settings)

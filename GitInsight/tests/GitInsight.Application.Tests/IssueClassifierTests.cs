@@ -40,7 +40,8 @@ public sealed class IssueClassifierTests
         settings.BugFallbackEnabled = false;
         var issue = NewIssue("regression");
 
-        IssueClassifier.ClassifyType(issue, settings).Should().Be("other");
+        // With fallback off and no other matching label, the issue defaults to task.
+        IssueClassifier.ClassifyType(issue, settings).Should().Be("task");
     }
 
     [Fact]
@@ -53,12 +54,12 @@ public sealed class IssueClassifierTests
     }
 
     [Fact]
-    public void ClassifyType_NoMatchingLabelsReturnsOther()
+    public void ClassifyType_NoMatchingLabelsDefaultsToTask()
     {
         var settings = NewSettings();
         var issue = NewIssue("documentation");
 
-        IssueClassifier.ClassifyType(issue, settings).Should().Be("other");
+        IssueClassifier.ClassifyType(issue, settings).Should().Be("task");
     }
 
     [Fact]

@@ -66,24 +66,89 @@ public sealed class DeliveryMetricsService(
         var byTeam = ComputeByTeam(teamFilteredIssues, allTeams, loginToTeamId, settings, period);
         var byPriority = ComputeByPriority(teamFilteredIssues, settings, period);
         var trend = ComputeTrend(teamFilteredIssues, period);
-        var aging = ComputeAging(teamFilteredIssues, DateTimeOffset.UtcNow);
+        var asOf = period.End < DateTimeOffset.UtcNow ? period.End : DateTimeOffset.UtcNow;
+        var cardBuckets = ComputeCardBuckets(teamFilteredIssues, settings, asOf);
+        var aging = ComputeAging(teamFilteredIssues, asOf);
 
-        return new DeliveryMetricsDto(period, cards, byRepo, byTeam, byPriority, trend, aging);
+        return new DeliveryMetricsDto(period, cards, cardBuckets, byRepo, byTeam, byPriority, trend, aging);
     }
+
+    // Cumulative time-window buckets anchored at `asOf`: ≤7d, ≤14d, ≤28d, ≤42d, ≤56d.
+    // Used by KPI cards (open/closed/total per type) and the open-issue aging card.
+    private static readonly int[] BucketDayCutoffs = [7, 14, 28, 42, 56];
 
     private static AgingBucketsDto ComputeAging(IReadOnlyList<Issue> issuesScoped, DateTimeOffset asOf)
     {
-        int b07 = 0, b830 = 0, b30plus = 0;
+        var counts = new int[BucketDayCutoffs.Length];
+        var total = 0;
         foreach (var issue in issuesScoped)
         {
-            if (issue.ClosedAt is not null) continue;
-            var ageDays = (int)Math.Floor((asOf - issue.CreatedAt).TotalDays);
-            if (ageDays <= 7) b07++;
-            else if (ageDays <= 30) b830++;
-            else b30plus++;
+            if (issue.ClosedAt is not null && issue.ClosedAt <= asOf) continue;
+            if (issue.CreatedAt > asOf) continue;
+            total++;
+            var ageDays = (asOf - issue.CreatedAt).TotalDays;
+            for (var i = 0; i < BucketDayCutoffs.Length; i++)
+            {
+                if (ageDays <= BucketDayCutoffs[i]) counts[i]++;
+            }
         }
-        return new AgingBucketsDto(b07, b830, b30plus);
+        return new AgingBucketsDto(counts[0], counts[1], counts[2], counts[3], counts[4], total);
     }
+
+    private static DeliveryCardBucketsDto ComputeCardBuckets(
+        IReadOnlyList<Issue> issuesScoped,
+        IssueClassificationSettings settings,
+        DateTimeOffset asOf)
+    {
+        var taskOpen = new int[BucketDayCutoffs.Length];
+        var taskClosed = new int[BucketDayCutoffs.Length];
+        var bugOpen = new int[BucketDayCutoffs.Length];
+        var bugClosed = new int[BucketDayCutoffs.Length];
+
+        foreach (var issue in issuesScoped)
+        {
+            var type = IssueClassifier.ClassifyType(issue, settings);
+            if (type != IssueClassifier.TypeBug && type != IssueClassifier.TypeTask) continue;
+
+            var openTarget = type == IssueClassifier.TypeBug ? bugOpen : taskOpen;
+            var closedTarget = type == IssueClassifier.TypeBug ? bugClosed : taskClosed;
+
+            // Open within last N days = currently open at asOf AND created within the window.
+            var openAtAsOf = issue.CreatedAt <= asOf && (issue.ClosedAt is null || issue.ClosedAt > asOf);
+            if (openAtAsOf)
+            {
+                var ageDays = (asOf - issue.CreatedAt).TotalDays;
+                for (var i = 0; i < BucketDayCutoffs.Length; i++)
+                {
+                    if (ageDays <= BucketDayCutoffs[i]) openTarget[i]++;
+                }
+            }
+
+            // Closed within last N days = closedAt in (asOf-N, asOf].
+            if (issue.ClosedAt is { } closedAt && closedAt <= asOf)
+            {
+                var sinceClose = (asOf - closedAt).TotalDays;
+                for (var i = 0; i < BucketDayCutoffs.Length; i++)
+                {
+                    if (sinceClose <= BucketDayCutoffs[i]) closedTarget[i]++;
+                }
+            }
+        }
+
+        return new DeliveryCardBucketsDto(
+            ToBucketDto(taskOpen),
+            ToBucketDto(taskClosed),
+            SumBuckets(taskOpen, taskClosed),
+            ToBucketDto(bugOpen),
+            ToBucketDto(bugClosed),
+            SumBuckets(bugOpen, bugClosed));
+    }
+
+    private static BucketCountsDto ToBucketDto(int[] counts)
+        => new(counts[0], counts[1], counts[2], counts[3], counts[4]);
+
+    private static BucketCountsDto SumBuckets(int[] a, int[] b)
+        => new(a[0] + b[0], a[1] + b[1], a[2] + b[2], a[3] + b[3], a[4] + b[4]);
 
     private async Task<DeliveryPeriodDto> ResolvePeriodAsync(
         Guid tenantId,

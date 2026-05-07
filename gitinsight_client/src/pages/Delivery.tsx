@@ -98,7 +98,7 @@ const Delivery = () => {
   const isFiltering = (repos && repos.length > 0) || (teams && teams.length > 0);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3">
       <PageHeader
         title="Delivery"
         eyebrow="Shape Up"
@@ -119,7 +119,7 @@ const Delivery = () => {
       />
 
       {isFiltering && (
-        <div className="flex items-center gap-2 rounded-2xl border border-border/60 bg-background/40 px-3 py-2 text-xs text-muted-foreground">
+        <div className="flex items-center gap-2 rounded-xl border border-border/60 bg-background/40 px-3 py-1.5 text-[11px] text-muted-foreground">
           Filtering by URL params — click another row to add or remove a filter.
           <button type="button" className="ml-auto text-primary underline-offset-2 hover:underline" onClick={clearFilters}>
             Clear filters
@@ -139,11 +139,11 @@ const Delivery = () => {
 
       {!metricsQuery.isLoading && !metricsQuery.isError && data && (
         <>
-          <KpiCards data={data.cards} />
+          <KpiCards data={data.cards} buckets={data.cardBuckets} />
 
           <AgingCard data={data.aging} />
 
-          <div className="grid gap-4 lg:grid-cols-3">
+          <div className="grid gap-3 lg:grid-cols-3">
             <BreakdownTable
               title="By Repo"
               rows={data.byRepo.map((row) => ({

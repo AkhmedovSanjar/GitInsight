@@ -43,14 +43,33 @@ public sealed record DeliveryTrendPointDto(
     int Opened,
     int Closed);
 
+public sealed record BucketCountsDto(
+    int Days7,
+    int Days14,
+    int Days28,
+    int Days42,
+    int Days56);
+
 public sealed record AgingBucketsDto(
-    int Bucket0To7,
-    int Bucket8To30,
-    int Bucket30Plus);
+    int Days7,
+    int Days14,
+    int Days28,
+    int Days42,
+    int Days56,
+    int TotalOpen);
+
+public sealed record DeliveryCardBucketsDto(
+    BucketCountsDto TasksOpen,
+    BucketCountsDto TasksClosed,
+    BucketCountsDto TasksTotal,
+    BucketCountsDto BugsOpen,
+    BucketCountsDto BugsClosed,
+    BucketCountsDto BugsTotal);
 
 public sealed record DeliveryMetricsDto(
     DeliveryPeriodDto Period,
     DeliveryCardsDto Cards,
+    DeliveryCardBucketsDto CardBuckets,
     IReadOnlyList<DeliveryRepoBreakdownDto> ByRepo,
     IReadOnlyList<DeliveryTeamBreakdownDto> ByTeam,
     IReadOnlyList<DeliveryPriorityBreakdownDto> ByPriority,
