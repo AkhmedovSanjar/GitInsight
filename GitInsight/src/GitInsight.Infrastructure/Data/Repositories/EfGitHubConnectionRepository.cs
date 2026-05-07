@@ -13,6 +13,12 @@ public sealed class EfGitHubConnectionRepository(GitInsightDbContext db) : IGitH
     public Task<GitHubConnection?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
         => db.GitHubConnections.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 
+    public async Task<IReadOnlyList<GitHubConnection>> ListByGitHubLoginAsync(string gitHubLogin, CancellationToken cancellationToken = default)
+        => await db.GitHubConnections
+            .IgnoreQueryFilters()
+            .Where(x => x.GitHubLogin.ToLower() == gitHubLogin.ToLower())
+            .ToListAsync(cancellationToken);
+
     public async Task AddAsync(GitHubConnection connection, CancellationToken cancellationToken = default)
     {
         db.GitHubConnections.Add(connection);
