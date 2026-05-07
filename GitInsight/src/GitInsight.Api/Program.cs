@@ -29,8 +29,15 @@ builder.Services.AddCors(options =>
                 "https://localhost:5173",
                 "http://localhost:8080",
                 "https://localhost:8080")
-            .AllowAnyHeader()
-            .AllowAnyMethod()
+            .WithMethods("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS")
+            // Headers the SPA actually sends + SignalR upgrade headers.
+            .WithHeaders(
+                "Accept",
+                "Authorization",
+                "Content-Type",
+                "X-Tenant-Id",
+                "X-Requested-With",
+                "x-signalr-user-agent")
             .AllowCredentials();
     });
 });
