@@ -7,7 +7,7 @@ namespace GitInsight.Api.Controllers;
 
 [ApiController]
 [Route("api/webhooks/github")]
-public sealed class WebhooksController(IConfiguration configuration, IWebhookEventQueue queue) : ControllerBase
+public sealed class WebhooksController(IConfiguration configuration, IWebhookEventQueue queue, ILogger<WebhooksController> logger) : ControllerBase
 {
     [HttpPost]
     public async Task<IActionResult> Receive(CancellationToken cancellationToken)
@@ -16,6 +16,12 @@ public sealed class WebhooksController(IConfiguration configuration, IWebhookEve
         var payload = await reader.ReadToEndAsync(cancellationToken);
 
         var secret = configuration["GitHub:WebhookSecret"] ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(secret))
+        {
+            logger.LogCritical("GitHub:WebhookSecret is not configured. Rejecting webhook delivery to avoid accepting forged events.");
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, "Webhook secret is not configured.");
+        }
+
         var signature = Request.Headers["X-Hub-Signature-256"].FirstOrDefault() ?? string.Empty;
 
         if (!WebhookSignatureValidator.IsValid(payload, secret, signature))
