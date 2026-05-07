@@ -33,7 +33,21 @@ builder.Services.AddCors(options =>
     });
 });
 
-var jwtKey = builder.Configuration["Auth:Jwt:Key"] ?? "dev-only-change-me-key-with-at-least-32-chars";
+var allowDevDefaults = builder.Configuration.GetValue("Auth:AllowDevDefaults", false) || builder.Environment.IsDevelopment();
+
+var jwtKey = builder.Configuration["Auth:Jwt:Key"];
+if (string.IsNullOrWhiteSpace(jwtKey))
+{
+    if (!allowDevDefaults)
+    {
+        throw new InvalidOperationException(
+            "Auth:Jwt:Key is required outside Development. " +
+            "Set Auth:Jwt:Key (e.g. env Auth__Jwt__Key) to a 32+ char secret, " +
+            "or set Auth:AllowDevDefaults=true to opt into the deprecated dev fallback (will be removed).");
+    }
+    Console.Error.WriteLine("[CRITICAL] Auth:Jwt:Key not configured; using deterministic dev fallback. DO NOT USE IN PRODUCTION.");
+    jwtKey = "dev-only-change-me-key-with-at-least-32-chars";
+}
 var jwtIssuer = builder.Configuration["Auth:Jwt:Issuer"] ?? "GitInsight";
 var jwtAudience = builder.Configuration["Auth:Jwt:Audience"] ?? "GitInsight.Client";
 
