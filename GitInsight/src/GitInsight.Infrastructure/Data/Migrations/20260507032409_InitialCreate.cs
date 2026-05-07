@@ -30,19 +30,22 @@ namespace GitInsight.Infrastructure.Data.Migrations
                 });
 
             migrationBuilder.CreateTable(
-                name: "Dashboards",
+                name: "Cycles",
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
                     TenantId = table.Column<Guid>(type: "uuid", nullable: false),
-                    Name = table.Column<string>(type: "text", nullable: false),
-                    Description = table.Column<string>(type: "text", nullable: true),
+                    Name = table.Column<string>(type: "character varying(160)", maxLength: 160, nullable: false),
+                    CycleKey = table.Column<string>(type: "character varying(80)", maxLength: 80, nullable: false),
+                    FeatureStartUtc = table.Column<DateTime>(type: "timestamp without time zone", nullable: false),
+                    FeatureEndUtc = table.Column<DateTime>(type: "timestamp without time zone", nullable: false),
+                    CooldownEndUtc = table.Column<DateTime>(type: "timestamp without time zone", nullable: false),
                     CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     UpdatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_Dashboards", x => x.Id);
+                    table.PrimaryKey("PK_Cycles", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
@@ -62,6 +65,28 @@ namespace GitInsight.Infrastructure.Data.Migrations
                 constraints: table =>
                 {
                     table.PrimaryKey("PK_GitHubConnections", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "IssueClassificationSettings",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    BugLabels = table.Column<string[]>(type: "text[]", nullable: false),
+                    TaskLabels = table.Column<string[]>(type: "text[]", nullable: false),
+                    FeatureLabels = table.Column<string[]>(type: "text[]", nullable: false),
+                    BugFallbackEnabled = table.Column<bool>(type: "boolean", nullable: false),
+                    BugFallbackKeywords = table.Column<string[]>(type: "text[]", nullable: false),
+                    PriorityP0Label = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
+                    PriorityP1Label = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
+                    PriorityP2Label = table.Column<string>(type: "character varying(32)", maxLength: 32, nullable: false),
+                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_IssueClassificationSettings", x => x.Id);
                 });
 
             migrationBuilder.CreateTable(
@@ -87,6 +112,23 @@ namespace GitInsight.Infrastructure.Data.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "SubDashboards",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Name = table.Column<string>(type: "character varying(160)", maxLength: 160, nullable: false),
+                    SortOrder = table.Column<int>(type: "integer", nullable: false),
+                    IsSystemDefault = table.Column<bool>(type: "boolean", nullable: false, defaultValue: false),
+                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_SubDashboards", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "SyncJobs",
                 columns: table => new
                 {
@@ -105,6 +147,23 @@ namespace GitInsight.Infrastructure.Data.Migrations
                 });
 
             migrationBuilder.CreateTable(
+                name: "Teams",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Name = table.Column<string>(type: "character varying(120)", maxLength: 120, nullable: false),
+                    ColorHex = table.Column<string>(type: "character varying(16)", maxLength: 16, nullable: false),
+                    SortOrder = table.Column<int>(type: "integer", nullable: false),
+                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_Teams", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
                 name: "Tenants",
                 columns: table => new
                 {
@@ -112,7 +171,8 @@ namespace GitInsight.Infrastructure.Data.Migrations
                     Name = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
                     Slug = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false),
                     CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
-                    IsActive = table.Column<bool>(type: "boolean", nullable: false)
+                    IsActive = table.Column<bool>(type: "boolean", nullable: false),
+                    HasSeededIssueMetricsStarter = table.Column<bool>(type: "boolean", nullable: false, defaultValue: false)
                 },
                 constraints: table =>
                 {
@@ -120,32 +180,44 @@ namespace GitInsight.Infrastructure.Data.Migrations
                 });
 
             migrationBuilder.CreateTable(
-                name: "DashboardFolders",
+                name: "UserAccounts",
                 columns: table => new
                 {
                     Id = table.Column<Guid>(type: "uuid", nullable: false),
-                    DashboardId = table.Column<Guid>(type: "uuid", nullable: false),
-                    ParentFolderId = table.Column<Guid>(type: "uuid", nullable: true),
-                    Name = table.Column<string>(type: "text", nullable: false),
-                    FolderType = table.Column<int>(type: "integer", nullable: false),
-                    SortOrder = table.Column<int>(type: "integer", nullable: false),
-                    filter_field = table.Column<string>(type: "text", nullable: true),
-                    filter_operator = table.Column<int>(type: "integer", nullable: true),
-                    filter_value = table.Column<string>(type: "text", nullable: true)
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Username = table.Column<string>(type: "character varying(120)", maxLength: 120, nullable: false),
+                    PasswordHash = table.Column<string>(type: "character varying(500)", maxLength: 500, nullable: false),
+                    Role = table.Column<int>(type: "integer", nullable: false),
+                    IsActive = table.Column<bool>(type: "boolean", nullable: false),
+                    RequestedAdmin = table.Column<bool>(type: "boolean", nullable: false),
+                    IsPlatformAdmin = table.Column<bool>(type: "boolean", nullable: false),
+                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
                 },
                 constraints: table =>
                 {
-                    table.PrimaryKey("PK_DashboardFolders", x => x.Id);
+                    table.PrimaryKey("PK_UserAccounts", x => x.Id);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "CommitActivities",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    RepositoryId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Sha = table.Column<string>(type: "character varying(64)", maxLength: 64, nullable: false),
+                    AuthorLogin = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
+                    CommittedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    Additions = table.Column<int>(type: "integer", nullable: false),
+                    Deletions = table.Column<int>(type: "integer", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_CommitActivities", x => x.Id);
                     table.ForeignKey(
-                        name: "FK_DashboardFolders_DashboardFolders_ParentFolderId",
-                        column: x => x.ParentFolderId,
-                        principalTable: "DashboardFolders",
-                        principalColumn: "Id",
-                        onDelete: ReferentialAction.Restrict);
-                    table.ForeignKey(
-                        name: "FK_DashboardFolders_Dashboards_DashboardId",
-                        column: x => x.DashboardId,
-                        principalTable: "Dashboards",
+                        name: "FK_CommitActivities_Repositories_RepositoryId",
+                        column: x => x.RepositoryId,
+                        principalTable: "Repositories",
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Cascade);
                 });
@@ -212,6 +284,98 @@ namespace GitInsight.Infrastructure.Data.Migrations
                         name: "FK_Milestones_Repositories_RepositoryId",
                         column: x => x.RepositoryId,
                         principalTable: "Repositories",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "Dashboards",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    SubDashboardId = table.Column<Guid>(type: "uuid", nullable: false),
+                    Name = table.Column<string>(type: "text", nullable: false),
+                    Description = table.Column<string>(type: "text", nullable: true),
+                    DashboardType = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false, defaultValue: "Overview"),
+                    ChartType = table.Column<string>(type: "character varying(50)", maxLength: 50, nullable: false, defaultValue: "Bar"),
+                    IssueType = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: false, defaultValue: "All"),
+                    LabelFilterMode = table.Column<string>(type: "character varying(50)", maxLength: 50, nullable: false, defaultValue: "AllIssues"),
+                    LabelIds = table.Column<string[]>(type: "text[]", nullable: false, defaultValue: new string[0]),
+                    ShowContributors = table.Column<bool>(type: "boolean", nullable: false),
+                    RepositoryIds = table.Column<string[]>(type: "text[]", nullable: false, defaultValue: new string[0]),
+                    ProjectIds = table.Column<string[]>(type: "text[]", nullable: false, defaultValue: new string[0]),
+                    IssueMetricKey = table.Column<string>(type: "character varying(50)", maxLength: 50, nullable: false, defaultValue: "BugTotal"),
+                    IssueMetricDisplayMode = table.Column<string>(type: "character varying(50)", maxLength: 50, nullable: false, defaultValue: "DailyChart"),
+                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
+                    UpdatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_Dashboards", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_Dashboards_SubDashboards_SubDashboardId",
+                        column: x => x.SubDashboardId,
+                        principalTable: "SubDashboards",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "TeamMemberships",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    TenantId = table.Column<Guid>(type: "uuid", nullable: false),
+                    TeamId = table.Column<Guid>(type: "uuid", nullable: false),
+                    CycleId = table.Column<Guid>(type: "uuid", nullable: false),
+                    GitHubLogin = table.Column<string>(type: "character varying(120)", maxLength: 120, nullable: false),
+                    CreatedAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_TeamMemberships", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_TeamMemberships_Cycles_CycleId",
+                        column: x => x.CycleId,
+                        principalTable: "Cycles",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Cascade);
+                    table.ForeignKey(
+                        name: "FK_TeamMemberships_Teams_TeamId",
+                        column: x => x.TeamId,
+                        principalTable: "Teams",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Cascade);
+                });
+
+            migrationBuilder.CreateTable(
+                name: "DashboardFolders",
+                columns: table => new
+                {
+                    Id = table.Column<Guid>(type: "uuid", nullable: false),
+                    DashboardId = table.Column<Guid>(type: "uuid", nullable: false),
+                    ParentFolderId = table.Column<Guid>(type: "uuid", nullable: true),
+                    Name = table.Column<string>(type: "text", nullable: false),
+                    FolderType = table.Column<int>(type: "integer", nullable: false),
+                    SortOrder = table.Column<int>(type: "integer", nullable: false),
+                    filter_field = table.Column<string>(type: "text", nullable: true),
+                    filter_operator = table.Column<int>(type: "integer", nullable: true),
+                    filter_value = table.Column<string>(type: "text", nullable: true)
+                },
+                constraints: table =>
+                {
+                    table.PrimaryKey("PK_DashboardFolders", x => x.Id);
+                    table.ForeignKey(
+                        name: "FK_DashboardFolders_DashboardFolders_ParentFolderId",
+                        column: x => x.ParentFolderId,
+                        principalTable: "DashboardFolders",
+                        principalColumn: "Id",
+                        onDelete: ReferentialAction.Restrict);
+                    table.ForeignKey(
+                        name: "FK_DashboardFolders_Dashboards_DashboardId",
+                        column: x => x.DashboardId,
+                        principalTable: "Dashboards",
                         principalColumn: "Id",
                         onDelete: ReferentialAction.Cascade);
                 });
@@ -287,6 +451,38 @@ namespace GitInsight.Infrastructure.Data.Migrations
                 columns: new[] { "TenantId", "Timestamp" });
 
             migrationBuilder.CreateIndex(
+                name: "IX_CommitActivities_RepositoryId_CommittedAt",
+                table: "CommitActivities",
+                columns: new[] { "RepositoryId", "CommittedAt" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_CommitActivities_RepositoryId_Sha",
+                table: "CommitActivities",
+                columns: new[] { "RepositoryId", "Sha" },
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_CommitActivities_TenantId_CommittedAt",
+                table: "CommitActivities",
+                columns: new[] { "TenantId", "CommittedAt" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Cycles_TenantId",
+                table: "Cycles",
+                column: "TenantId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Cycles_TenantId_CycleKey",
+                table: "Cycles",
+                columns: new[] { "TenantId", "CycleKey" },
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Cycles_TenantId_FeatureStartUtc",
+                table: "Cycles",
+                columns: new[] { "TenantId", "FeatureStartUtc" });
+
+            migrationBuilder.CreateIndex(
                 name: "IX_DashboardFolders_DashboardId",
                 table: "DashboardFolders",
                 column: "DashboardId");
@@ -297,9 +493,19 @@ namespace GitInsight.Infrastructure.Data.Migrations
                 column: "ParentFolderId");
 
             migrationBuilder.CreateIndex(
+                name: "IX_Dashboards_SubDashboardId",
+                table: "Dashboards",
+                column: "SubDashboardId");
+
+            migrationBuilder.CreateIndex(
                 name: "IX_Dashboards_TenantId",
                 table: "Dashboards",
                 column: "TenantId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Dashboards_TenantId_SubDashboardId",
+                table: "Dashboards",
+                columns: new[] { "TenantId", "SubDashboardId" });
 
             migrationBuilder.CreateIndex(
                 name: "IX_GitHubConnections_TenantId_GitHubUserId",
@@ -320,6 +526,12 @@ namespace GitInsight.Infrastructure.Data.Migrations
                 name: "IX_issue_labels_LabelsId",
                 table: "issue_labels",
                 column: "LabelsId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_IssueClassificationSettings_TenantId",
+                table: "IssueClassificationSettings",
+                column: "TenantId",
+                unique: true);
 
             migrationBuilder.CreateIndex(
                 name: "IX_Issues_DashboardFolderId",
@@ -356,14 +568,66 @@ namespace GitInsight.Infrastructure.Data.Migrations
                 unique: true);
 
             migrationBuilder.CreateIndex(
+                name: "IX_SubDashboards_TenantId",
+                table: "SubDashboards",
+                column: "TenantId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_SubDashboards_TenantId_SortOrder",
+                table: "SubDashboards",
+                columns: new[] { "TenantId", "SortOrder" });
+
+            migrationBuilder.CreateIndex(
                 name: "IX_SyncJobs_TenantId_Status",
                 table: "SyncJobs",
                 columns: new[] { "TenantId", "Status" });
 
             migrationBuilder.CreateIndex(
+                name: "IX_TeamMemberships_CycleId",
+                table: "TeamMemberships",
+                column: "CycleId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_TeamMemberships_TeamId",
+                table: "TeamMemberships",
+                column: "TeamId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_TeamMemberships_TenantId_CycleId",
+                table: "TeamMemberships",
+                columns: new[] { "TenantId", "CycleId" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_TeamMemberships_TenantId_CycleId_GitHubLogin",
+                table: "TeamMemberships",
+                columns: new[] { "TenantId", "CycleId", "GitHubLogin" },
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Teams_TenantId",
+                table: "Teams",
+                column: "TenantId");
+
+            migrationBuilder.CreateIndex(
+                name: "IX_Teams_TenantId_SortOrder",
+                table: "Teams",
+                columns: new[] { "TenantId", "SortOrder" });
+
+            migrationBuilder.CreateIndex(
                 name: "IX_Tenants_Slug",
                 table: "Tenants",
                 column: "Slug",
+                unique: true);
+
+            migrationBuilder.CreateIndex(
+                name: "IX_UserAccounts_IsActive_RequestedAdmin",
+                table: "UserAccounts",
+                columns: new[] { "IsActive", "RequestedAdmin" });
+
+            migrationBuilder.CreateIndex(
+                name: "IX_UserAccounts_Username",
+                table: "UserAccounts",
+                column: "Username",
                 unique: true);
         }
 
@@ -372,6 +636,9 @@ namespace GitInsight.Infrastructure.Data.Migrations
         {
             migrationBuilder.DropTable(
                 name: "audit_log");
+
+            migrationBuilder.DropTable(
+                name: "CommitActivities");
 
             migrationBuilder.DropTable(
                 name: "GitHubConnections");
@@ -383,16 +650,31 @@ namespace GitInsight.Infrastructure.Data.Migrations
                 name: "issue_labels");
 
             migrationBuilder.DropTable(
+                name: "IssueClassificationSettings");
+
+            migrationBuilder.DropTable(
                 name: "SyncJobs");
 
             migrationBuilder.DropTable(
+                name: "TeamMemberships");
+
+            migrationBuilder.DropTable(
                 name: "Tenants");
+
+            migrationBuilder.DropTable(
+                name: "UserAccounts");
 
             migrationBuilder.DropTable(
                 name: "Issues");
 
             migrationBuilder.DropTable(
                 name: "Labels");
+
+            migrationBuilder.DropTable(
+                name: "Cycles");
+
+            migrationBuilder.DropTable(
+                name: "Teams");
 
             migrationBuilder.DropTable(
                 name: "DashboardFolders");
@@ -405,6 +687,9 @@ namespace GitInsight.Infrastructure.Data.Migrations
 
             migrationBuilder.DropTable(
                 name: "Repositories");
+
+            migrationBuilder.DropTable(
+                name: "SubDashboards");
         }
     }
 }

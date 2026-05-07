@@ -12,8 +12,8 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace GitInsight.Infrastructure.Data.Migrations
 {
     [DbContext(typeof(GitInsightDbContext))]
-    [Migration("20260223180808_AlignDashboardDefaults")]
-    partial class AlignDashboardDefaults
+    [Migration("20260507032409_InitialCreate")]
+    partial class InitialCreate
     {
         /// <inheritdoc />
         protected override void BuildTargetModel(ModelBuilder modelBuilder)
@@ -62,11 +62,107 @@ namespace GitInsight.Infrastructure.Data.Migrations
                     b.ToTable("audit_log", (string)null);
                 });
 
+            modelBuilder.Entity("GitInsight.Domain.Entities.CommitActivity", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Additions")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("AuthorLogin")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTimeOffset>("CommittedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Deletions")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("RepositoryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Sha")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("RepositoryId", "CommittedAt");
+
+                    b.HasIndex("RepositoryId", "Sha")
+                        .IsUnique();
+
+                    b.HasIndex("TenantId", "CommittedAt");
+
+                    b.ToTable("CommitActivities");
+                });
+
+            modelBuilder.Entity("GitInsight.Domain.Entities.Cycle", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CooldownEndUtc")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CycleKey")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)");
+
+                    b.Property<DateTime>("FeatureEndUtc")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<DateTime>("FeatureStartUtc")
+                        .HasColumnType("timestamp without time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "CycleKey")
+                        .IsUnique();
+
+                    b.HasIndex("TenantId", "FeatureStartUtc");
+
+                    b.ToTable("Cycles");
+                });
+
             modelBuilder.Entity("GitInsight.Domain.Entities.Dashboard", b =>
                 {
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<string>("ChartType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasDefaultValue("Bar");
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
@@ -81,12 +177,39 @@ namespace GitInsight.Infrastructure.Data.Migrations
                     b.Property<string>("Description")
                         .HasColumnType("text");
 
+                    b.Property<string>("IssueMetricDisplayMode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasDefaultValue("DailyChart");
+
+                    b.Property<string>("IssueMetricKey")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasDefaultValue("BugTotal");
+
                     b.Property<string>("IssueType")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
                         .HasDefaultValue("All");
+
+                    b.Property<string>("LabelFilterMode")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasDefaultValue("AllIssues");
+
+                    b.PrimitiveCollection<string[]>("LabelIds")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("text[]")
+                        .HasDefaultValue(new string[0]);
 
                     b.Property<string>("Name")
                         .IsRequired()
@@ -107,6 +230,9 @@ namespace GitInsight.Infrastructure.Data.Migrations
                     b.Property<bool>("ShowContributors")
                         .HasColumnType("boolean");
 
+                    b.Property<Guid>("SubDashboardId")
+                        .HasColumnType("uuid");
+
                     b.Property<Guid>("TenantId")
                         .HasColumnType("uuid");
 
@@ -115,7 +241,11 @@ namespace GitInsight.Infrastructure.Data.Migrations
 
                     b.HasKey("Id");
 
+                    b.HasIndex("SubDashboardId");
+
                     b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "SubDashboardId");
 
                     b.ToTable("Dashboards");
                 });
@@ -290,6 +420,63 @@ namespace GitInsight.Infrastructure.Data.Migrations
                     b.ToTable("Issues");
                 });
 
+            modelBuilder.Entity("GitInsight.Domain.Entities.IssueClassificationSettings", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("BugFallbackEnabled")
+                        .HasColumnType("boolean");
+
+                    b.PrimitiveCollection<string[]>("BugFallbackKeywords")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.PrimitiveCollection<string[]>("BugLabels")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.PrimitiveCollection<string[]>("FeatureLabels")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<string>("PriorityP0Label")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("PriorityP1Label")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("PriorityP2Label")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.PrimitiveCollection<string[]>("TaskLabels")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId")
+                        .IsUnique();
+
+                    b.ToTable("IssueClassificationSettings");
+                });
+
             modelBuilder.Entity("GitInsight.Domain.Entities.Label", b =>
                 {
                     b.Property<Guid>("Id")
@@ -402,6 +589,43 @@ namespace GitInsight.Infrastructure.Data.Migrations
                     b.ToTable("Repositories");
                 });
 
+            modelBuilder.Entity("GitInsight.Domain.Entities.SubDashboard", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsSystemDefault")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(160)
+                        .HasColumnType("character varying(160)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "SortOrder");
+
+                    b.ToTable("SubDashboards");
+                });
+
             modelBuilder.Entity("GitInsight.Domain.Entities.SyncJob", b =>
                 {
                     b.Property<Guid>("Id")
@@ -436,6 +660,80 @@ namespace GitInsight.Infrastructure.Data.Migrations
                     b.ToTable("SyncJobs");
                 });
 
+            modelBuilder.Entity("GitInsight.Domain.Entities.Team", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("ColorHex")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<int>("SortOrder")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("TenantId", "SortOrder");
+
+                    b.ToTable("Teams");
+                });
+
+            modelBuilder.Entity("GitInsight.Domain.Entities.TeamMembership", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("CycleId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("GitHubLogin")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)");
+
+                    b.Property<Guid>("TeamId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("CycleId");
+
+                    b.HasIndex("TeamId");
+
+                    b.HasIndex("TenantId", "CycleId");
+
+                    b.HasIndex("TenantId", "CycleId", "GitHubLogin")
+                        .IsUnique();
+
+                    b.ToTable("TeamMemberships");
+                });
+
             modelBuilder.Entity("GitInsight.Domain.Entities.Tenant", b =>
                 {
                     b.Property<Guid>("Id")
@@ -444,6 +742,11 @@ namespace GitInsight.Infrastructure.Data.Migrations
 
                     b.Property<DateTimeOffset>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("HasSeededIssueMetricsStarter")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(false);
 
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
@@ -523,6 +826,28 @@ namespace GitInsight.Infrastructure.Data.Migrations
                     b.HasIndex("LabelsId");
 
                     b.ToTable("issue_labels");
+                });
+
+            modelBuilder.Entity("GitInsight.Domain.Entities.CommitActivity", b =>
+                {
+                    b.HasOne("GitInsight.Domain.Entities.Repository", "Repository")
+                        .WithMany("CommitActivities")
+                        .HasForeignKey("RepositoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Repository");
+                });
+
+            modelBuilder.Entity("GitInsight.Domain.Entities.Dashboard", b =>
+                {
+                    b.HasOne("GitInsight.Domain.Entities.SubDashboard", "SubDashboard")
+                        .WithMany("Dashboards")
+                        .HasForeignKey("SubDashboardId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("SubDashboard");
                 });
 
             modelBuilder.Entity("GitInsight.Domain.Entities.DashboardFolder", b =>
@@ -624,6 +949,25 @@ namespace GitInsight.Infrastructure.Data.Migrations
                     b.Navigation("Repository");
                 });
 
+            modelBuilder.Entity("GitInsight.Domain.Entities.TeamMembership", b =>
+                {
+                    b.HasOne("GitInsight.Domain.Entities.Cycle", "Cycle")
+                        .WithMany("Memberships")
+                        .HasForeignKey("CycleId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("GitInsight.Domain.Entities.Team", "Team")
+                        .WithMany("Memberships")
+                        .HasForeignKey("TeamId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Cycle");
+
+                    b.Navigation("Team");
+                });
+
             modelBuilder.Entity("issue_labels", b =>
                 {
                     b.HasOne("GitInsight.Domain.Entities.Issue", null)
@@ -637,6 +981,11 @@ namespace GitInsight.Infrastructure.Data.Migrations
                         .HasForeignKey("LabelsId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
+                });
+
+            modelBuilder.Entity("GitInsight.Domain.Entities.Cycle", b =>
+                {
+                    b.Navigation("Memberships");
                 });
 
             modelBuilder.Entity("GitInsight.Domain.Entities.Dashboard", b =>
@@ -658,11 +1007,23 @@ namespace GitInsight.Infrastructure.Data.Migrations
 
             modelBuilder.Entity("GitInsight.Domain.Entities.Repository", b =>
                 {
+                    b.Navigation("CommitActivities");
+
                     b.Navigation("Issues");
 
                     b.Navigation("Labels");
 
                     b.Navigation("Milestones");
+                });
+
+            modelBuilder.Entity("GitInsight.Domain.Entities.SubDashboard", b =>
+                {
+                    b.Navigation("Dashboards");
+                });
+
+            modelBuilder.Entity("GitInsight.Domain.Entities.Team", b =>
+                {
+                    b.Navigation("Memberships");
                 });
 #pragma warning restore 612, 618
         }

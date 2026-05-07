@@ -234,15 +234,7 @@ public sealed class SubDashboardService(
             CreatedAt = DateTimeOffset.UtcNow,
         };
 
-        try
-        {
-            await tenants.AddAsync(tenant, cancellationToken);
-        }
-        catch (Microsoft.EntityFrameworkCore.DbUpdateException)
-        {
-            tenant = await tenants.GetByIdAsync(tenantId, cancellationToken);
-        }
-
+        await tenants.AddAsync(tenant, cancellationToken);
         return tenant;
     }
 
