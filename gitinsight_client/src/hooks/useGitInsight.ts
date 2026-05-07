@@ -72,13 +72,13 @@ export function useCreateSubDashboard() {
   return useMutation({
     mutationFn: (payload: { name: string }) => gitInsightApi.createSubDashboard(payload),
     onSuccess: async (created) => {
+      // Optimistic update for the sub-dashboards list, plus an invalidate on
+      // the *dashboards* list (the layouts derived from sub-dashboards
+      // depend on this, and the server is authoritative for them).
       queryClient.setQueriesData<SubDashboardDto[]>({ queryKey: ["subdashboards"] }, (current) =>
         sortSubDashboards([...(current || []).filter((item) => item.id !== created.id), created])
       );
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["subdashboards"] }),
-        queryClient.invalidateQueries({ queryKey: ["dashboards"] }),
-      ]);
+      await queryClient.invalidateQueries({ queryKey: ["dashboards"] });
     },
   });
 }
