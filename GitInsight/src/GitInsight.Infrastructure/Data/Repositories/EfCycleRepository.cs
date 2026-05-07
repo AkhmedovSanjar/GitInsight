@@ -17,20 +17,26 @@ public sealed class EfCycleRepository(GitInsightDbContext db) : ICycleRepository
             .ToListAsync(cancellationToken);
 
     public Task<Cycle?> GetCurrentAsync(Guid tenantId, DateTime asOfUtc, CancellationToken cancellationToken = default)
-        => db.Cycles
+    {
+        var asOf = DateTime.SpecifyKind(asOfUtc, DateTimeKind.Unspecified);
+        return db.Cycles
             .Where(x => x.TenantId == tenantId
-                && x.FeatureStartUtc <= asOfUtc
-                && asOfUtc <= x.CooldownEndUtc)
+                && x.FeatureStartUtc <= asOf
+                && asOf <= x.CooldownEndUtc)
             .OrderByDescending(x => x.FeatureStartUtc)
             .FirstOrDefaultAsync(cancellationToken);
+    }
 
     public Task<Cycle?> GetEnclosingAsync(Guid tenantId, DateTime asOfUtc, CancellationToken cancellationToken = default)
-        => db.Cycles
+    {
+        var asOf = DateTime.SpecifyKind(asOfUtc, DateTimeKind.Unspecified);
+        return db.Cycles
             .Where(x => x.TenantId == tenantId
-                && x.FeatureStartUtc <= asOfUtc
-                && asOfUtc <= x.CooldownEndUtc)
+                && x.FeatureStartUtc <= asOf
+                && asOf <= x.CooldownEndUtc)
             .OrderByDescending(x => x.FeatureStartUtc)
             .FirstOrDefaultAsync(cancellationToken);
+    }
 
     public async Task AddAsync(Cycle cycle, CancellationToken cancellationToken = default)
     {
