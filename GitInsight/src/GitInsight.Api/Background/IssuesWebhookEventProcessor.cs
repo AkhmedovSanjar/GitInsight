@@ -58,6 +58,10 @@ public sealed class IssuesWebhookEventProcessor(
             ? parsedUpdated
             : DateTimeOffset.UtcNow;
 
+        var createdAt = issueNode.TryGetProperty("created_at", out var createdNode) && createdNode.TryGetDateTimeOffset(out var parsedCreated)
+            ? parsedCreated
+            : updatedAt;
+
         var authorLogin = string.Empty;
         if (issueNode.TryGetProperty("user", out var userNode) && userNode.TryGetProperty("login", out var loginNode))
         {
@@ -75,7 +79,7 @@ public sealed class IssuesWebhookEventProcessor(
             IsPullRequest = string.Equals(envelope.EventName, "pull_request", StringComparison.OrdinalIgnoreCase),
             AuthorLogin = authorLogin,
             UpdatedAt = updatedAt,
-            CreatedAt = updatedAt
+            CreatedAt = createdAt
         };
 
         await issues.UpsertRangeAsync([mapped], cancellationToken);
