@@ -23,8 +23,11 @@ public sealed class FolderEngineService(
         if (!string.IsNullOrWhiteSpace(request.FilterField) &&
             !string.IsNullOrWhiteSpace(request.FilterOperator) &&
             !string.IsNullOrWhiteSpace(request.FilterValue) &&
-            Enum.TryParse<FilterOperator>(request.FilterOperator, true, out var filterOperator))
+            Enum.TryParse<FilterOperator>(request.FilterOperator, true, out var filterOperator) &&
+            Enum.IsDefined(filterOperator))
         {
+            // Enum.TryParse accepts numeric strings even when no member is
+            // defined for that value; IsDefined rejects "999" -> (FilterOperator)999.
             rule = new FolderFilterRule(request.FilterField, filterOperator, request.FilterValue);
         }
 
