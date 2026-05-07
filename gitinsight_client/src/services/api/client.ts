@@ -1,16 +1,24 @@
 import { useAppConfigStore } from "@/store/useAppConfigStore";
 import { useAuthStore } from "@/store/useAuthStore";
+import type { ZodType } from "zod";
 
 type HttpMethod = "GET" | "POST" | "PUT" | "DELETE";
 const EMPTY_GUID = "00000000-0000-0000-0000-000000000000";
 
 type QueryValue = string | number | boolean | undefined | null;
 
-interface RequestOptions {
+interface RequestOptions<T = unknown> {
   method?: HttpMethod;
   body?: unknown;
   query?: Record<string, QueryValue | QueryValue[]>;
   responseType?: "json" | "blob" | "text";
+  /**
+   * Optional Zod schema to validate the response against. When provided,
+   * the parsed JSON is run through schema.parse(...) before being returned.
+   * Lets call sites opt into strict runtime validation without forcing it
+   * across all 60+ existing endpoints in one go.
+   */
+  schema?: ZodType<T>;
 }
 
 function buildUrl(baseUrl: string, path: string, query?: RequestOptions["query"]) {
@@ -35,7 +43,7 @@ function buildUrl(baseUrl: string, path: string, query?: RequestOptions["query"]
   return url.toString();
 }
 
-export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+export async function apiRequest<T>(path: string, options: RequestOptions<T> = {}): Promise<T> {
   const { apiBaseUrl, tenantId } = useAppConfigStore.getState();
   const auth = useAuthStore.getState();
   const settingsTenant = tenantId && tenantId !== EMPTY_GUID ? tenantId : null;
@@ -80,5 +88,11 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     return undefined as T;
   }
 
-  return (await response.json()) as T;
+  const json = await response.json();
+  if (options.schema) {
+    // schema.parse throws ZodError on shape mismatch — call sites that
+    // opt in get a clear runtime failure instead of a downstream NRE.
+    return options.schema.parse(json);
+  }
+  return json as T;
 }
