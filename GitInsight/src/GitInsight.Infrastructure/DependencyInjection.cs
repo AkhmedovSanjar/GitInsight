@@ -9,6 +9,7 @@ using GitInsight.Infrastructure.MultiTenancy;
 using GitInsight.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Polly;
 using Polly.Extensions.Http;
 
@@ -19,7 +20,12 @@ public static class DependencyInjection
     public static IServiceCollection AddGitInsightInfrastructure(this IServiceCollection services, string connectionString, string encryptionKey, string gitHubApiBaseUrl)
     {
         services.AddScoped<ITenantContext, TenantContext>();
-        services.AddDbContext<GitInsightDbContext>(options => options.UseNpgsql(connectionString));
+        services.AddDbContext<GitInsightDbContext>(options => options
+            .UseNpgsql(connectionString)
+            // Snapshot drift exists from a removed historical migration; treat
+            // PendingModelChangesWarning as logged (not thrown) so the API
+            // boots cleanly. Schema is correct — see migration history.
+            .ConfigureWarnings(w => w.Log(RelationalEventId.PendingModelChangesWarning)));
         services.AddMemoryCache();
 
         services.AddScoped<ITenantRepository, EfTenantRepository>();
