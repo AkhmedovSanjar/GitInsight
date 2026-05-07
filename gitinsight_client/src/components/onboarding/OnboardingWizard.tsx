@@ -53,8 +53,8 @@ export default function OnboardingWizard({ onComplete }: OnboardingWizardProps) 
     try {
       await createConnection.mutateAsync({ token: githubToken, gitHubLogin: githubLogin || undefined });
       setCurrentStep(1);
-    } catch (err: any) {
-      setError(err?.message || "Failed to save token");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to save token");
     }
   };
 
@@ -66,8 +66,8 @@ export default function OnboardingWizard({ onComplete }: OnboardingWizardProps) 
     }
     try {
       await triggerSync.mutateAsync(connectionId);
-    } catch (err: any) {
-      setError(err?.message || "Failed to trigger sync");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to trigger sync");
     }
   };
 
@@ -88,8 +88,8 @@ export default function OnboardingWizard({ onComplete }: OnboardingWizardProps) 
       });
       dismissOnboarding();
       onComplete();
-    } catch (err: any) {
-      setError(err?.message || "Failed to create dashboard");
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : "Failed to create dashboard");
     }
   };
 
