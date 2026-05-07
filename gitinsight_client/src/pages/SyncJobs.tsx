@@ -39,12 +39,28 @@ const SyncJobs = () => {
     return () => window.clearInterval(handle);
   }, []);
 
-  const finishedJobs = jobs.filter((job) => {
-    const status = job.status.toLowerCase();
-    return status === "completed" || status === "failed" || status === "cancelled";
-  });
-  const completedJobs = jobs.filter((job) => job.status.toLowerCase() === "completed");
-  const failedJobs = jobs.filter((job) => job.status.toLowerCase() === "failed");
+  // Centralized status constants — backend ships these as PascalCase
+  // (SyncStatus enum names). Comparison after a single .toLowerCase() so
+  // a typo in any literal becomes a TS error.
+  const SYNC_STATUS = {
+    pending: "pending",
+    running: "running",
+    completed: "completed",
+    failed: "failed",
+    cancelled: "cancelled",
+    partial: "partial",
+  } as const;
+  type SyncStatusLower = typeof SYNC_STATUS[keyof typeof SYNC_STATUS];
+  const isStatus = (job: { status: string }, target: SyncStatusLower) =>
+    job.status.toLowerCase() === target;
+  const isFinished = (job: { status: string }) => {
+    const s = job.status.toLowerCase();
+    return s === SYNC_STATUS.completed || s === SYNC_STATUS.failed || s === SYNC_STATUS.cancelled;
+  };
+
+  const finishedJobs = jobs.filter(isFinished);
+  const completedJobs = jobs.filter((job) => isStatus(job, SYNC_STATUS.completed));
+  const failedJobs = jobs.filter((job) => isStatus(job, SYNC_STATUS.failed));
   const lastSuccess = completedJobs.filter((job) => job.completedAt).sort((left, right) => new Date(right.completedAt || 0).getTime() - new Date(left.completedAt || 0).getTime())[0];
   const lastFailure = failedJobs.filter((job) => job.completedAt).sort((left, right) => new Date(right.completedAt || 0).getTime() - new Date(left.completedAt || 0).getTime())[0];
   const successRate = finishedJobs.length > 0 ? Math.round((completedJobs.length / finishedJobs.length) * 100) : 0;
