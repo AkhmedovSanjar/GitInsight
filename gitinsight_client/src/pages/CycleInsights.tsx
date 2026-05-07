@@ -3,6 +3,11 @@ import { useSearchParams } from "react-router-dom";
 import PageHeader from "@/components/layout/PageHeader";
 import { EmptyState, ErrorState, LoadingState } from "@/components/layout/PageState";
 import CycleSelector from "@/components/cycle-insights/CycleSelector";
+import CycleSummaryHeader from "@/components/cycle-insights/CycleSummaryHeader";
+import CycleCompositionPanel from "@/components/cycle-insights/CycleCompositionPanel";
+import RepoBreakdownTable from "@/components/cycle-insights/RepoBreakdownTable";
+import TaskBugRatioByRepoChart from "@/components/cycle-insights/TaskBugRatioByRepoChart";
+import OpenClosedByRepoChart from "@/components/cycle-insights/OpenClosedByRepoChart";
 import BurnupChart from "@/components/cycle-insights/BurnupChart";
 import BugsIncomingChart from "@/components/cycle-insights/BugsIncomingChart";
 import BugTrendChart from "@/components/cycle-insights/BugTrendChart";
@@ -155,6 +160,17 @@ const CycleInsights = () => {
 
       {!noCycles && !insightsQuery.isLoading && !insightsQuery.isError && data && (
         <>
+          <CycleSummaryHeader cycle={data.cycle} />
+
+          <CycleCompositionPanel type={data.type} />
+
+          <RepoBreakdownTable rows={data.byRepo} />
+
+          <div className="grid gap-3 lg:grid-cols-2">
+            <TaskBugRatioByRepoChart rows={data.byRepo} />
+            <OpenClosedByRepoChart rows={data.byRepo} />
+          </div>
+
           <BurnupChart data={data.burnup} />
 
           <div className="grid gap-4 lg:grid-cols-2">
