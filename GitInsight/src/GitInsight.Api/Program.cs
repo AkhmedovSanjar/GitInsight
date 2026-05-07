@@ -160,7 +160,7 @@ if (usingFallbackEncryptionKey)
 }
 
 var autoMigrate = app.Configuration.GetValue("Database:AutoMigrate", true);
-if (IsDatabaseEndpointReachable(connectionString, app.Logger))
+if (await IsDatabaseEndpointReachableAsync(connectionString, app.Logger))
 {
     using var scope = app.Services.CreateScope();
     var dbContext = scope.ServiceProvider.GetRequiredService<GitInsightDbContext>();
@@ -209,7 +209,7 @@ app.MapHealthChecks("/health");
 
 app.Run();
 
-static bool IsDatabaseEndpointReachable(string connectionString, ILogger logger)
+static async Task<bool> IsDatabaseEndpointReachableAsync(string connectionString, ILogger logger)
 {
     try
     {
@@ -218,14 +218,17 @@ static bool IsDatabaseEndpointReachable(string connectionString, ILogger logger)
         var port = builder.Port > 0 ? builder.Port : 5432;
 
         using var client = new TcpClient();
-        var connectTask = client.ConnectAsync(host, port);
-        if (!connectTask.Wait(TimeSpan.FromSeconds(2)))
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        try
+        {
+            await client.ConnectAsync(host, port, cts.Token);
+            return true;
+        }
+        catch (OperationCanceledException)
         {
             logger.LogWarning("Database endpoint {Host}:{Port} is unreachable at startup. Skipping DB bootstrap.", host, port);
             return false;
         }
-
-        return true;
     }
     catch (Exception ex)
     {
