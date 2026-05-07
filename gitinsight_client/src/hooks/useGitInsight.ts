@@ -468,11 +468,12 @@ export function useRepositoryAnalytics(repoId?: string, from?: string, to?: stri
   );
 }
 
-export function useDeliveryMetrics(params: DeliveryMetricsQueryParams) {
+export function useDeliveryMetrics(params: DeliveryMetricsQueryParams, options?: { enabled?: boolean }) {
   const scopeKey = useDataScopeKey();
   return useQuery({
     queryKey: ["delivery-metrics", params, ...scopeKey],
     queryFn: () => gitInsightApi.getDeliveryMetrics(params),
+    enabled: options?.enabled ?? true,
   });
 }
 

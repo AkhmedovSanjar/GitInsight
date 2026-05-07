@@ -64,13 +64,13 @@ public sealed class DeliveryMetricsService(
         var cards = ComputeCards(teamFilteredIssues, settings, period);
         var byRepo = ComputeByRepo(teamFilteredIssues, scopedRepos, settings, period);
         var byTeam = ComputeByTeam(teamFilteredIssues, allTeams, loginToTeamId, settings, period);
-        var byPriority = ComputeByPriority(teamFilteredIssues, settings, period);
+        var byLabel = ComputeByLabel(teamFilteredIssues, period);
         var trend = ComputeTrend(teamFilteredIssues, period);
         var asOf = period.End < DateTimeOffset.UtcNow ? period.End : DateTimeOffset.UtcNow;
         var cardBuckets = ComputeCardBuckets(teamFilteredIssues, settings, asOf);
         var aging = ComputeAging(teamFilteredIssues, asOf);
 
-        return new DeliveryMetricsDto(period, cards, cardBuckets, byRepo, byTeam, byPriority, trend, aging);
+        return new DeliveryMetricsDto(period, cards, cardBuckets, byRepo, byTeam, byLabel, trend, aging);
     }
 
     // Cumulative time-window buckets anchored at `asOf`: ≤7d, ≤14d, ≤28d, ≤42d, ≤56d.
@@ -288,31 +288,38 @@ public sealed class DeliveryMetricsService(
         return result;
     }
 
-    private static IReadOnlyList<DeliveryPriorityBreakdownDto> ComputeByPriority(
+    private static IReadOnlyList<DeliveryLabelBreakdownDto> ComputeByLabel(
         IReadOnlyList<Issue> issuesScoped,
-        IssueClassificationSettings settings,
         DeliveryPeriodDto period)
     {
-        var keys = new[]
-        {
-            IssueClassifier.PriorityP0,
-            IssueClassifier.PriorityP1,
-            IssueClassifier.PriorityP2,
-            IssueClassifier.PriorityUnset,
-        };
-        var rows = keys.ToDictionary(k => k, _ => new MutableBreakdown());
+        var rows = new Dictionary<string, MutableLabelBreakdown>(StringComparer.OrdinalIgnoreCase);
 
         foreach (var issue in issuesScoped)
         {
-            var priority = IssueClassifier.ClassifyPriority(issue, settings);
-            if (rows.TryGetValue(priority, out var row))
+            var open = IssueClassifier.IsOpenAtPeriodEnd(issue, period.End);
+            var closed = IssueClassifier.IsClosedInPeriod(issue, period.Start, period.End);
+            if (!open && !closed) continue;
+
+            foreach (var label in issue.Labels)
             {
-                row.Apply(issue, settings, period);
+                var labelName = label.Name.Trim();
+                if (labelName.Length == 0) continue;
+
+                if (!rows.TryGetValue(labelName, out var row))
+                {
+                    row = new MutableLabelBreakdown(labelName);
+                    rows[labelName] = row;
+                }
+
+                if (open) row.Open++;
+                if (closed) row.Closed++;
             }
         }
 
-        return keys
-            .Select(k => new DeliveryPriorityBreakdownDto(k, rows[k].TasksOpen, rows[k].TasksClosed, rows[k].BugsOpen, rows[k].BugsClosed))
+        return rows.Values
+            .OrderByDescending(row => row.Open + row.Closed)
+            .ThenBy(row => row.LabelName, StringComparer.OrdinalIgnoreCase)
+            .Select(row => new DeliveryLabelBreakdownDto(row.LabelName, row.Open, row.Closed, row.Open + row.Closed))
             .ToList();
     }
 
@@ -373,5 +380,12 @@ public sealed class DeliveryMetricsService(
                 if (closed) TasksClosed++;
             }
         }
+    }
+
+    private sealed class MutableLabelBreakdown(string labelName)
+    {
+        public string LabelName { get; } = labelName;
+        public int Open;
+        public int Closed;
     }
 }

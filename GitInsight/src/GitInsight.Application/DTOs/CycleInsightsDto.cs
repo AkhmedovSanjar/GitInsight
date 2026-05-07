@@ -35,10 +35,26 @@ public sealed record TasksVsBugsRatioPointDto(
     int TasksClosed,
     int BugsClosed);
 
+public sealed record CycleRepoBreakdownDto(
+    Guid RepositoryId,
+    string RepositoryFullName,
+    int TasksOpen,
+    int TasksClosed,
+    int BugsOpen,
+    int BugsClosed);
+
+public sealed record CycleTypeSummaryDto(
+    int TasksTotal,
+    int BugsTotal,
+    int OpenAtEndTasks,
+    int OpenAtEndBugs);
+
 public sealed record CycleInsightsDto(
     CycleSummaryDto Cycle,
     CycleBurnupDto Burnup,
     IReadOnlyList<BugsIncomingPointDto> BugsIncoming,
     IReadOnlyList<MultiCycleBugPointDto> BugTrend,
     IReadOnlyList<DeliveryTrendPointDto> Flow,
-    IReadOnlyList<TasksVsBugsRatioPointDto> Ratio);
+    IReadOnlyList<TasksVsBugsRatioPointDto> Ratio,
+    IReadOnlyList<CycleRepoBreakdownDto> ByRepo,
+    CycleTypeSummaryDto Type);

@@ -5,10 +5,12 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/layout/PageSt
 import PeriodSelector from "@/components/delivery/PeriodSelector";
 import KpiCards from "@/components/delivery/KpiCards";
 import BreakdownTable from "@/components/delivery/BreakdownTable";
+import LabelBreakdownTable from "@/components/delivery/LabelBreakdownTable";
 import TrendChart from "@/components/delivery/TrendChart";
 import AgingCard from "@/components/delivery/AgingCard";
-import { useCycles, useDeliveryMetrics } from "@/hooks/useGitInsight";
+import { useCycles, useDeliveryMetrics, useRepositories } from "@/hooks/useGitInsight";
 import type { DeliveryPeriodKind } from "@/services/api/types";
+import { useAppConfigStore } from "@/store/useAppConfigStore";
 
 const VALID_PERIODS: DeliveryPeriodKind[] = ["current_cycle", "last_30", "custom", "cycle"];
 
@@ -28,23 +30,35 @@ function parseCsv(value: string | null): string[] | undefined {
 const Delivery = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const cyclesQuery = useCycles();
+  const repositoriesQuery = useRepositories();
+  const defaultRepositoryIds = useAppConfigStore((state) => state.defaultRepositoryIds);
   const cycles = useMemo(() => cyclesQuery.data ?? [], [cyclesQuery.data]);
+  const repositories = useMemo(() => repositoriesQuery.data ?? [], [repositoriesQuery.data]);
 
   const period = parsePeriod(searchParams.get("period"));
   const cycleId = searchParams.get("cycleId") ?? undefined;
   const from = searchParams.get("from") ?? undefined;
   const to = searchParams.get("to") ?? undefined;
-  const repos = parseCsv(searchParams.get("repos"));
+  const urlRepos = parseCsv(searchParams.get("repos"));
+  const defaultScopedRepos = useMemo(() => {
+    const configured = new Set(defaultRepositoryIds);
+    return repositories.filter((repo) => configured.has(repo.id)).map((repo) => repo.id);
+  }, [defaultRepositoryIds, repositories]);
+  const shouldWaitForDefaultRepoScope = !urlRepos && defaultRepositoryIds.length > 0 && repositoriesQuery.isLoading;
+  const repos = urlRepos ?? (defaultScopedRepos.length > 0 ? defaultScopedRepos : undefined);
   const teams = parseCsv(searchParams.get("teams"));
 
-  const metricsQuery = useDeliveryMetrics({
-    period,
-    cycleId: period === "cycle" ? cycleId : undefined,
-    from: period === "custom" ? from : undefined,
-    to: period === "custom" ? to : undefined,
-    repos,
-    teams,
-  });
+  const metricsQuery = useDeliveryMetrics(
+    {
+      period,
+      cycleId: period === "cycle" ? cycleId : undefined,
+      from: period === "custom" ? from : undefined,
+      to: period === "custom" ? to : undefined,
+      repos,
+      teams,
+    },
+    { enabled: !shouldWaitForDefaultRepoScope },
+  );
 
   const updateUrl = (mutator: (params: URLSearchParams) => void) => {
     const next = new URLSearchParams(searchParams);
@@ -95,7 +109,10 @@ const Delivery = () => {
 
   const data = metricsQuery.data;
   const periodLabel = data?.period.label;
-  const isFiltering = (repos && repos.length > 0) || (teams && teams.length > 0);
+  const hasUrlFilters = (urlRepos && urlRepos.length > 0) || (teams && teams.length > 0);
+  const isDefaultRepoScoped = !urlRepos && defaultScopedRepos.length > 0;
+  const isFiltering = hasUrlFilters || isDefaultRepoScoped;
+  const isLoading = metricsQuery.isLoading || shouldWaitForDefaultRepoScope;
 
   return (
     <div className="space-y-3">
@@ -120,14 +137,18 @@ const Delivery = () => {
 
       {isFiltering && (
         <div className="flex items-center gap-2 rounded-xl border border-border/60 bg-background/40 px-3 py-1.5 text-[11px] text-muted-foreground">
-          Filtering by URL params — click another row to add or remove a filter.
-          <button type="button" className="ml-auto text-primary underline-offset-2 hover:underline" onClick={clearFilters}>
-            Clear filters
-          </button>
+          {hasUrlFilters
+            ? "Filtering by URL params — click another row to add or remove a filter."
+            : `Using ${defaultScopedRepos.length} repos from Settings default scope.`}
+          {hasUrlFilters && (
+            <button type="button" className="ml-auto text-primary underline-offset-2 hover:underline" onClick={clearFilters}>
+              Clear filters
+            </button>
+          )}
         </div>
       )}
 
-      {metricsQuery.isLoading && <LoadingState title="Loading delivery metrics" />}
+      {isLoading && <LoadingState title="Loading delivery metrics" />}
 
       {metricsQuery.isError && (
         <ErrorState
@@ -137,7 +158,7 @@ const Delivery = () => {
         />
       )}
 
-      {!metricsQuery.isLoading && !metricsQuery.isError && data && (
+      {!isLoading && !metricsQuery.isError && data && (
         <>
           <KpiCards data={data.cards} buckets={data.cardBuckets} />
 
@@ -171,15 +192,14 @@ const Delivery = () => {
               }))}
               emptyHint="Set up teams and assign GitHub logins on the Teams page."
             />
-            <BreakdownTable
-              title="By Priority"
-              rows={data.byPriority.map((row) => ({
-                key: row.priority,
-                name: row.priority,
-                tasksOpen: row.tasksOpen,
-                tasksClosed: row.tasksClosed,
-                bugsOpen: row.bugsOpen,
-                bugsClosed: row.bugsClosed,
+            <LabelBreakdownTable
+              title="By Label"
+              rows={data.byLabel.map((row) => ({
+                key: row.labelName,
+                name: row.labelName,
+                open: row.open,
+                closed: row.closed,
+                total: row.total,
               }))}
             />
           </div>

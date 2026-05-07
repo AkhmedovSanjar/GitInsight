@@ -109,6 +109,30 @@ public sealed class DashboardServiceTests
     }
 
     [Fact]
+    public async Task GetDashboardIssuesAsync_BugType_UsesConfiguredClassificationLabels()
+    {
+        var fixture = new DashboardServiceFixture();
+        fixture.Settings.Record.BugLabels = ["defect"];
+        fixture.Settings.Record.TaskLabels = ["work-item"];
+        var repository = fixture.AddRepository("platform/web");
+
+        fixture.Issues.Items.AddRange(
+            CreateIssue(repository.Id, 7, "Checkout fails", IssueState.Open, false, labelNames: ["defect"]),
+            CreateIssue(repository.Id, 8, "Bug bash notes", IssueState.Open, false, labelNames: ["documentation"]),
+            CreateIssue(repository.Id, 9, "Backlog task", IssueState.Open, false, labelNames: ["work-item"]));
+
+        var dashboard = await fixture.Service.CreateDashboardAsync(
+            fixture.TenantId,
+            new CreateDashboardRequest(null, "Bugs", null, "Overview", "Issues", "Bug", "AllIssues", [], true, [repository.Id], [], null, null));
+
+        var result = await fixture.Service.GetDashboardIssuesAsync(dashboard.Id);
+
+        result.Should().NotBeNull();
+        result!.Total.Should().Be(1);
+        result.Items.Single().Number.Should().Be(7);
+    }
+
+    [Fact]
     public async Task GetDashboardIssuesAsync_PullRequestType_ReturnsOnlyPullRequests()
     {
         var fixture = new DashboardServiceFixture();
@@ -315,8 +339,9 @@ public sealed class DashboardServiceTests
         public FakeCommitActivityRepository Commits { get; } = new();
         public FakeRepositoryRepository Repositories { get; } = new();
         public FakeProjectRepository Projects { get; } = new();
+        public FakeSettingsRepository Settings { get; } = new();
 
-        public IDashboardService Service => new DashboardService(Dashboards, SubDashboards, Folders, Issues, Commits, Repositories, Projects);
+        public IDashboardService Service => new DashboardService(Dashboards, SubDashboards, Folders, Issues, Commits, Repositories, Projects, Settings);
 
         public Repository AddRepository(string fullName)
         {
@@ -532,5 +557,28 @@ public sealed class DashboardServiceTests
             Items.AddRange(projects);
             return Task.CompletedTask;
         }
+    }
+
+    private sealed class FakeSettingsRepository : IIssueClassificationSettingsRepository
+    {
+        public IssueClassificationSettings Record { get; } = new()
+        {
+            Id = Guid.NewGuid(),
+            TenantId = Guid.NewGuid(),
+            BugLabels = ["bug", "type:bug"],
+            TaskLabels = ["task", "type:task"],
+            FeatureLabels = ["feature", "type:feature"],
+            BugFallbackEnabled = false,
+            BugFallbackKeywords = [],
+            PriorityP0Label = "p0",
+            PriorityP1Label = "p1",
+            PriorityP2Label = "p2",
+        };
+
+        public Task<IssueClassificationSettings> GetOrCreateAsync(Guid tenantId, CancellationToken cancellationToken = default)
+            => Task.FromResult(Record);
+
+        public Task UpdateAsync(IssueClassificationSettings settings, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
     }
 }

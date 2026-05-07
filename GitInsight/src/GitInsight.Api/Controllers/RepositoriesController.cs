@@ -1,4 +1,5 @@
 using GitInsight.Application.DTOs;
+using GitInsight.Application.Services;
 using GitInsight.Domain.Interfaces;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -12,6 +13,7 @@ public sealed class RepositoriesController(
     IRepositoryRepository repositories,
     IIssueRepository issues,
     IGitHubProjectRepository projects,
+    IIssueClassificationSettingsRepository classificationSettings,
     ITenantContext tenantContext) : ControllerBase
 {
     [HttpGet]
@@ -70,6 +72,7 @@ public sealed class RepositoriesController(
     [HttpGet("{repoId:guid}/issues")]
     public async Task<ActionResult<IReadOnlyList<IssueDto>>> ListIssues(Guid repoId, [FromQuery] int skip = 0, [FromQuery] int take = 100, CancellationToken cancellationToken = default)
     {
+        var settings = await classificationSettings.GetOrCreateAsync(tenantContext.TenantId, cancellationToken);
         var entities = (await issues.ListByRepositoryAsync(repoId, skip, take, cancellationToken))
             .Where(x => !x.IsPullRequest)
             .ToList();
@@ -83,6 +86,7 @@ public sealed class RepositoriesController(
             x.AuthorLogin,
             x.UpdatedAt,
             x.Labels.Select(y => y.Name).OrderBy(y => y).ToList(),
+            IssueClassifier.ClassifyType(x, settings),
             BuildGitHubWorkItemUrl(x.Repository?.FullName, x.Number, x.IsPullRequest))).ToList());
     }
 

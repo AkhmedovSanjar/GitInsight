@@ -13,7 +13,7 @@ public sealed class DashboardsControllerTests
     public async Task GetIssues_ForwardsIssueMetricRangeParameters()
     {
         var expected = new DashboardIssuesDto(Guid.NewGuid(), 1, [
-            new IssueDto(Guid.NewGuid(), 42, "Recent bug", "Open", false, "octocat", DateTimeOffset.UtcNow, ["bug"], "https://github.com/example/repo/issues/42"),
+                new IssueDto(Guid.NewGuid(), 42, "Recent bug", "Open", false, "octocat", DateTimeOffset.UtcNow, ["bug"], "bug", "https://github.com/example/repo/issues/42"),
         ]);
         var service = new FakeDashboardService
         {

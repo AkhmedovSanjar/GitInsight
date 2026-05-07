@@ -102,19 +102,40 @@ public sealed class DeliveryMetricsServiceTests
     }
 
     [Fact]
-    public async Task GetMetricsAsync_PriorityBreakdownIncludesUnsetBucket()
+    public async Task GetMetricsAsync_LabelBreakdownIncludesLabelsSortedByVolume()
     {
         var fixture = new Fixture();
         var repo = fixture.AddRepository("benevia/core");
 
-        fixture.AddIssue(repo.Id, IssueState.Open, createdDaysAgo: 5, labelNames: ["type:bug", "p0"]);
-        fixture.AddIssue(repo.Id, IssueState.Open, createdDaysAgo: 5, labelNames: ["type:task"]);
+        fixture.AddIssue(repo.Id, IssueState.Open, createdDaysAgo: 5, labelNames: ["type:bug", "customer"]);
+        fixture.AddIssue(repo.Id, IssueState.Open, createdDaysAgo: 5, labelNames: ["type:task", "customer"]);
+        fixture.AddIssue(repo.Id, IssueState.Open, createdDaysAgo: 5, labelNames: ["team:core"]);
 
         var result = await fixture.Service.GetMetricsAsync(TenantId, new DeliveryMetricsQuery("last_30", null, null, null, null, null));
 
-        result.ByPriority.Should().HaveCount(4);
-        result.ByPriority.First(x => x.Priority == "P0").BugsOpen.Should().Be(1);
-        result.ByPriority.First(x => x.Priority == "unset").TasksOpen.Should().Be(1);
+        result.ByLabel.Select(x => x.LabelName).Should().ContainInOrder("customer", "team:core");
+        result.ByLabel.First(x => x.LabelName == "customer").Total.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task GetMetricsAsync_LabelBreakdownCountsEveryIssueLabelWithinPeriod()
+    {
+        var fixture = new Fixture();
+        var repo = fixture.AddRepository("benevia/core");
+
+        fixture.AddIssue(repo.Id, IssueState.Open, createdDaysAgo: 5, labelNames: ["type:bug", "customer"]);
+        fixture.AddIssue(repo.Id, IssueState.Closed, createdDaysAgo: 20, closedDaysAgo: 2, labelNames: ["type:task", "customer"]);
+        fixture.AddIssue(repo.Id, IssueState.Closed, createdDaysAgo: 60, closedDaysAgo: 45, labelNames: ["stale"]);
+        fixture.AddIssue(repo.Id, IssueState.Open, createdDaysAgo: 5, labelNames: ["customer"], isPullRequest: true);
+
+        var result = await fixture.Service.GetMetricsAsync(TenantId, new DeliveryMetricsQuery("last_30", null, null, null, null, null));
+
+        result.ByLabel.Should().Contain(row =>
+            row.LabelName == "customer" &&
+            row.Open == 1 &&
+            row.Closed == 1 &&
+            row.Total == 2);
+        result.ByLabel.Should().NotContain(row => row.LabelName == "stale");
     }
 
     [Fact]

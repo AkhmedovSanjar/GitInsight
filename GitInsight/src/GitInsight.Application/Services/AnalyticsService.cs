@@ -10,7 +10,8 @@ public sealed class AnalyticsService(
     IRepositoryRepository repositories,
     IIssueRepository issues,
     ICommitActivityRepository commitActivities,
-    IDashboardRepository dashboards) : IAnalyticsService
+    IDashboardRepository dashboards,
+    IIssueClassificationSettingsRepository classificationSettings) : IAnalyticsService
 {
     public async Task<IReadOnlyList<VelocityDataPoint>> GetVelocityAsync(Guid repositoryId, DateTime from, DateTime to, CancellationToken cancellationToken = default)
     {
@@ -36,8 +37,9 @@ public sealed class AnalyticsService(
             ?? throw new InvalidOperationException("Repository not found.");
 
         var allIssues = await LoadIssuesAsync(repositoryId, cancellationToken);
+        var settings = await classificationSettings.GetOrCreateAsync(repository.TenantId, cancellationToken);
 
-        var bugCount = allIssues.Count(IssueWorkItemFilter.IsBugLikeIssue);
+        var bugCount = allIssues.Count(issue => IssueWorkItemFilter.IsBug(issue, settings));
         var total = allIssues.Count;
         var ratio = total == 0 ? 0 : (double)bugCount / total;
 
