@@ -7,6 +7,7 @@ namespace GitInsight.Api.Background;
 public sealed class ProjectsV2ItemWebhookEventProcessor(
     ITenantContext tenantContext,
     IGitHubProjectRepository projects,
+    IRepositoryRepository repositories,
     ILogger<ProjectsV2ItemWebhookEventProcessor> logger) : IWebhookEventProcessor
 {
     public bool CanProcess(string eventName)
@@ -47,11 +48,25 @@ public sealed class ProjectsV2ItemWebhookEventProcessor(
             _ => "active"
         };
 
+        // Best-effort repository link: the projects_v2_item payload may carry
+        // a top-level "repository" object when the event is repo-scoped.
+        // Org/user projects without a repo context leave RepositoryId null.
+        Guid? repositoryId = null;
+        if (root.TryGetProperty("repository", out var repoNode)
+            && repoNode.TryGetProperty("full_name", out var fullNameNode)
+            && fullNameNode.GetString() is { Length: > 0 } fullName)
+        {
+            var tenantRepos = await repositories.ListByTenantAsync(envelope.TenantId, cancellationToken);
+            repositoryId = tenantRepos
+                .FirstOrDefault(r => string.Equals(r.FullName, fullName, StringComparison.OrdinalIgnoreCase))?.Id;
+        }
+
         await projects.UpsertRangeAsync([
             new GitHubProject
             {
                 Id = Guid.NewGuid(),
                 TenantId = envelope.TenantId,
+                RepositoryId = repositoryId,
                 GitHubNodeId = projectNodeId,
                 Title = title,
                 Status = status
