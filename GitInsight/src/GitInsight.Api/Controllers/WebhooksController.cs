@@ -63,7 +63,11 @@ public sealed class WebhooksController(
         }
 
         var eventName = Request.Headers["X-GitHub-Event"].FirstOrDefault() ?? "unknown";
-        var delivery = Request.Headers["X-GitHub-Delivery"].FirstOrDefault() ?? Guid.NewGuid().ToString("n");
+        var delivery = Request.Headers["X-GitHub-Delivery"].FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(delivery))
+        {
+            return BadRequest("Missing X-GitHub-Delivery header.");
+        }
 
         await queue.EnqueueAsync(new GitHubWebhookEnvelope(resolvedTenantId.Value, eventName, delivery, payload, DateTimeOffset.UtcNow), cancellationToken);
 
