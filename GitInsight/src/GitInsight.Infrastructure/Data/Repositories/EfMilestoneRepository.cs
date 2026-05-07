@@ -38,4 +38,16 @@ public sealed class EfMilestoneRepository(GitInsightDbContext db) : IMilestoneRe
         db.Milestones.Remove(existing);
         await db.SaveChangesAsync(cancellationToken);
     }
+
+    public async Task<IReadOnlyList<Milestone>> ListByRepositoryIdsAsync(IReadOnlyCollection<Guid> repositoryIds, CancellationToken cancellationToken = default)
+    {
+        if (repositoryIds.Count == 0)
+        {
+            return [];
+        }
+
+        return await db.Milestones
+            .Where(x => repositoryIds.Contains(x.RepositoryId))
+            .ToListAsync(cancellationToken);
+    }
 }

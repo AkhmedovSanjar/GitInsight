@@ -16,6 +16,7 @@ public sealed class SyncExecutionService(
     ILabelRepository labels,
     IIssueRepository issues,
     ICommitActivityRepository commitActivities,
+    IMilestoneRepository milestones,
     IGitHubApiClient gitHubApiClient,
     IEncryptionService encryptionService,
     IGitHubProjectRepository gitHubProjects,
@@ -156,6 +157,10 @@ public sealed class SyncExecutionService(
                     .GroupBy(x => x.GitHubId)
                     .ToDictionary(x => x.Key, x => x.First());
 
+                var milestoneByGitHubId = (await milestones.ListByRepositoryIdsAsync([syncedRepo.Id], cancellationToken))
+                    .GroupBy(x => x.GitHubId)
+                    .ToDictionary(x => x.Key, x => x.First());
+
                 var mapped = remoteIssues.Select(x => new Issue
                 {
                     Id = Guid.NewGuid(),
@@ -171,6 +176,7 @@ public sealed class SyncExecutionService(
                     UpdatedAt = x.UpdatedAt,
                     CreatedAt = x.CreatedAt,
                     ClosedAt = x.ClosedAt,
+                    MilestoneId = x.MilestoneGitHubId is { } gh && milestoneByGitHubId.TryGetValue(gh, out var ms) ? ms.Id : null,
                     Labels = x.Labels
                         .Where(y => labelByGitHubId.ContainsKey(y.Id))
                         .Select(y => labelByGitHubId[y.Id])

@@ -37,7 +37,8 @@ public sealed class GitHubRestClient(HttpClient httpClient) : IGitHubApiClient
                 x.Created_At,
                 x.Updated_At,
                 x.Closed_At,
-                (x.Labels ?? []).Select(label => new GitHubIssueLabel(label.Id, label.Name, label.Color, label.Description)).ToList()),
+                (x.Labels ?? []).Select(label => new GitHubIssueLabel(label.Id, label.Name, label.Color, label.Description)).ToList(),
+                x.Milestone?.Id),
             cancellationToken);
     }
 
@@ -283,7 +284,9 @@ public sealed class GitHubRestClient(HttpClient httpClient) : IGitHubApiClient
         JsonElement? Pull_Request,
         DateTimeOffset Created_At,
         DateTimeOffset Updated_At,
-        DateTimeOffset? Closed_At);
+        DateTimeOffset? Closed_At,
+        MilestoneResponse? Milestone);
     private sealed record AssigneeResponse(string Login);
     private sealed record LabelResponse(long Id, string Name, string Color, string? Description);
+    private sealed record MilestoneResponse(long Id);
 }
