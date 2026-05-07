@@ -37,8 +37,13 @@ public sealed class WebhookProcessingService(
 
             if (processor is null)
             {
-                logger.LogInformation(
-                    "No webhook processor registered for event {EventName}, delivery {DeliveryId}",
+                // Warning rather than Information: unknown events are normal
+                // during rollout but operators need to see them so a feature
+                // that silently never wired up its processor (BUG 2.10) is
+                // visible in dashboards. Persistent DLQ is out of scope while
+                // the queue itself is in-memory.
+                logger.LogWarning(
+                    "No webhook processor registered for event {EventName}, delivery {DeliveryId}. Event dropped.",
                     envelope.EventName,
                     envelope.DeliveryId);
                 continue;
