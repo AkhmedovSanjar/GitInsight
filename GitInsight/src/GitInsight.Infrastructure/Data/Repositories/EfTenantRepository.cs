@@ -18,4 +18,10 @@ public sealed class EfTenantRepository(GitInsightDbContext db) : ITenantReposito
         db.Tenants.Add(tenant);
         await db.SaveChangesAsync(cancellationToken);
     }
+
+    public async Task UpdateAsync(Tenant tenant, CancellationToken cancellationToken = default)
+    {
+        db.Tenants.Update(tenant);
+        await db.SaveChangesAsync(cancellationToken);
+    }
 }

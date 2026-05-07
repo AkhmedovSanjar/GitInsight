@@ -34,6 +34,11 @@ public static class DependencyInjection
         services.AddScoped<ISyncJobRepository, EfSyncJobRepository>();
         services.AddScoped<IAuditLogRepository, EfAuditLogRepository>();
         services.AddScoped<IUserAccountRepository, EfUserAccountRepository>();
+        services.AddScoped<ICycleRepository, EfCycleRepository>();
+        services.AddScoped<ITeamRepository, EfTeamRepository>();
+        services.AddScoped<ITeamMembershipRepository, EfTeamMembershipRepository>();
+        services.AddScoped<IIssueClassificationSettingsRepository, EfIssueClassificationSettingsRepository>();
+        services.AddScoped<IOrganizationScopeSettingsRepository, EfOrganizationScopeSettingsRepository>();
 
         services.AddScoped<IEncryptionService>(_ => new AesEncryptionService(encryptionKey));
         services.AddScoped<IPasswordHasher, Pbkdf2PasswordHasher>();
@@ -63,6 +68,12 @@ public static class DependencyInjection
         services.AddScoped<IAnalyticsService, AnalyticsService>();
         services.AddScoped<IAnalyticsExportService, AnalyticsExportService>();
         services.AddScoped<IIntelligenceService, IntelligenceService>();
+        services.AddScoped<ICycleService, CycleService>();
+        services.AddScoped<ITeamService, TeamService>();
+        services.AddScoped<IClassificationSettingsService, ClassificationSettingsService>();
+        services.AddScoped<IDeliveryMetricsService, DeliveryMetricsService>();
+        services.AddScoped<ICycleInsightsService, CycleInsightsService>();
+        services.AddScoped<IOrganizationScopeService, OrganizationScopeService>();
 
         return services;
     }

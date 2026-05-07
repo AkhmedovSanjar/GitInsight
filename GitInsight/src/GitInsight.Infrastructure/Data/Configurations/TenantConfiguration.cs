@@ -12,5 +12,6 @@ public sealed class TenantConfiguration : IEntityTypeConfiguration<Tenant>
         builder.HasIndex(x => x.Slug).IsUnique();
         builder.Property(x => x.Name).HasMaxLength(200);
         builder.Property(x => x.Slug).HasMaxLength(100);
+        builder.Property(x => x.HasSeededIssueMetricsStarter).HasDefaultValue(false);
     }
 }

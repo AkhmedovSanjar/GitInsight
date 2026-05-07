@@ -1,0 +1,265 @@
+using GitInsight.Application.DTOs;
+using GitInsight.Application.Interfaces;
+using GitInsight.Application.Services.Internal;
+using GitInsight.Domain.Entities;
+using GitInsight.Domain.Interfaces;
+
+namespace GitInsight.Application.Services;
+
+public sealed class CycleInsightsService(
+    ICycleRepository cycles,
+    ITeamMembershipRepository memberships,
+    IRepositoryRepository repositories,
+    IIssueRepository issues,
+    IIssueClassificationSettingsRepository classificationSettings) : ICycleInsightsService
+{
+    public async Task<CycleInsightsDto?> GetInsightsAsync(Guid tenantId, CycleInsightsQuery query, CancellationToken cancellationToken = default)
+    {
+        var settings = await classificationSettings.GetOrCreateAsync(tenantId, cancellationToken);
+        var allCycles = await cycles.ListByTenantAsync(tenantId, cancellationToken);
+
+        var cycle = ResolveCycle(allCycles, query.CycleId);
+        if (cycle is null) return null;
+
+        var allRepos = await repositories.ListByTenantAsync(tenantId, cancellationToken);
+        var requestedRepoIds = query.RepositoryIds is { Length: > 0 }
+            ? new HashSet<Guid>(query.RepositoryIds)
+            : null;
+        var scopedRepoIds = (requestedRepoIds is null
+            ? allRepos
+            : allRepos.Where(r => requestedRepoIds.Contains(r.Id)))
+            .Select(r => r.Id)
+            .ToList();
+
+        var allIssues = scopedRepoIds.Count == 0
+            ? Array.Empty<Issue>()
+            : (await issues.ListByRepositoryIdsAsync(scopedRepoIds, cancellationToken))
+                .Where(i => !i.IsPullRequest)
+                .ToArray();
+
+        var requestedTeamIds = query.TeamIds is { Length: > 0 }
+            ? new HashSet<Guid>(query.TeamIds)
+            : null;
+
+        var loginToTeamId = (await memberships.ListByTenantAndCycleAsync(tenantId, cycle.Id, cancellationToken))
+            .GroupBy(m => m.GitHubLogin, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.First().TeamId, StringComparer.OrdinalIgnoreCase);
+
+        var teamFilteredIssues = requestedTeamIds is null
+            ? allIssues
+            : allIssues.Where(i =>
+                {
+                    var login = IssueClassifier.PrimaryAssignee(i);
+                    if (login is null) return false;
+                    if (!loginToTeamId.TryGetValue(login, out var teamId)) return false;
+                    return requestedTeamIds.Contains(teamId);
+                }).ToArray();
+
+        var summary = new CycleSummaryDto(cycle.Id, cycle.Name, cycle.CycleKey, cycle.FeatureStartUtc, cycle.FeatureEndUtc, cycle.CooldownEndUtc);
+        var burnup = ComputeBurnup(teamFilteredIssues, settings, cycle);
+        var bugsIncoming = ComputeBugsIncoming(teamFilteredIssues, settings, cycle);
+
+        var compareCycles = SelectCompareCycles(allCycles, cycle, query.CompareCount);
+        var bugTrend = ComputeBugTrend(teamFilteredIssues, settings, compareCycles);
+        var ratio = ComputeRatio(teamFilteredIssues, settings, compareCycles);
+
+        var (flowStart, flowEnd) = ResolveFlowWindow(cycle, query);
+        var flow = ComputeFlow(teamFilteredIssues, flowStart, flowEnd);
+
+        return new CycleInsightsDto(summary, burnup, bugsIncoming, bugTrend, flow, ratio);
+    }
+
+    private static Cycle? ResolveCycle(IReadOnlyList<Cycle> allCycles, Guid? cycleId)
+    {
+        if (cycleId is { } id)
+        {
+            return allCycles.FirstOrDefault(c => c.Id == id);
+        }
+
+        var now = DateTime.UtcNow;
+        return allCycles.FirstOrDefault(c => c.FeatureStartUtc <= now && now <= c.CooldownEndUtc)
+            ?? allCycles.OrderByDescending(c => c.FeatureStartUtc).FirstOrDefault();
+    }
+
+    private static IReadOnlyList<Cycle> SelectCompareCycles(IReadOnlyList<Cycle> allCycles, Cycle current, int compareCount)
+    {
+        var clamped = Math.Clamp(compareCount, 1, 24);
+        return allCycles
+            .Where(c => c.FeatureStartUtc <= current.FeatureStartUtc)
+            .OrderByDescending(c => c.FeatureStartUtc)
+            .Take(clamped)
+            .OrderBy(c => c.FeatureStartUtc)
+            .ToList();
+    }
+
+    private static (DateTimeOffset Start, DateTimeOffset End) ResolveFlowWindow(Cycle current, CycleInsightsQuery query)
+    {
+        var kind = (query.FlowKind ?? "cycle").Trim().ToLowerInvariant();
+        if (kind == "custom" && query.FlowFrom is not null && query.FlowTo is not null)
+        {
+            return (query.FlowFrom.Value.ToUniversalTime(), query.FlowTo.Value.ToUniversalTime());
+        }
+
+        if (kind == "last_30")
+        {
+            var now = DateTimeOffset.UtcNow;
+            return (now.AddDays(-30), now);
+        }
+
+        var start = new DateTimeOffset(current.FeatureStartUtc, TimeSpan.Zero);
+        var end = new DateTimeOffset(current.CooldownEndUtc, TimeSpan.Zero).AddDays(1).AddTicks(-1);
+        return (start, end);
+    }
+
+    private static CycleBurnupDto ComputeBurnup(IReadOnlyList<Issue> issuesScoped, IssueClassificationSettings settings, Cycle cycle)
+    {
+        var startDay = MetricsHelpers.StartOfDayUtc(new DateTimeOffset(cycle.FeatureStartUtc, TimeSpan.Zero));
+        var endDay = MetricsHelpers.StartOfDayUtc(new DateTimeOffset(cycle.CooldownEndUtc, TimeSpan.Zero));
+        var totalDays = (int)Math.Max(1, (endDay - startDay).TotalDays + 1);
+
+        var scopePerDay = new int[totalDays];
+        var closedPerDay = new int[totalDays];
+
+        foreach (var issue in issuesScoped)
+        {
+            if (IssueClassifier.ClassifyType(issue, settings) != IssueClassifier.TypeTask) continue;
+
+            var createdDay = MetricsHelpers.StartOfDayUtc(issue.CreatedAt);
+            var createdIndex = (int)(createdDay - startDay).TotalDays;
+            if (createdIndex >= 0 && createdIndex < totalDays)
+            {
+                scopePerDay[createdIndex]++;
+            }
+            else if (createdIndex < 0 && issue.CreatedAt < new DateTimeOffset(cycle.CooldownEndUtc, TimeSpan.Zero).AddDays(1))
+            {
+                scopePerDay[0]++;
+            }
+
+            if (issue.ClosedAt is { } closed)
+            {
+                var closedDay = MetricsHelpers.StartOfDayUtc(closed);
+                var closedIndex = (int)(closedDay - startDay).TotalDays;
+                if (closedIndex >= 0 && closedIndex < totalDays)
+                {
+                    closedPerDay[closedIndex]++;
+                }
+            }
+        }
+
+        var days = new List<BurnupDayDto>(totalDays);
+        var scopeRunning = 0;
+        var closedRunning = 0;
+        for (var i = 0; i < totalDays; i++)
+        {
+            scopeRunning += scopePerDay[i];
+            closedRunning += closedPerDay[i];
+            days.Add(new BurnupDayDto(i, startDay.AddDays(i), scopeRunning, closedRunning));
+        }
+
+        var featureEndDay = MetricsHelpers.StartOfDayUtc(new DateTimeOffset(cycle.FeatureEndUtc, TimeSpan.Zero));
+        var cooldownStartDayIndex = (int)Math.Clamp((featureEndDay - startDay).TotalDays + 1, 0, totalDays);
+
+        return new CycleBurnupDto(days, cooldownStartDayIndex);
+    }
+
+    private static IReadOnlyList<BugsIncomingPointDto> ComputeBugsIncoming(IReadOnlyList<Issue> issuesScoped, IssueClassificationSettings settings, Cycle cycle)
+    {
+        var startUtc = new DateTimeOffset(cycle.FeatureStartUtc, TimeSpan.Zero);
+        var endUtc = new DateTimeOffset(cycle.CooldownEndUtc, TimeSpan.Zero).AddDays(1).AddTicks(-1);
+        var totalDays = Math.Max(1, (int)Math.Ceiling((endUtc - startUtc).TotalDays));
+        var totalWeeks = (int)Math.Ceiling(totalDays / 7.0);
+
+        var counts = new int[totalWeeks];
+
+        foreach (var issue in issuesScoped)
+        {
+            if (IssueClassifier.ClassifyType(issue, settings) != IssueClassifier.TypeBug) continue;
+            if (issue.CreatedAt < startUtc || issue.CreatedAt > endUtc) continue;
+
+            var dayOffset = (int)(issue.CreatedAt - startUtc).TotalDays;
+            var weekIndex = Math.Clamp(dayOffset / 7, 0, totalWeeks - 1);
+            counts[weekIndex]++;
+        }
+
+        var result = new List<BugsIncomingPointDto>(totalWeeks);
+        for (var i = 0; i < totalWeeks; i++)
+        {
+            result.Add(new BugsIncomingPointDto(i + 1, startUtc.AddDays(i * 7), counts[i]));
+        }
+        return result;
+    }
+
+    private static IReadOnlyList<MultiCycleBugPointDto> ComputeBugTrend(IReadOnlyList<Issue> issuesScoped, IssueClassificationSettings settings, IReadOnlyList<Cycle> cycles)
+    {
+        var result = new List<MultiCycleBugPointDto>(cycles.Count);
+        foreach (var cycle in cycles)
+        {
+            var start = new DateTimeOffset(cycle.FeatureStartUtc, TimeSpan.Zero);
+            var end = new DateTimeOffset(cycle.CooldownEndUtc, TimeSpan.Zero).AddDays(1).AddTicks(-1);
+
+            var opened = 0;
+            var closed = 0;
+            foreach (var issue in issuesScoped)
+            {
+                if (IssueClassifier.ClassifyType(issue, settings) != IssueClassifier.TypeBug) continue;
+                if (issue.CreatedAt >= start && issue.CreatedAt <= end) opened++;
+                if (issue.ClosedAt is { } closedAt && closedAt >= start && closedAt <= end) closed++;
+            }
+
+            result.Add(new MultiCycleBugPointDto(cycle.Id, cycle.Name, opened, closed));
+        }
+        return result;
+    }
+
+    private static IReadOnlyList<TasksVsBugsRatioPointDto> ComputeRatio(IReadOnlyList<Issue> issuesScoped, IssueClassificationSettings settings, IReadOnlyList<Cycle> cycles)
+    {
+        var result = new List<TasksVsBugsRatioPointDto>(cycles.Count);
+        foreach (var cycle in cycles)
+        {
+            var start = new DateTimeOffset(cycle.FeatureStartUtc, TimeSpan.Zero);
+            var end = new DateTimeOffset(cycle.CooldownEndUtc, TimeSpan.Zero).AddDays(1).AddTicks(-1);
+
+            var tasks = 0;
+            var bugs = 0;
+            foreach (var issue in issuesScoped)
+            {
+                if (issue.ClosedAt is null) continue;
+                if (issue.ClosedAt < start || issue.ClosedAt > end) continue;
+
+                var type = IssueClassifier.ClassifyType(issue, settings);
+                if (type == IssueClassifier.TypeTask) tasks++;
+                else if (type == IssueClassifier.TypeBug) bugs++;
+            }
+
+            result.Add(new TasksVsBugsRatioPointDto(cycle.Id, cycle.Name, tasks, bugs));
+        }
+        return result;
+    }
+
+    private static IReadOnlyList<DeliveryTrendPointDto> ComputeFlow(IReadOnlyList<Issue> issuesScoped, DateTimeOffset start, DateTimeOffset end)
+    {
+        var buckets = new SortedDictionary<DateTimeOffset, (int Opened, int Closed)>();
+        var weekStart = MetricsHelpers.StartOfWeekUtc(start);
+        while (weekStart <= end)
+        {
+            buckets[weekStart] = (0, 0);
+            weekStart = weekStart.AddDays(7);
+        }
+
+        foreach (var issue in issuesScoped)
+        {
+            if (issue.CreatedAt >= start && issue.CreatedAt <= end)
+            {
+                var bucket = MetricsHelpers.StartOfWeekUtc(issue.CreatedAt);
+                if (buckets.TryGetValue(bucket, out var v)) buckets[bucket] = (v.Opened + 1, v.Closed);
+            }
+            if (issue.ClosedAt is { } closed && closed >= start && closed <= end)
+            {
+                var bucket = MetricsHelpers.StartOfWeekUtc(closed);
+                if (buckets.TryGetValue(bucket, out var v)) buckets[bucket] = (v.Opened, v.Closed + 1);
+            }
+        }
+
+        return buckets.Select(kv => new DeliveryTrendPointDto(kv.Key, kv.Value.Opened, kv.Value.Closed)).ToList();
+    }
+}

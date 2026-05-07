@@ -3,16 +3,17 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { useQueries } from "@tanstack/react-query";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Cell, Legend, Line, LineChart, Pie, PieChart, PolarAngleAxis, PolarGrid, PolarRadiusAxis, Radar, RadarChart, ResponsiveContainer, Tooltip as RechartsTooltip, XAxis, YAxis } from "recharts";
 import GridLayout, { WidthProvider, type Layout } from "react-grid-layout";
-import { Copy, GripVertical, Maximize2, Minimize2, Pencil, Plus, Trash2, Users } from "lucide-react";
+import { Copy, GripVertical, MoreHorizontal, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { cn } from "@/lib/utils";
 import { useAppConfigStore } from "@/store/useAppConfigStore";
 import { gitInsightApi } from "@/services/api/gitInsightApi";
 import { useCreateDashboard, useDashboard, useDashboards, useDeleteDashboard, useDeleteSubDashboard, useLabels, useProjects, useRepositories, useSubDashboards, useUpdateDashboard, useUpdateSubDashboard } from "@/hooks/useGitInsight";
-import { buildDashboardStatItems, buildDashboardTitle, buildIssueTimeSeriesSummary, buildLinesAddedSeries, chartTypeOptions, clampTileLayout, dashboardTypeOptions, getChartOption, getInitialSelection, getIssueListScrollClasses, getIssueTypeOption, getScopedItems, getVisibleDashboardControls, isIssueTimeSeriesChart, issueTypeOptions, labelFilterModeOptions, mergeVisibleDashboardOrder, normalizeDashboardLayouts, normalizeDashboardRanges, packDashboardLayouts, type DashboardDateRange, type DashboardRangePreset, type DashboardTileLayout } from "@/pages/dashboards/dashboardUtils";
+import { buildDashboardHeroSummary, buildDashboardStatItems, buildDashboardTitle, buildIssueTimeSeriesSummary, buildLinesAddedSeries, chartTypeOptions, clampTileLayout, dashboardTypeOptions, getChartOption, getInitialSelection, getIssueListScrollClasses, getIssueMetricKeyOption, getIssueMetricQuantityValue, getIssueTypeOption, getScopedItems, getVisibleDashboardControls, isIssueTimeSeriesChart, issueMetricDisplayModeOptions, issueMetricKeyOptions, issueTypeOptions, labelFilterModeOptions, mergeVisibleDashboardOrder, normalizeDashboardLayouts, normalizeDashboardRanges, packDashboardLayouts, shouldShowDashboardHeroSummary, type DashboardDateRange, type DashboardRangePreset, type DashboardTileLayout, type IssueMetricKey } from "@/pages/dashboards/dashboardUtils";
 import "react-grid-layout/css/styles.css";
 import "react-resizable/css/styles.css";
 
@@ -26,7 +27,7 @@ type DashboardSort = "board" | "name" | "updated";
 type LabelFilterMode = "AllIssues" | "AllLabels" | "AnySelectedLabel" | "OnlySelectedLabel";
 
 const RANGE_KEY = "gitinsight.dashboardRanges.v2";
-const LAYOUT_KEY = "gitinsight.dashboardLayout.v2";
+const LAYOUT_KEY = "gitinsight.dashboardLayout.v3";
 const BOARD_KEY = "gitinsight.dashboardBoard.v2";
 const LAST_SUBDASHBOARD_KEY = "gitinsight.activeSubDashboard";
 const PIE = ["#14b8a6", "#3b82f6", "#f59e0b", "#22c55e", "#ef4444", "#8b5cf6", "#06b6d4", "#f97316"];
@@ -47,12 +48,29 @@ function arraysEqual(left: string[], right: string[]) {
 function getPresetRange(preset: Exclude<RangePreset, "custom">) {
   const now = new Date();
   const to = now.toISOString().slice(0, 10);
-  if (preset === "all") return { from: "1970-01-01", to };
   const from = new Date(now);
-  if (preset === "1y") from.setFullYear(now.getFullYear() - 1);
-  else if (preset === "6m") from.setMonth(now.getMonth() - 6);
+  if (preset === "last_2_months") from.setMonth(now.getMonth() - 2);
+  else if (preset === "last_6_weeks") from.setDate(now.getDate() - 41);
+  else if (preset === "last_4_weeks") from.setDate(now.getDate() - 27);
+  else if (preset === "last_2_weeks") from.setDate(now.getDate() - 13);
   else from.setMonth(now.getMonth() - 1);
   return { from: from.toISOString().slice(0, 10), to };
+}
+
+function getDefaultRangePresetForDashboard(dashboard: { name: string; chartType: string }) {
+  const normalizedName = dashboard.name.trim().toLowerCase();
+  if (normalizedName === "backlog pressure") return "last_month" as const;
+  if (normalizedName === "open bugs") return "last_month" as const;
+  if (normalizedName === "open tasks") return "last_4_weeks" as const;
+  if (normalizedName === "bug intake") return "last_2_months" as const;
+  if (normalizedName === "task intake") return "last_4_weeks" as const;
+  if (normalizedName === "bug resolution") return "last_6_weeks" as const;
+  if (normalizedName === "task throughput") return "last_2_weeks" as const;
+  if (normalizedName === "closure efficiency") return "last_2_months" as const;
+  if (normalizedName === "opened bugs") return "last_2_months" as const;
+  if (normalizedName === "closed bugs") return "last_6_weeks" as const;
+  if (dashboard.chartType === "IssueMetric") return "last_month" as const;
+  return "last_2_months" as const;
 }
 
 function readJson<T>(key: string, fallback: T): T {
@@ -63,6 +81,16 @@ function readJson<T>(key: string, fallback: T): T {
   } catch {
     return fallback;
   }
+}
+
+function clearSubDashboardPersistence(subDashboardId: string) {
+  if (typeof window === "undefined") {
+    return;
+  }
+
+  window.localStorage.removeItem(getScopedStorageKey(BOARD_KEY, subDashboardId));
+  window.localStorage.removeItem(getScopedStorageKey(RANGE_KEY, subDashboardId));
+  window.localStorage.removeItem(getScopedStorageKey(LAYOUT_KEY, subDashboardId));
 }
 
 function formatMatrixPercent(value: number, total: number) {
@@ -91,6 +119,33 @@ function getToolbarChipClass(active: boolean) {
       : "border-border/70 bg-background/70 text-muted-foreground hover:border-primary/25 hover:bg-background hover:text-foreground"
   );
 }
+
+function getSummaryToneClasses(tone: "positive" | "warning" | "neutral") {
+  if (tone === "positive") {
+    return {
+      panel: "border-emerald-500/20 bg-emerald-500/8",
+      eyebrow: "text-emerald-300/90",
+      status: "text-emerald-200",
+    };
+  }
+
+  if (tone === "warning") {
+    return {
+      panel: "border-amber-500/20 bg-amber-500/8",
+      eyebrow: "text-amber-200/90",
+      status: "text-amber-100",
+    };
+  }
+
+  return {
+    panel: "border-primary/20 bg-primary/[0.07]",
+    eyebrow: "text-primary/85",
+    status: "text-foreground",
+  };
+}
+
+const compactMenuControlClassName = "h-8 w-full rounded-lg border border-border/70 bg-background/70 px-2.5 text-[11px] text-foreground";
+const compactMenuActionClassName = "rounded-lg border border-border/70 bg-background/70 px-2.5 py-1.5 text-left text-[11px] font-medium text-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50";
 
 function OptionGroup({ label, value, options, onChange, cols = "md:grid-cols-2" }: { label: string; value: string; options: Array<{ value: string; label: string; description: string }>; onChange: (value: string) => void; cols?: string }) {
   return (
@@ -133,6 +188,8 @@ const Dashboards = () => {
   const [selectedLabelIds, setSelectedLabelIds] = useState<string[]>([]);
   const [labelFilter, setLabelFilter] = useState("");
   const [showContributors, setShowContributors] = useState(true);
+  const [issueMetricKey, setIssueMetricKey] = useState("BugTotal");
+  const [issueMetricDisplayMode, setIssueMetricDisplayMode] = useState("DailyChart");
   const [selectedRepositoryIds, setSelectedRepositoryIds] = useState<string[]>([]);
   const [selectedProjectIds, setSelectedProjectIds] = useState<string[]>([]);
   const [repositoryFilter, setRepositoryFilter] = useState("");
@@ -148,7 +205,9 @@ const Dashboards = () => {
   const [layoutByDashboard, setLayoutByDashboard] = useState<Record<string, TileLayout>>({});
   const [issueListModeByDashboard, setIssueListModeByDashboard] = useState<Record<string, IssueListMode>>({});
   const [issueListLabelByDashboard, setIssueListLabelByDashboard] = useState<Record<string, string>>({});
+  const [draftRangesByDashboard, setDraftRangesByDashboard] = useState<Record<string, Pick<DateRange, "from" | "to">>>({});
   const [hydratedScopeKey, setHydratedScopeKey] = useState("");
+  const [openDashboardMenuId, setOpenDashboardMenuId] = useState<string | null>(null);
   const [boardDensity, setBoardDensity] = useState<BoardDensity>("comfortable");
   const [dashboardSort, setDashboardSort] = useState<DashboardSort>("board");
   const [chartTypeFilter, setChartTypeFilter] = useState("all");
@@ -172,7 +231,6 @@ const Dashboards = () => {
   const projects = projectsQuery.data || [];
   const labels = labelsQuery.data || [];
   const selectedDashboard = selectedDashboardQuery.data;
-  const defaultRange = getPresetRange("1y");
   const searchParamsKey = searchParams.toString();
   const activeSubDashboard = subDashboards.find((item) => item.id === subDashboardId);
   const fallbackSubDashboard = subDashboards.find((item) => item.isSystemDefault) || subDashboards[0];
@@ -264,8 +322,27 @@ const Dashboards = () => {
     if (!isPersistenceHydrated) return;
     if (dashboards.length === 0) return;
     const dashboardIds = dashboards.map((dashboard) => dashboard.id);
-    setRangesByDashboard((current) => normalizeDashboardRanges(dashboardIds, current, { from: defaultRange.from, to: defaultRange.to, preset: "1y" }));
-  }, [dashboards, defaultRange.from, defaultRange.to, isPersistenceHydrated]);
+    setRangesByDashboard((current) => {
+      const next = normalizeDashboardRanges(dashboardIds, current, {
+        ...getPresetRange("last_2_months"),
+        preset: "last_2_months",
+      });
+
+      dashboards.forEach((dashboard) => {
+        if (current[dashboard.id]) {
+          return;
+        }
+
+        const preset = getDefaultRangePresetForDashboard(dashboard);
+        next[dashboard.id] = {
+          ...getPresetRange(preset),
+          preset,
+        };
+      });
+
+      return next;
+    });
+  }, [dashboards, isPersistenceHydrated]);
 
   useEffect(() => {
     if (!isPersistenceHydrated) return;
@@ -293,6 +370,8 @@ const Dashboards = () => {
       setLabelFilterMode((selectedDashboard.labelFilterMode || "AllIssues") as LabelFilterMode);
       setSelectedLabelIds(selectedDashboard.labelIds || []);
       setShowContributors(selectedDashboard.showContributors);
+      setIssueMetricKey(selectedDashboard.issueMetricKey || "BugTotal");
+      setIssueMetricDisplayMode(selectedDashboard.issueMetricDisplayMode || "DailyChart");
       setSelectedRepositoryIds(selectedDashboard.repositoryIds || []);
       setSelectedProjectIds(selectedDashboard.projectIds || []);
       setRepositoryFilter("");
@@ -334,7 +413,36 @@ const Dashboards = () => {
 
   const boardMetricsQueries = useQueries({ queries: selectedDashboardsForBoard.map((dashboard) => ({ queryKey: ["dashboardBoardMetrics", dashboard.id, rangesByDashboard[dashboard.id]?.from, rangesByDashboard[dashboard.id]?.to], queryFn: () => gitInsightApi.getDashboardMetrics(dashboard.id, rangesByDashboard[dashboard.id]?.from, rangesByDashboard[dashboard.id]?.to), enabled: Boolean(rangesByDashboard[dashboard.id]), staleTime: 10000 })) });
   const boardDashboardDetailsQueries = useQueries({ queries: selectedDashboardsForBoard.map((dashboard) => ({ queryKey: ["dashboardBoardDetail", dashboard.id], queryFn: () => gitInsightApi.getDashboardById(dashboard.id), enabled: Boolean(dashboard.id), staleTime: 10000 })) });
-  const boardIssuesQueries = useQueries({ queries: selectedDashboardsForBoard.map((dashboard) => ({ queryKey: ["dashboardBoardIssues", dashboard.id, issueListModeByDashboard[dashboard.id] || "configured", issueListLabelByDashboard[dashboard.id] || ""], queryFn: () => gitInsightApi.getDashboardIssues(dashboard.id, issueListModeByDashboard[dashboard.id] || "configured", issueListLabelByDashboard[dashboard.id] || undefined, 0, 12), enabled: Boolean(dashboard.id), staleTime: 10000 })) });
+  const boardIssuesQueries = useQueries({
+    queries: selectedDashboardsForBoard.map((dashboard) => {
+      const isIssueMetricList = dashboard.chartType === "IssueMetric" && dashboard.issueMetricDisplayMode === "List";
+      const range = rangesByDashboard[dashboard.id];
+      return {
+        queryKey: [
+          "dashboardBoardIssues",
+          dashboard.id,
+          issueListModeByDashboard[dashboard.id] || "configured",
+          issueListLabelByDashboard[dashboard.id] || "",
+          range?.from,
+          range?.to,
+          dashboard.issueMetricKey || "",
+          dashboard.issueMetricDisplayMode || "",
+        ],
+        queryFn: () => gitInsightApi.getDashboardIssues(
+          dashboard.id,
+          issueListModeByDashboard[dashboard.id] || "configured",
+          issueListLabelByDashboard[dashboard.id] || undefined,
+          0,
+          12,
+          isIssueMetricList ? range?.from : undefined,
+          isIssueMetricList ? range?.to : undefined,
+          isIssueMetricList ? dashboard.issueMetricKey : undefined,
+        ),
+        enabled: Boolean(dashboard.id) && (dashboard.chartType === "Issues" || isIssueMetricList),
+        staleTime: 10000,
+      };
+    }),
+  });
 
   const startCreateDashboard = () => {
     setMode("create");
@@ -347,6 +455,8 @@ const Dashboards = () => {
     setSelectedLabelIds([]);
     setLabelFilter("");
     setShowContributors(true);
+    setIssueMetricKey("BugTotal");
+    setIssueMetricDisplayMode("DailyChart");
     setSelectedRepositoryIds(getInitialSelection(createRepos));
     setSelectedProjectIds(getInitialSelection(createProjects));
     setRepositoryFilter("");
@@ -366,6 +476,8 @@ const Dashboards = () => {
       labelFilterMode: full.labelFilterMode || "AllIssues",
       labelIds: full.labelIds || [],
       showContributors: full.showContributors,
+      issueMetricKey: full.issueMetricKey,
+      issueMetricDisplayMode: full.issueMetricDisplayMode,
       repositoryIds: full.repositoryIds,
       projectIds: full.projectIds,
     });
@@ -393,6 +505,14 @@ const Dashboards = () => {
     }
 
     await deleteSubDashboard.mutateAsync(activeSubDashboard.id);
+    clearSubDashboardPersistence(activeSubDashboard.id);
+    if (typeof window !== "undefined" && window.localStorage.getItem(LAST_SUBDASHBOARD_KEY) === activeSubDashboard.id) {
+      if (fallbackSubDashboard && fallbackSubDashboard.id !== activeSubDashboard.id) {
+        window.localStorage.setItem(LAST_SUBDASHBOARD_KEY, fallbackSubDashboard.id);
+      } else {
+        window.localStorage.removeItem(LAST_SUBDASHBOARD_KEY);
+      }
+    }
     setIsDeleteWorkspaceOpen(false);
     if (fallbackSubDashboard && fallbackSubDashboard.id !== activeSubDashboard.id) {
       navigate(`/dashboards/${fallbackSubDashboard.id}`, { replace: true });
@@ -403,25 +523,28 @@ const Dashboards = () => {
 
   const handleDashboardTypeChange = (value: string) => {
     setDashboardType(value);
-    if (value === "Metrics" && chartType !== "IssueMatrix") {
-      setChartType("IssueMatrix");
+    if (value === "Metrics" && chartType !== "IssueMetric") {
+      setChartType("IssueMetric");
+      setIssueType("All");
+      setShowContributors(false);
     }
   };
 
   const handleChartTypeChange = (value: string) => {
     setChartType(value);
-    if (value === "IssueMatrix") {
+    if (value === "IssueMetric") {
       setDashboardType("Metrics");
       setIssueType("All");
+      setShowContributors(false);
     }
   };
 
   const toggleSelection = (current: string[], id: string, setter: (next: string[]) => void) => setter(current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
-  const updateTileLayout = (dashboardId: string, updater: (tile: TileLayout) => Partial<TileLayout>) => setLayoutByDashboard((current) => ({ ...current, [dashboardId]: clampTileLayout(updater(current[dashboardId] || { w: 6, h: 4 })) }));
+  const updateTileLayout = (dashboardId: string, updater: (tile: TileLayout) => Partial<TileLayout>) => setLayoutByDashboard((current) => ({ ...current, [dashboardId]: clampTileLayout(updater(current[dashboardId] || { w: 3, h: 4 })) }));
   const boardRowHeight = boardDensity === "compact" ? 118 : boardDensity === "spacious" ? 176 : 146;
   const packedBoardLayouts = useMemo(() => packDashboardLayouts(selectedDashboardsForBoard.map((dashboard) => dashboard.id), layoutByDashboard), [layoutByDashboard, selectedDashboardsForBoard]);
   const boardGridLayout = useMemo<Layout[]>(() => selectedDashboardsForBoard.map((dashboard) => {
-    const tile = packedBoardLayouts[dashboard.id] || { x: 0, y: 0, w: 6, h: 4 };
+    const tile = packedBoardLayouts[dashboard.id] || { x: 0, y: 0, w: 3, h: 4 };
     return { i: dashboard.id, x: tile.x, y: tile.y, w: tile.w, h: tile.h };
   }), [packedBoardLayouts, selectedDashboardsForBoard]);
   const handleBoardDragStop = (nextLayout: Layout[]) => {
@@ -467,6 +590,23 @@ const Dashboards = () => {
                   <Plus className="h-3.5 w-3.5" />
                   New Dashboard
                 </Button>
+                {!activeSubDashboard?.isSystemDefault && (
+                  <>
+                    <Button size="sm" variant="outline" className="gap-1.5 bg-background/75" onClick={() => setIsRenameWorkspaceOpen(true)}>
+                      <Pencil className="h-3.5 w-3.5" />
+                      Rename SubDashboard
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      className="gap-1.5 border-destructive/35 bg-background/75 text-destructive hover:border-destructive/55 hover:bg-destructive/10 hover:text-destructive"
+                      onClick={() => setIsDeleteWorkspaceOpen(true)}
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Delete Workspace
+                    </Button>
+                  </>
+                )}
                 <Button size="sm" variant="outline" className="gap-1.5 bg-background/75" disabled={!selectedDashboardId || createDashboard.isPending} onClick={handleDuplicateDashboard}>
                   <Copy className="h-3.5 w-3.5" />
                   Duplicate
@@ -528,6 +668,8 @@ const Dashboards = () => {
               <OptionGroup label="Chart type" value={chartType} options={chartTypeOptions} onChange={handleChartTypeChange} cols="md:grid-cols-3" />
               {visibleControls.issueType && <OptionGroup label="Issue type" value={issueType} options={issueTypeOptions} onChange={setIssueType} cols="md:grid-cols-3" />}
               {visibleControls.labelFilterMode && <OptionGroup label="Label behavior" value={labelFilterMode} options={labelFilterModeOptions} onChange={(value) => setLabelFilterMode(value as LabelFilterMode)} />}
+              {chartType === "IssueMetric" && <OptionGroup label="Metric" value={issueMetricKey} options={issueMetricKeyOptions} onChange={setIssueMetricKey} cols="md:grid-cols-3" />}
+              {chartType === "IssueMetric" && <OptionGroup label="Display mode" value={issueMetricDisplayMode} options={issueMetricDisplayModeOptions} onChange={setIssueMetricDisplayMode} />}
               {visibleControls.contributors && <label className="flex items-start gap-3 rounded-2xl border border-border bg-card px-3 py-3"><input type="checkbox" checked={showContributors} onChange={(event) => setShowContributors(event.target.checked)} className="mt-1" /><div><div className="text-sm font-semibold text-foreground">Show contributors</div><div className="mt-1 text-xs text-muted-foreground">Keep contributor stats for issue-driven charts. Commit charts ignore this toggle.</div></div></label>}
               <div className="grid gap-3 xl:grid-cols-2">
                 <div className="rounded-2xl border border-border bg-card p-3.5">
@@ -547,7 +689,7 @@ const Dashboards = () => {
             </div>
             <DialogFooter>
               <Button size="sm" variant="outline" onClick={() => setMode(null)}>Cancel</Button>
-              <Button size="sm" disabled={!isFormValid || createDashboard.isPending || updateDashboard.isPending} onClick={async () => { const payload = { subDashboardId: activeSubDashboard?.id, name: name.trim(), description: description.trim() || undefined, dashboardType, chartType, issueType: visibleControls.issueType ? issueType : "All", labelFilterMode: visibleControls.labelFilterMode ? labelFilterMode : "AllIssues", labelIds: visibleControls.labels ? selectedLabelIds : [], showContributors: visibleControls.contributors ? showContributors : false, repositoryIds: selectedRepositoryIds, projectIds: selectedProjectIds }; if (mode === "create") { const created = await createDashboard.mutateAsync(payload); setSelectedDashboardIds((current) => dedupeIds([...current, created.id])); setSelectedDashboardId(created.id); } else if (selectedDashboardId) await updateDashboard.mutateAsync({ dashboardId: selectedDashboardId, ...payload }); setMode(null); }}>{mode === "create" ? "Create Dashboard" : "Save Changes"}</Button>
+              <Button size="sm" disabled={!isFormValid || createDashboard.isPending || updateDashboard.isPending} onClick={async () => { const payload = { subDashboardId: activeSubDashboard?.id, name: name.trim(), description: description.trim() || undefined, dashboardType, chartType, issueType: visibleControls.issueType ? issueType : "All", labelFilterMode: visibleControls.labelFilterMode ? labelFilterMode : "AllIssues", labelIds: visibleControls.labels ? selectedLabelIds : [], showContributors: visibleControls.contributors ? showContributors : false, issueMetricKey: chartType === "IssueMetric" ? issueMetricKey : undefined, issueMetricDisplayMode: chartType === "IssueMetric" ? issueMetricDisplayMode : undefined, repositoryIds: selectedRepositoryIds, projectIds: selectedProjectIds }; if (mode === "create") { const created = await createDashboard.mutateAsync(payload); setSelectedDashboardIds((current) => dedupeIds([...current, created.id])); setSelectedDashboardId(created.id); } else if (selectedDashboardId) await updateDashboard.mutateAsync({ dashboardId: selectedDashboardId, ...payload }); setMode(null); }}>{mode === "create" ? "Create Dashboard" : "Save Changes"}</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -576,7 +718,7 @@ const Dashboards = () => {
             <DialogHeader>
               <DialogTitle>Delete SubDashboard</DialogTitle>
               <DialogDescription>
-                This will permanently delete <strong>{activeSubDashboard?.name}</strong> and its {dashboards.length} dashboard{dashboards.length === 1 ? "" : "s"}.
+                This will permanently delete <strong>{activeSubDashboard?.name}</strong> and its {dashboards.length} dashboard{dashboards.length === 1 ? "" : "s"}. Every contained chart will be removed and this action cannot be undone.
               </DialogDescription>
             </DialogHeader>
             <DialogFooter>
@@ -605,34 +747,70 @@ const Dashboards = () => {
             const detail = boardDashboardDetailsQueries[index]?.data;
             const issueList = boardIssuesQueries[index]?.data;
             const issuesLoading = boardIssuesQueries[index]?.isLoading;
-            const range = rangesByDashboard[dashboard.id] || { from: defaultRange.from, to: defaultRange.to, preset: "1y" };
+            const fallbackPreset = getDefaultRangePresetForDashboard(dashboard);
+            const range = rangesByDashboard[dashboard.id] || { ...getPresetRange(fallbackPreset), preset: fallbackPreset };
             const controls = getChartOption(dashboard.chartType || "Bar").controls;
             const type = (dashboard.chartType || "Bar").toLowerCase();
-            const isIssueMatrix = type === "issuematrix";
+            const isIssueMetric = type === "issuemetric";
+            const resolvedIssueMetricKey = detail?.issueMetricKey || dashboard.issueMetricKey || "BugTotal";
+            const resolvedIssueMetricDisplayMode = detail?.issueMetricDisplayMode || dashboard.issueMetricDisplayMode || "DailyChart";
+            const issueMetricOption = getIssueMetricKeyOption(resolvedIssueMetricKey);
+            const isIssueMetricList = isIssueMetric && resolvedIssueMetricDisplayMode === "List";
+            const showIssueListPanel = controls.issueList || isIssueMetricList;
             const issueTypeOption = getIssueTypeOption(dashboard.issueType);
-            const quantityCount = metrics ? dashboard.issueType.toLowerCase() === "pullrequest" ? metrics.issueCounts.pullRequests : metrics.issueCounts.total : 0;
             const commitProgress = metrics?.commitProgress || [];
             const issueTimeSeriesSummary = buildIssueTimeSeriesSummary(metrics?.velocity || []);
             const linesAddedProgress = buildLinesAddedSeries(commitProgress);
+            const issueMetricSeries = metrics?.issueMetricSeries || [];
+            const issueMetricSummaryValue = resolvedIssueMetricKey.endsWith("Total")
+              ? issueMetricSeries[issueMetricSeries.length - 1]?.count ?? 0
+              : issueMetricSeries.reduce((sum, point) => sum + point.count, 0);
+            const quantityCount = metrics
+              ? dashboard.dashboardType.toLowerCase() === "quantity" && isIssueMetric
+                ? getIssueMetricQuantityValue(resolvedIssueMetricKey as IssueMetricKey, issueMetricSeries)
+                : dashboard.issueType.toLowerCase() === "pullrequest"
+                  ? metrics.issueCounts.pullRequests
+                  : metrics.issueCounts.total
+              : 0;
             const breakdown = !metrics ? [] : dashboard.issueType.toLowerCase() === "pullrequest" ? [{ name: "Pull Requests", value: metrics.issueCounts.pullRequests, fill: "#8b5cf6" }] : dashboard.labelFilterMode === "AllLabels" && metrics.labelBreakdown.length > 0 ? metrics.labelBreakdown.slice(0, 8).map((item, i) => ({ name: item.name, value: item.count, fill: PIE[i % PIE.length] })) : [{ name: "Open", value: metrics.issueCounts.open, fill: "#14b8a6" }, { name: "Closed", value: metrics.issueCounts.closed, fill: "#3b82f6" }].filter((item) => item.value > 0);
             const contributors = (metrics?.contributors || []).slice(0, 5).map((item) => ({ name: item.login, total: item.totalIssues }));
-            const chartTitle = buildDashboardTitle(dashboard.name, dashboard.chartType, issueList?.total);
+            const chartTitle = buildDashboardTitle(dashboard.name, isIssueMetricList ? "Issues" : dashboard.chartType, issueList?.total);
             const issueListScroll = getIssueListScrollClasses();
             const isIssueTimeSeries = isIssueTimeSeriesChart(dashboard.chartType || "Bar");
-            const statItems = controls.issueList
+            const showHeroSummary = shouldShowDashboardHeroSummary(
+              dashboard.name,
+              dashboard.dashboardType,
+              dashboard.chartType || "Bar",
+            );
+            const heroSummary = showHeroSummary
+              ? buildDashboardHeroSummary({
+                  dashboardName: dashboard.name,
+                  dashboardType: dashboard.dashboardType,
+                  chartType: dashboard.chartType || "Bar",
+                  issueType: dashboard.issueType,
+                  issueCounts: metrics?.issueCounts,
+                  velocity: metrics?.velocity,
+                  issueMetricKey: resolvedIssueMetricKey as IssueMetricKey,
+                  issueMetricSeries,
+                  issueListTotal: issueList?.total,
+                  commitProgress,
+                })
+              : null;
+            const heroTone = heroSummary ? getSummaryToneClasses(heroSummary.tone) : null;
+            const statItems = isIssueMetric
+              ? buildDashboardStatItems([
+                  { label: "Repositories", value: metrics?.repositoryCount ?? 0 },
+                  { label: "Projects", value: metrics?.projectCount ?? 0 },
+                  { label: isIssueMetricList ? "Matching Issues" : resolvedIssueMetricKey.endsWith("Total") ? "Count on End Date" : "Events in Range", value: isIssueMetricList ? issueList?.total ?? 0 : issueMetricSummaryValue },
+                  { label: "Metric", value: issueMetricOption.label },
+                ])
+              : controls.issueList
               ? buildDashboardStatItems([
                   { label: "Repositories", value: metrics?.repositoryCount ?? 0 },
                   { label: "Projects", value: metrics?.projectCount ?? 0 },
                   { label: "Matching Issues", value: issueList?.total ?? metrics?.issueCounts.total ?? 0 },
                   { label: "Selection", value: issueTypeOption.label },
                 ])
-              : isIssueMatrix
-                ? buildDashboardStatItems([
-                    { label: "Repositories", value: metrics?.repositoryCount ?? 0 },
-                    { label: "Projects", value: metrics?.projectCount ?? 0 },
-                    { label: "Windows", value: metrics?.issueMatrix?.length ?? 3 },
-                    { label: "Comparison", value: "Bugs vs Tasks" },
-                  ])
               : isIssueTimeSeries
                 ? buildDashboardStatItems([
                     { label: "Repositories", value: metrics?.repositoryCount ?? 0 },
@@ -647,59 +825,356 @@ const Dashboards = () => {
                   { label: type === "commitsprogress" ? "Commits" : type === "linesaddedprogress" ? "Lines Added" : "Selection", value: type === "commitsprogress" ? commitProgress.reduce((sum, point) => sum + point.commits, 0) : type === "linesaddedprogress" ? commitProgress.reduce((sum, point) => sum + point.linesAdded, 0) : issueTypeOption.label },
                 ]);
             const labelOptions = labels.filter((label) => !detail?.labelIds?.length || detail.labelIds.includes(label.id));
+            const draftRange = draftRangesByDashboard[dashboard.id] || { from: range.from, to: range.to };
+            const closeDashboardMenu = () => {
+              setOpenDashboardMenuId((current) => (current === dashboard.id ? null : current));
+            };
+            const setDashboardMenuOpen = (open: boolean) => {
+              if (open) {
+                setDraftRangesByDashboard((current) => ({
+                  ...current,
+                  [dashboard.id]: { from: range.from, to: range.to },
+                }));
+                setOpenDashboardMenuId(dashboard.id);
+                return;
+              }
+
+              closeDashboardMenu();
+            };
+            const updateDashboardDetails = async (overrides: {
+              chartType?: string;
+              dashboardType?: string;
+              issueType?: string;
+              labelFilterMode?: string;
+              labelIds?: string[];
+              showContributors?: boolean;
+              issueMetricKey?: string;
+              issueMetricDisplayMode?: string;
+            }) => {
+              if (!detail) {
+                return;
+              }
+
+              await updateDashboard.mutateAsync({
+                dashboardId: dashboard.id,
+                subDashboardId: detail.subDashboardId,
+                name: detail.name,
+                description: detail.description || undefined,
+                dashboardType: overrides.dashboardType ?? detail.dashboardType,
+                chartType: overrides.chartType ?? detail.chartType,
+                issueType: overrides.issueType ?? detail.issueType,
+                labelFilterMode: overrides.labelFilterMode ?? detail.labelFilterMode,
+                labelIds: overrides.labelIds ?? (detail.labelIds || []),
+                showContributors: overrides.showContributors ?? detail.showContributors,
+                issueMetricKey: overrides.issueMetricKey ?? detail.issueMetricKey,
+                issueMetricDisplayMode: overrides.issueMetricDisplayMode ?? detail.issueMetricDisplayMode,
+                repositoryIds: detail.repositoryIds,
+                projectIds: detail.projectIds,
+              });
+
+              closeDashboardMenu();
+            };
+            const applyRangePreset = (nextPreset: RangePreset) => {
+              if (nextPreset === "custom") {
+                setDraftRangesByDashboard((current) => ({
+                  ...current,
+                  [dashboard.id]: { from: range.from, to: range.to },
+                }));
+                setRangesByDashboard((current) => ({
+                  ...current,
+                  [dashboard.id]: { ...range, preset: "custom" },
+                }));
+                return;
+              }
+
+              setRangesByDashboard((current) => ({
+                ...current,
+                [dashboard.id]: { ...getPresetRange(nextPreset), preset: nextPreset },
+              }));
+              closeDashboardMenu();
+            };
+            const applyDraftRange = () => {
+              setRangesByDashboard((current) => ({
+                ...current,
+                [dashboard.id]: {
+                  from: draftRange.from,
+                  to: draftRange.to,
+                  preset: "custom",
+                },
+              }));
+              closeDashboardMenu();
+            };
+            const sizeActions = [
+              { label: "W-", title: "Reduce width", action: () => updateTileLayout(dashboard.id, (current) => ({ ...current, w: current.w - 1 })) },
+              { label: "W+", title: "Increase width", action: () => updateTileLayout(dashboard.id, (current) => ({ ...current, w: current.w + 1 })) },
+              { label: "H-", title: "Reduce height", action: () => updateTileLayout(dashboard.id, (current) => ({ ...current, h: current.h - 1 })) },
+              { label: "H+", title: "Increase height", action: () => updateTileLayout(dashboard.id, (current) => ({ ...current, h: current.h + 1 })) },
+            ];
             return (
-              <section key={dashboard.id} className={cn("glass-panel flex h-full min-h-0 flex-col overflow-hidden rounded-[28px] border border-border/70 p-4 shadow-sm transition-all", selectedDashboardId === dashboard.id && "ring-2 ring-primary/60 shadow-[0_0_0_1px_hsl(var(--primary)/0.25)]")} onClick={() => setSelectedDashboardId(dashboard.id)}>
-                <div className="dashboard-drag-handle flex cursor-grab flex-wrap items-start justify-between gap-3 active:cursor-grabbing">
+              <section key={dashboard.id} className={cn("glass-panel flex h-full min-h-0 flex-col overflow-hidden rounded-[24px] border border-border/70 p-3 shadow-sm transition-all", selectedDashboardId === dashboard.id && "ring-2 ring-primary/60 shadow-[0_0_0_1px_hsl(var(--primary)/0.25)]")} onClick={() => setSelectedDashboardId(dashboard.id)}>
+                <div className="dashboard-drag-handle flex cursor-grab items-start justify-between gap-3 active:cursor-grabbing">
                   <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border/70 bg-background/60 text-muted-foreground">
+                    <div className="flex items-center gap-2">
+                      <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-border/70 bg-background/60 text-muted-foreground">
                         <GripVertical className="h-3.5 w-3.5" />
                       </span>
-                      <h3 className="truncate text-lg font-semibold text-foreground">{chartTitle}</h3>
-                      <Badge variant="outline" className="rounded-full px-2.5 py-0.5 text-[11px]">{getChartOption(dashboard.chartType).label}</Badge>
-                      {isIssueMatrix && <Badge variant="secondary" className="rounded-full px-2.5 py-0.5 text-[11px]">Bugs vs Tasks</Badge>}
-                      {controls.issueType && <Badge variant="secondary" className="rounded-full px-2.5 py-0.5 text-[11px]">{issueTypeOption.label}</Badge>}
+                      <h3 className="truncate text-base font-semibold text-foreground">{chartTitle}</h3>
                     </div>
-                    {dashboard.description && <p className="mt-2 line-clamp-2 text-sm leading-6 text-muted-foreground">{dashboard.description}</p>}
+                    {dashboard.description && <p className="mt-1.5 line-clamp-2 text-xs leading-5 text-muted-foreground">{dashboard.description}</p>}
                   </div>
-                  <div className="flex flex-wrap items-center justify-end gap-1.5">
-                    {[{ icon: Minimize2, title: "Reduce width", action: () => updateTileLayout(dashboard.id, (current) => ({ ...current, w: current.w - 1 })), label: "W-" }, { icon: Maximize2, title: "Increase width", action: () => updateTileLayout(dashboard.id, (current) => ({ ...current, w: current.w + 1 })), label: "W+" }, { icon: null, title: "Reduce height", action: () => updateTileLayout(dashboard.id, (current) => ({ ...current, h: current.h - 1 })), label: "H-" }, { icon: null, title: "Increase height", action: () => updateTileLayout(dashboard.id, (current) => ({ ...current, h: current.h + 1 })), label: "H+" }].map((item, idx) => <Tooltip key={idx}><TooltipTrigger asChild><button type="button" className={cn("inline-flex items-center justify-center rounded-full border border-border/70 bg-background/70 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground", item.icon ? "h-8 w-8" : "h-8 min-w-[2.35rem] px-2 text-[11px] font-semibold tracking-[0.12em]")} onClick={(event) => { event.stopPropagation(); item.action(); }}>{item.icon ? <item.icon className="h-3.5 w-3.5" /> : item.label}</button></TooltipTrigger><TooltipContent>{item.title}</TooltipContent></Tooltip>)}
-                  </div>
+                  <DropdownMenu open={openDashboardMenuId === dashboard.id} onOpenChange={setDashboardMenuOpen}>
+                    <DropdownMenuTrigger asChild>
+                      <button
+                        type="button"
+                        aria-label={`Open ${dashboard.name} settings`}
+                        data-dashboard-menu
+                        onClick={(event) => {
+                          event.stopPropagation();
+                          setDashboardMenuOpen(true);
+                        }}
+                        className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-border/70 bg-background/70 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                      >
+                        <MoreHorizontal className="h-4 w-4" />
+                      </button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" sideOffset={10} className="w-[292px] max-h-[72vh] overflow-hidden rounded-[18px] border-border/70 bg-card/95 p-2.5 shadow-2xl backdrop-blur">
+                      <div className="max-h-[calc(72vh-1.25rem)] space-y-2.5 overflow-y-auto pr-1" onClick={(event) => event.stopPropagation()}>
+                        <div className="space-y-1">
+                          <DropdownMenuLabel className="px-0 py-0 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Display</DropdownMenuLabel>
+                          <label className="space-y-0.5">
+                            <span className="text-[11px] font-medium text-muted-foreground">Chart type</span>
+                            <select
+                              aria-label={`Chart type for ${dashboard.name}`}
+                              value={dashboard.chartType || "Bar"}
+                              disabled={!detail || updateDashboard.isPending}
+                              onChange={async (event) => {
+                                if (!detail) return;
+                                const nextChartType = event.target.value;
+                                await updateDashboardDetails({
+                                  chartType: nextChartType,
+                                  issueType: nextChartType === "IssueMetric" ? "All" : detail.issueType,
+                                  showContributors: nextChartType === "IssueMetric" ? false : detail.showContributors,
+                                  issueMetricKey: nextChartType === "IssueMetric" ? (detail.issueMetricKey || "BugTotal") : undefined,
+                                  issueMetricDisplayMode: nextChartType === "IssueMetric" ? (detail.issueMetricDisplayMode || "DailyChart") : undefined,
+                                });
+                              }}
+                              className={compactMenuControlClassName}
+                            >
+                              {chartTypeOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                            </select>
+                          </label>
+                          {isIssueMetric && detail && (
+                            <>
+                              <label className="space-y-0.5">
+                                <span className="text-[11px] font-medium text-muted-foreground">Issue metric</span>
+                                <select
+                                  aria-label={`Issue metric for ${dashboard.name}`}
+                                  value={resolvedIssueMetricKey}
+                                  disabled={updateDashboard.isPending}
+                                  onChange={async (event) => {
+                                    await updateDashboardDetails({
+                                      chartType: "IssueMetric",
+                                      issueType: "All",
+                                      showContributors: false,
+                                      issueMetricKey: event.target.value,
+                                      issueMetricDisplayMode: resolvedIssueMetricDisplayMode,
+                                    });
+                                  }}
+                                  className={compactMenuControlClassName}
+                                >
+                                  {issueMetricKeyOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                                </select>
+                              </label>
+                              <label className="space-y-0.5">
+                                <span className="text-[11px] font-medium text-muted-foreground">Display mode</span>
+                                <select
+                                  aria-label={`Display mode for ${dashboard.name}`}
+                                  value={resolvedIssueMetricDisplayMode}
+                                  disabled={updateDashboard.isPending}
+                                  onChange={async (event) => {
+                                    await updateDashboardDetails({
+                                      chartType: "IssueMetric",
+                                      issueType: "All",
+                                      showContributors: false,
+                                      issueMetricKey: resolvedIssueMetricKey,
+                                      issueMetricDisplayMode: event.target.value,
+                                    });
+                                  }}
+                                  className={compactMenuControlClassName}
+                                >
+                                  {issueMetricDisplayModeOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                                </select>
+                              </label>
+                            </>
+                          )}
+                        </div>
+                        {controls.issueList && (
+                          <>
+                            <DropdownMenuSeparator />
+                            <div className="space-y-1">
+                              <DropdownMenuLabel className="px-0 py-0 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Issue list</DropdownMenuLabel>
+                              <label className="space-y-0.5">
+                                <span className="text-[11px] font-medium text-muted-foreground">List mode</span>
+                                <select
+                                  aria-label={`Issue list mode for ${dashboard.name}`}
+                                  value={issueListModeByDashboard[dashboard.id] || "configured"}
+                                  onChange={(event) => {
+                                    setIssueListModeByDashboard((current) => ({ ...current, [dashboard.id]: event.target.value as IssueListMode }));
+                                    closeDashboardMenu();
+                                  }}
+                                  className={compactMenuControlClassName}
+                                >
+                                  <option value="configured">Dashboard labels</option>
+                                  <option value="all">All filtered issues</option>
+                                </select>
+                              </label>
+                              <label className="space-y-0.5">
+                                <span className="text-[11px] font-medium text-muted-foreground">Label filter</span>
+                                <select
+                                  aria-label={`Issue list label for ${dashboard.name}`}
+                                  value={issueListLabelByDashboard[dashboard.id] || ""}
+                                  onChange={(event) => {
+                                    setIssueListLabelByDashboard((current) => ({ ...current, [dashboard.id]: event.target.value }));
+                                    closeDashboardMenu();
+                                  }}
+                                  className={compactMenuControlClassName}
+                                >
+                                  <option value="">All labels</option>
+                                  {labelOptions.map((label) => <option key={label.id} value={label.id}>{label.name}</option>)}
+                                </select>
+                              </label>
+                            </div>
+                          </>
+                        )}
+                        {controls.range && (
+                          <>
+                            <DropdownMenuSeparator />
+                            <div className="space-y-1">
+                              <DropdownMenuLabel className="px-0 py-0 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Date range</DropdownMenuLabel>
+                              <label className="space-y-0.5">
+                                <span className="text-[11px] font-medium text-muted-foreground">Range preset</span>
+                                <select
+                                  aria-label={`Range preset for ${dashboard.name}`}
+                                  value={range.preset}
+                                  onChange={(event) => applyRangePreset(event.target.value as RangePreset)}
+                                  className={compactMenuControlClassName}
+                                >
+                                  <option value="last_month">Last Month</option>
+                                  <option value="last_2_months">Last 2 Months</option>
+                                  <option value="last_6_weeks">Last 6 Weeks</option>
+                                  <option value="last_4_weeks">Last 4 Weeks</option>
+                                  <option value="last_2_weeks">Last 2 Weeks</option>
+                                  <option value="custom">Custom</option>
+                                </select>
+                              </label>
+                              <div className="grid grid-cols-2 gap-1.5">
+                                <label className="space-y-0.5">
+                                  <span className="text-[11px] font-medium text-muted-foreground">From</span>
+                                  <input
+                                    aria-label={`Range from for ${dashboard.name}`}
+                                    type="date"
+                                    value={draftRange.from}
+                                    onChange={(event) => setDraftRangesByDashboard((current) => ({
+                                      ...current,
+                                      [dashboard.id]: { ...draftRange, from: event.target.value },
+                                    }))}
+                                    className={compactMenuControlClassName}
+                                  />
+                                </label>
+                                <label className="space-y-0.5">
+                                  <span className="text-[11px] font-medium text-muted-foreground">To</span>
+                                  <input
+                                    aria-label={`Range to for ${dashboard.name}`}
+                                    type="date"
+                                    value={draftRange.to}
+                                    onChange={(event) => setDraftRangesByDashboard((current) => ({
+                                      ...current,
+                                      [dashboard.id]: { ...draftRange, to: event.target.value },
+                                    }))}
+                                    className={compactMenuControlClassName}
+                                  />
+                                </label>
+                              </div>
+                              <button type="button" onClick={applyDraftRange} className={cn(compactMenuActionClassName, "w-full text-center")}>Apply custom range</button>
+                            </div>
+                          </>
+                        )}
+                        <DropdownMenuSeparator />
+                        <div className="space-y-1">
+                          <DropdownMenuLabel className="px-0 py-0 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Tile details</DropdownMenuLabel>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            {statItems.map((item) => (
+                              <div key={item.label} className="rounded-lg border border-border/70 bg-background/60 px-2.5 py-1.5">
+                                <div className="text-[10px] uppercase tracking-[0.16em] text-muted-foreground">{item.label}</div>
+                                <div className="mt-0.5 text-sm font-semibold text-foreground">{item.value}</div>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                        <DropdownMenuSeparator />
+                        <div className="space-y-1">
+                          <DropdownMenuLabel className="px-0 py-0 text-[10px] uppercase tracking-[0.18em] text-muted-foreground">Tile size</DropdownMenuLabel>
+                          <div className="grid grid-cols-2 gap-1.5">
+                            {sizeActions.map((item) => (
+                              <button
+                                key={item.label}
+                                type="button"
+                                onClick={() => {
+                                  item.action();
+                                  closeDashboardMenu();
+                                }}
+                                className={compactMenuActionClassName}
+                              >
+                                <span className="block text-[11px] uppercase tracking-[0.16em] text-muted-foreground">{item.label}</span>
+                                <span className="mt-0.5 block leading-4">{item.title}</span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 </div>
-                <div className="mt-4 flex flex-wrap items-center gap-2 rounded-2xl border border-border/60 bg-background/55 px-3 py-2">
-                  <select value={dashboard.chartType || "Bar"} disabled={!detail || updateDashboard.isPending} onChange={async (event) => { event.stopPropagation(); if (!detail) return; const nextChartType = event.target.value; await updateDashboard.mutateAsync({ dashboardId: dashboard.id, subDashboardId: detail.subDashboardId, name: detail.name, description: detail.description || undefined, dashboardType: nextChartType === "IssueMatrix" ? "Metrics" : detail.dashboardType, chartType: nextChartType, issueType: nextChartType === "IssueMatrix" ? "All" : detail.issueType, labelFilterMode: detail.labelFilterMode, labelIds: detail.labelIds || [], showContributors: nextChartType === "IssueMatrix" ? false : detail.showContributors, repositoryIds: detail.repositoryIds, projectIds: detail.projectIds }); }} className="rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground">{chartTypeOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}</select>
-                  {controls.issueList && <>
-                    <select value={issueListModeByDashboard[dashboard.id] || "configured"} onChange={(event) => setIssueListModeByDashboard((current) => ({ ...current, [dashboard.id]: event.target.value as IssueListMode }))} className="rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground"><option value="configured">Dashboard labels</option><option value="all">All filtered issues</option></select>
-                    <select value={issueListLabelByDashboard[dashboard.id] || ""} onChange={(event) => setIssueListLabelByDashboard((current) => ({ ...current, [dashboard.id]: event.target.value }))} className="rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground"><option value="">All labels</option>{labelOptions.map((label) => <option key={label.id} value={label.id}>{label.name}</option>)}</select>
-                  </>}
-                  {controls.range && <>
-                    <select value={range.preset} onChange={(event) => { const next = event.target.value as RangePreset; if (next === "custom") setRangesByDashboard((current) => ({ ...current, [dashboard.id]: { ...range, preset: "custom" } })); else setRangesByDashboard((current) => ({ ...current, [dashboard.id]: { ...getPresetRange(next), preset: next } })); }} className="rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground"><option value="all">All time</option><option value="1y">1 year</option><option value="6m">6 months</option><option value="1m">1 month</option><option value="custom">Custom</option></select>
-                    <input type="date" value={range.from} onChange={(event) => setRangesByDashboard((current) => ({ ...current, [dashboard.id]: { ...range, from: event.target.value, preset: "custom" } }))} className="rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground" />
-                    <input type="date" value={range.to} onChange={(event) => setRangesByDashboard((current) => ({ ...current, [dashboard.id]: { ...range, to: event.target.value, preset: "custom" } }))} className="rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground" />
-                  </>}
-                </div>
-                <div className="mt-4 flex flex-wrap gap-2">
-                  {statItems.map((item) => (
-                    <div key={item.label} className="inline-flex items-center gap-1.5 rounded-full border border-border/70 bg-background/70 px-2.5 py-1">
-                      <span className="text-[9px] uppercase tracking-[0.14em] text-muted-foreground">{item.label}</span>
-                      <span className="text-[12px] font-semibold text-foreground">{item.value}</span>
+                {heroSummary && heroTone && (
+                  <div className={cn("mt-3 rounded-[22px] border px-3.5 py-3.5", heroTone.panel)}>
+                    <div className="flex flex-col gap-3 xl:flex-row xl:items-end xl:justify-between">
+                      <div>
+                        <div className={cn("text-[10px] font-medium uppercase tracking-[0.2em]", heroTone.eyebrow)}>{heroSummary.eyebrow}</div>
+                        <div className="mt-2 flex flex-wrap items-end gap-3">
+                          <div className="text-4xl font-semibold tracking-tight text-foreground">{heroSummary.primaryValue}</div>
+                          <div className="pb-1 text-sm font-medium text-muted-foreground">{heroSummary.primaryLabel}</div>
+                        </div>
+                      </div>
+                      <div className="space-y-1 xl:text-right">
+                        <div className="text-sm font-semibold text-foreground">{heroSummary.change}</div>
+                        <div className={cn("text-sm font-medium", heroTone.status)}>{heroSummary.status}</div>
+                      </div>
                     </div>
-                  ))}
-                </div>
-                {metricsLoading && <div className="mt-4 text-sm text-muted-foreground">Loading metrics...</div>}
-                {metrics && (dashboard.dashboardType.toLowerCase() === "quantity" ? <div className="mt-4 flex min-h-0 flex-1 items-center justify-center rounded-[24px] border border-border/70 bg-gradient-to-br from-primary/[0.08] via-card to-chart-2/10 p-6 text-center"><div><div className="text-sm font-medium text-muted-foreground">{dashboard.issueType === "PullRequest" ? "Pull Request Count" : `${issueTypeOption.label} Count`}</div><div className="mt-3 text-7xl font-semibold tracking-tight text-foreground">{quantityCount}</div></div></div> : isIssueMatrix ? <div className="mt-4 grid min-h-0 flex-1 gap-3 md:grid-cols-3">{metrics.issueMatrix.map((period) => <div key={period.periodKey} className="flex min-h-0 flex-col rounded-[24px] border border-border/70 bg-gradient-to-br from-background via-card to-accent/20 p-4"><div className="flex items-start justify-between gap-3"><div><div className="text-xs font-medium uppercase tracking-[0.18em] text-muted-foreground">{period.periodLabel}</div><div className="mt-2 text-sm text-muted-foreground">Opened and closed during this window</div></div><div className="rounded-full border border-border/70 bg-background/70 px-2.5 py-1 text-[11px] font-medium text-muted-foreground">{period.openTotal + period.closedTotal} events</div></div><div className="mt-4 grid gap-3 xl:grid-cols-2"><div className="rounded-[22px] border border-border/60 bg-background/60 p-3"><div className="text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">Bugs</div><div className="mt-3 grid grid-cols-2 gap-2"><div className="rounded-2xl border border-border/60 bg-card/70 px-2.5 py-3 text-center"><div className="text-[11px] font-medium tracking-[0.08em] text-muted-foreground">Opened</div><div className="mt-1 text-2xl font-semibold text-foreground">{period.bugOpenCount}</div></div><div className="rounded-2xl border border-border/60 bg-card/70 px-2.5 py-3 text-center"><div className="text-[11px] font-medium tracking-[0.08em] text-muted-foreground">Closed</div><div className="mt-1 text-2xl font-semibold text-foreground">{period.bugClosedCount}</div></div></div></div><div className="rounded-[22px] border border-border/60 bg-background/60 p-3"><div className="text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">Tasks</div><div className="mt-3 grid grid-cols-2 gap-2"><div className="rounded-2xl border border-border/60 bg-card/70 px-2.5 py-3 text-center"><div className="text-[11px] font-medium tracking-[0.08em] text-muted-foreground">Opened</div><div className="mt-1 text-2xl font-semibold text-foreground">{period.taskOpenCount}</div></div><div className="rounded-2xl border border-border/60 bg-card/70 px-2.5 py-3 text-center"><div className="text-[11px] font-medium tracking-[0.08em] text-muted-foreground">Closed</div><div className="mt-1 text-2xl font-semibold text-foreground">{period.taskClosedCount}</div></div></div></div></div><div className="mt-4 space-y-3"><div className="rounded-[20px] border border-border/60 bg-background/55 p-3"><div className="flex items-center justify-between gap-3 text-xs"><span className="font-medium uppercase tracking-[0.14em] text-muted-foreground">Opened Split</span><span className="text-muted-foreground">Bug {formatMatrixPercent(period.bugOpenPercentage, period.openTotal)} / Task {formatMatrixPercent(period.taskOpenPercentage, period.openTotal)}</span></div><div className="mt-2 h-2.5 rounded-full border border-border/60 bg-background/70" style={{ backgroundImage: getMatrixBarStyle(period.bugOpenPercentage, period.openTotal) }} /></div><div className="rounded-[20px] border border-border/60 bg-background/55 p-3"><div className="flex items-center justify-between gap-3 text-xs"><span className="font-medium uppercase tracking-[0.14em] text-muted-foreground">Closed Split</span><span className="text-muted-foreground">Bug {formatMatrixPercent(period.bugClosedPercentage, period.closedTotal)} / Task {formatMatrixPercent(period.taskClosedPercentage, period.closedTotal)}</span></div><div className="mt-2 h-2.5 rounded-full border border-border/60 bg-background/70" style={{ backgroundImage: getMatrixBarStyle(period.bugClosedPercentage, period.closedTotal) }} /></div></div></div>)}</div> : controls.issueList ? <>
+                    <div className="mt-3 grid gap-2 sm:grid-cols-3">
+                      {heroSummary.supporting.map((item) => (
+                        <div key={item.label} className="rounded-2xl border border-border/60 bg-background/65 px-3 py-2">
+                          <div className="text-[10px] uppercase tracking-[0.16em] text-muted-foreground">{item.label}</div>
+                          <div className="mt-1 text-sm font-semibold text-foreground">{item.value}</div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+                {metricsLoading && <div className="mt-3 text-sm text-muted-foreground">Loading metrics...</div>}
+                {metrics && (dashboard.dashboardType.toLowerCase() === "quantity" ? <div className="mt-3 flex min-h-0 flex-1 items-center justify-center rounded-[22px] border border-border/70 bg-gradient-to-br from-primary/[0.08] via-card to-chart-2/10 p-4 text-center"><div><div className="text-sm font-medium text-muted-foreground">{isIssueMetric ? dashboard.name : dashboard.issueType === "PullRequest" ? "Pull Request Count" : `${issueTypeOption.label} Count`}</div><div className="mt-2 text-6xl font-semibold tracking-tight text-foreground">{quantityCount}</div></div></div> : isIssueMetric && !isIssueMetricList ? <div className="mt-3 min-h-0 flex-1 rounded-[22px] border border-border/70 bg-gradient-to-br from-background via-card to-accent/25 p-2.5"><ResponsiveContainer width="100%" height="100%"><LineChart data={issueMetricSeries}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" /><YAxis allowDecimals={false} /><RechartsTooltip /><Legend /><Line type="monotone" dataKey="count" name={issueMetricOption.label} stroke="#14b8a6" strokeWidth={2.5} dot={false} /></LineChart></ResponsiveContainer></div> : isIssueMetricList ? <>
+                </> : controls.issueList ? <>
                 </> : <>
-                  <div className="mt-4 min-h-0 flex-1 rounded-[24px] border border-border/70 bg-gradient-to-br from-background via-card to-accent/25 p-3">
+                  <div className="mt-3 min-h-0 flex-1 rounded-[22px] border border-border/70 bg-gradient-to-br from-background via-card to-accent/25 p-2.5">
                     <ResponsiveContainer width="100%" height="100%">{type === "pie" ? <PieChart><Pie data={breakdown} dataKey="value" nameKey="name" outerRadius={94}>{breakdown.map((item) => <Cell key={item.name} fill={item.fill} />)}</Pie><RechartsTooltip /><Legend /></PieChart> : type === "radar" ? <RadarChart data={breakdown}><PolarGrid /><PolarAngleAxis dataKey="name" /><PolarRadiusAxis /><Radar dataKey="value" fill="#14b8a6" fillOpacity={0.4} stroke="#14b8a6" /><RechartsTooltip /></RadarChart> : type === "contributors" ? <BarChart data={contributors}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="name" /><YAxis /><RechartsTooltip /><Bar dataKey="total" fill="#14b8a6" radius={[6, 6, 0, 0]} /></BarChart> : type === "line" ? <LineChart data={metrics.velocity}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" /><YAxis /><RechartsTooltip /><Legend /><Line type="monotone" dataKey="issuesOpened" name={issueTimeSeriesSummary.openedLabel} stroke="#14b8a6" strokeWidth={2.4} /><Line type="monotone" dataKey="issuesClosed" name={issueTimeSeriesSummary.closedLabel} stroke="#3b82f6" strokeWidth={2.4} /></LineChart> : type === "area" ? <AreaChart data={metrics.velocity}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" /><YAxis /><RechartsTooltip /><Legend /><Area type="monotone" dataKey="issuesOpened" name={issueTimeSeriesSummary.openedLabel} fill="#14b8a6" stroke="#14b8a6" fillOpacity={0.3} /><Area type="monotone" dataKey="issuesClosed" name={issueTimeSeriesSummary.closedLabel} fill="#3b82f6" stroke="#3b82f6" fillOpacity={0.25} /></AreaChart> : type === "stackedbar" ? <BarChart data={metrics.velocity}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" /><YAxis /><RechartsTooltip /><Legend /><Bar dataKey="issuesOpened" name={issueTimeSeriesSummary.openedLabel} stackId="issues" fill="#14b8a6" /><Bar dataKey="issuesClosed" name={issueTimeSeriesSummary.closedLabel} stackId="issues" fill="#3b82f6" /></BarChart> : type === "velocity" ? <BarChart data={metrics.velocity}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" /><YAxis /><RechartsTooltip /><Legend /><Bar dataKey="issuesOpened" name={issueTimeSeriesSummary.openedLabel} fill="#14b8a6" radius={[6, 6, 0, 0]} /><Bar dataKey="issuesClosed" name={issueTimeSeriesSummary.closedLabel} fill="#3b82f6" radius={[6, 6, 0, 0]} /></BarChart> : type === "commitsprogress" ? <LineChart data={commitProgress}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="date" /><YAxis /><RechartsTooltip /><Legend /><Line type="monotone" dataKey="commits" stroke="#22c55e" strokeWidth={2.5} dot={false} /></LineChart> : type === "linesaddedprogress" ? <BarChart data={linesAddedProgress}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="dateMs" type="number" scale="time" domain={["dataMin", "dataMax"]} tickFormatter={(value) => new Date(value).toLocaleDateString()} /><YAxis /><RechartsTooltip labelFormatter={(value) => new Date(value as number).toLocaleDateString()} /><Legend /><Bar dataKey="linesAdded" fill="#3b82f6" radius={[6, 6, 0, 0]} name="Lines Added" /></BarChart> : <BarChart data={breakdown}><CartesianGrid strokeDasharray="3 3" /><XAxis dataKey="name" /><YAxis /><RechartsTooltip /><Bar dataKey="value" radius={[6, 6, 0, 0]}>{breakdown.map((item) => <Cell key={item.name} fill={item.fill} />)}</Bar></BarChart>}</ResponsiveContainer>
                   </div>
-                  {controls.contributors && detail?.showContributors && contributors.length > 0 && type !== "issues" && <div className="mt-4 shrink-0 rounded-[22px] border border-border/70 bg-background/60 p-3"><div className="mb-3 flex items-center gap-2 text-xs font-medium uppercase tracking-[0.18em] text-muted-foreground"><Users className="h-3.5 w-3.5" />Top contributors</div><div className="grid gap-2 md:grid-cols-2">{contributors.map((contributor) => <div key={contributor.name} className="flex items-center justify-between rounded-2xl border border-border/60 bg-card/70 px-3 py-2"><div className="text-sm font-medium text-foreground">{contributor.name}</div><div className="text-xs font-medium text-muted-foreground">{contributor.total}</div></div>)}</div></div>}
+                  {controls.contributors && detail?.showContributors && contributors.length > 0 && type !== "issues" && !isIssueMetric && <div className="mt-3 shrink-0 rounded-[22px] border border-border/70 bg-background/60 p-3"><div className="mb-3 flex items-center gap-2 text-xs font-medium uppercase tracking-[0.18em] text-muted-foreground"><Users className="h-3.5 w-3.5" />Top contributors</div><div className="grid gap-2 md:grid-cols-2">{contributors.map((contributor) => <div key={contributor.name} className="flex items-center justify-between rounded-2xl border border-border/60 bg-card/70 px-3 py-2"><div className="text-sm font-medium text-foreground">{contributor.name}</div><div className="text-xs font-medium text-muted-foreground">{contributor.total}</div></div>)}</div></div>}
                 </>)}
-                {controls.issueList && <div className={issueListScroll.panel}><div className="flex items-center justify-between"><div className="text-xs font-medium uppercase tracking-[0.18em] text-muted-foreground">Issue list</div><div className="text-xs text-muted-foreground">{issueList?.total ?? 0} results</div></div>{issuesLoading && <div className="mt-3 text-sm text-muted-foreground">Loading issues...</div>}<div className={issueListScroll.list}>{(issueList?.items || []).map((issue) => <div key={issue.id} className="rounded-2xl border border-border/70 bg-card/75 px-3 py-3"><div className="min-w-0">{issue.url ? <a href={issue.url} target="_blank" rel="noreferrer" className="text-sm font-medium text-primary hover:underline">#{issue.number} {issue.title}</a> : <div className="text-sm font-medium text-foreground">#{issue.number} {issue.title}</div>}<div className="mt-1 text-xs text-muted-foreground">{issue.state} • {issue.authorLogin || "unknown"}</div></div><div className="mt-2 flex flex-wrap gap-1.5">{issue.labels.length > 0 ? issue.labels.map((label) => <span key={`${issue.id}-${label}`} className="rounded-full border border-border/70 px-2 py-0.5 text-[11px] text-muted-foreground">{label}</span>) : <span className="text-xs text-muted-foreground">No labels</span>}</div></div>)}{issueList && issueList.items.length === 0 && !issuesLoading && <div className="rounded-2xl border border-dashed border-border/70 px-3 py-6 text-center text-sm text-muted-foreground">No issues match the current dashboard and label filters.</div>}</div></div>}
+                {showIssueListPanel && <div className={issueListScroll.panel}><div className="flex items-center justify-between"><div className="text-xs font-medium uppercase tracking-[0.18em] text-muted-foreground">{isIssueMetricList ? issueMetricOption.label : "Issue list"}</div><div className="text-xs text-muted-foreground">{issueList?.total ?? 0} results</div></div>{issuesLoading && <div className="mt-3 text-sm text-muted-foreground">Loading issues...</div>}<div className={issueListScroll.list}>{(issueList?.items || []).map((issue) => <div key={issue.id} className="rounded-2xl border border-border/70 bg-card/75 px-3 py-3"><div className="min-w-0">{issue.url ? <a href={issue.url} target="_blank" rel="noreferrer" className="text-sm font-medium text-primary hover:underline">#{issue.number} {issue.title}</a> : <div className="text-sm font-medium text-foreground">#{issue.number} {issue.title}</div>}<div className="mt-1 text-xs text-muted-foreground">{issue.state} • {issue.authorLogin || "unknown"}</div></div><div className="mt-2 flex flex-wrap gap-1.5">{issue.labels.length > 0 ? issue.labels.map((label) => <span key={`${issue.id}-${label}`} className="rounded-full border border-border/70 px-2 py-0.5 text-[11px] text-muted-foreground">{label}</span>) : <span className="text-xs text-muted-foreground">No labels</span>}</div></div>)}{issueList && issueList.items.length === 0 && !issuesLoading && <div className="rounded-2xl border border-dashed border-border/70 px-3 py-6 text-center text-sm text-muted-foreground">No issues match the current dashboard and label filters.</div>}</div></div>}
               </section>
             );
           })}
         </DashboardGridLayout>
-        {dashboards.length === 0 && !dashboardsQuery.isLoading && <div className="mt-6 rounded-[32px] border border-dashed border-border/80 bg-gradient-to-br from-card via-card/95 to-accent/20 p-10 text-center shadow-sm"><div className="text-xs font-medium uppercase tracking-[0.24em] text-muted-foreground">Empty Workspace</div><div className="mt-3 text-2xl font-semibold text-foreground">{activeSubDashboard?.name || "This SubDashboard"} is ready</div><div className="mt-2 text-sm leading-6 text-muted-foreground">Create a few dashboards here to keep related charts, issue flows, and commit metrics together in one focused view.</div><div className="mt-6 flex flex-wrap items-center justify-center gap-2"><Button className="gap-1.5" onClick={startCreateDashboard}><Plus className="h-3.5 w-3.5" />Create Dashboard</Button>{!activeSubDashboard?.isSystemDefault && <Button variant="outline" className="gap-1.5" onClick={() => setIsRenameWorkspaceOpen(true)}><Pencil className="h-3.5 w-3.5" />Rename SubDashboard</Button>}</div></div>}
+        {dashboards.length === 0 && !dashboardsQuery.isLoading && <div className="mt-6 rounded-[32px] border border-dashed border-border/80 bg-gradient-to-br from-card via-card/95 to-accent/20 p-10 text-center shadow-sm"><div className="text-xs font-medium uppercase tracking-[0.24em] text-muted-foreground">Empty Workspace</div><div className="mt-3 text-2xl font-semibold text-foreground">{activeSubDashboard?.name || "This SubDashboard"} is ready</div><div className="mt-2 text-sm leading-6 text-muted-foreground">Create a few dashboards here to keep related charts, issue flows, and commit metrics together in one focused view.</div><div className="mt-6 flex flex-wrap items-center justify-center gap-2"><Button className="gap-1.5" onClick={startCreateDashboard}><Plus className="h-3.5 w-3.5" />Create Dashboard</Button>{!activeSubDashboard?.isSystemDefault && <Button variant="outline" className="gap-1.5" onClick={() => setIsRenameWorkspaceOpen(true)}><Pencil className="h-3.5 w-3.5" />Rename SubDashboard</Button>}{!activeSubDashboard?.isSystemDefault && <Button variant="outline" className="gap-1.5 border-destructive/35 text-destructive hover:border-destructive/55 hover:bg-destructive/10 hover:text-destructive" onClick={() => setIsDeleteWorkspaceOpen(true)}><Trash2 className="h-3.5 w-3.5" />Delete Workspace</Button>}</div></div>}
         {selectedDashboardsForBoard.length === 0 && dashboards.length > 0 && !dashboardsQuery.isLoading && <div className="mt-6 rounded-[24px] border border-border/70 bg-card/70 px-4 py-8 text-center text-sm text-muted-foreground">No dashboards match the current search and chart filters.</div>}
         {(dashboardsQuery.isLoading || repositoriesQuery.isLoading || projectsQuery.isLoading) && <div className="mt-6 text-sm text-muted-foreground">Loading dashboard resources...</div>}
         {(dashboardsQuery.isError || repositoriesQuery.isError || projectsQuery.isError) && <div className="mt-6 text-sm text-destructive">Failed to load dashboard resources.</div>}

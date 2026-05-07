@@ -7,6 +7,8 @@ export interface DashboardSummaryDto {
   chartType: string;
   issueType: string;
   labelFilterMode: string;
+  issueMetricKey: string;
+  issueMetricDisplayMode: string;
   labelCount: number;
   showContributors: boolean;
   repositoryCount: number;
@@ -23,6 +25,8 @@ export interface DashboardDto {
   chartType: string;
   issueType: string;
   labelFilterMode: string;
+  issueMetricKey: string;
+  issueMetricDisplayMode: string;
   labelIds: string[];
   showContributors: boolean;
   repositoryIds: string[];
@@ -83,6 +87,11 @@ export interface LabelIssueCountDto {
   count: number;
 }
 
+export interface IssueMetricPointDto {
+  date: string;
+  count: number;
+}
+
 export interface DashboardDynamicMetricsDto {
   dashboardId: string;
   repositoryCount: number;
@@ -93,6 +102,7 @@ export interface DashboardDynamicMetricsDto {
   velocity: VelocityDataPoint[];
   labelBreakdown: LabelIssueCountDto[];
   commitProgress: CommitProgressDataPoint[];
+  issueMetricSeries: IssueMetricPointDto[];
 }
 
 export interface RepositoryDto {
@@ -264,4 +274,231 @@ export interface AuditLogEntryDto {
   performedBy: string;
   timestamp: string;
   details?: string | null;
+}
+
+export interface DeliveryPeriodDto {
+  start: string;
+  end: string;
+  label: string;
+  cycleId: string | null;
+}
+
+export interface DeliveryCardsDto {
+  tasksOpen: number;
+  tasksClosed: number;
+  tasksTotal: number;
+  bugsOpen: number;
+  bugsClosed: number;
+  bugsTotal: number;
+}
+
+export interface DeliveryRepoBreakdownDto {
+  repositoryId: string;
+  repositoryFullName: string;
+  tasksOpen: number;
+  tasksClosed: number;
+  bugsOpen: number;
+  bugsClosed: number;
+}
+
+export interface DeliveryTeamBreakdownDto {
+  teamId: string | null;
+  teamName: string;
+  colorHex: string;
+  tasksOpen: number;
+  tasksClosed: number;
+  bugsOpen: number;
+  bugsClosed: number;
+}
+
+export interface DeliveryPriorityBreakdownDto {
+  priority: string;
+  tasksOpen: number;
+  tasksClosed: number;
+  bugsOpen: number;
+  bugsClosed: number;
+}
+
+export interface DeliveryTrendPointDto {
+  weekStart: string;
+  opened: number;
+  closed: number;
+}
+
+export interface BucketCountsDto {
+  days7: number;
+  days14: number;
+  days28: number;
+  days42: number;
+  days56: number;
+}
+
+export interface AgingBucketsDto {
+  days7: number;
+  days14: number;
+  days28: number;
+  days42: number;
+  days56: number;
+  totalOpen: number;
+}
+
+export interface DeliveryCardBucketsDto {
+  tasksOpen: BucketCountsDto;
+  tasksClosed: BucketCountsDto;
+  tasksTotal: BucketCountsDto;
+  bugsOpen: BucketCountsDto;
+  bugsClosed: BucketCountsDto;
+  bugsTotal: BucketCountsDto;
+}
+
+export interface DeliveryMetricsDto {
+  period: DeliveryPeriodDto;
+  cards: DeliveryCardsDto;
+  cardBuckets: DeliveryCardBucketsDto;
+  byRepo: DeliveryRepoBreakdownDto[];
+  byTeam: DeliveryTeamBreakdownDto[];
+  byPriority: DeliveryPriorityBreakdownDto[];
+  trend: DeliveryTrendPointDto[];
+  aging: AgingBucketsDto;
+}
+
+export type DeliveryPeriodKind = "current_cycle" | "last_30" | "custom" | "cycle";
+
+export interface DeliveryMetricsQueryParams {
+  period?: DeliveryPeriodKind;
+  cycleId?: string;
+  from?: string;
+  to?: string;
+  repos?: string[];
+  teams?: string[];
+}
+
+export interface CycleDto {
+  id: string;
+  name: string;
+  cycleKey: string;
+  featureStartUtc: string;
+  featureEndUtc: string;
+  cooldownEndUtc: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateCycleRequest {
+  name: string;
+  cycleKey?: string;
+  featureStartUtc: string;
+  featureEndUtc: string;
+  cooldownEndUtc: string;
+}
+
+export type UpdateCycleRequest = CreateCycleRequest;
+
+export interface TeamDto {
+  id: string;
+  name: string;
+  colorHex: string;
+  sortOrder: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface CreateTeamRequest {
+  name: string;
+  colorHex?: string;
+}
+
+export interface UpdateTeamRequest {
+  name: string;
+  colorHex?: string;
+  sortOrder?: number;
+}
+
+export interface TeamMembershipDto {
+  gitHubLogin: string;
+}
+
+export interface IssueClassificationSettingsDto {
+  bugLabels: string[];
+  taskLabels: string[];
+  featureLabels: string[];
+  bugFallbackEnabled: boolean;
+  bugFallbackKeywords: string[];
+  priorityP0Label: string;
+  priorityP1Label: string;
+  priorityP2Label: string;
+  updatedAt: string;
+}
+
+export type UpdateIssueClassificationSettingsRequest = Omit<IssueClassificationSettingsDto, "updatedAt">;
+
+export interface OrganizationScopeDto {
+  selectedOrganizations: string[];
+  updatedAt: string;
+}
+
+export interface UpdateOrganizationScopeRequest {
+  selectedOrganizations: string[];
+}
+
+export interface CycleSummaryDto {
+  id: string;
+  name: string;
+  cycleKey: string;
+  featureStartUtc: string;
+  featureEndUtc: string;
+  cooldownEndUtc: string;
+}
+
+export interface BurnupDayDto {
+  dayIndex: number;
+  date: string;
+  scopeCumulative: number;
+  closedCumulative: number;
+}
+
+export interface CycleBurnupDto {
+  days: BurnupDayDto[];
+  cooldownStartDayIndex: number;
+}
+
+export interface BugsIncomingPointDto {
+  weekIndex: number;
+  weekStartUtc: string;
+  bugsCreated: number;
+}
+
+export interface MultiCycleBugPointDto {
+  cycleId: string;
+  cycleName: string;
+  bugsOpened: number;
+  bugsClosed: number;
+}
+
+export interface TasksVsBugsRatioPointDto {
+  cycleId: string;
+  cycleName: string;
+  tasksClosed: number;
+  bugsClosed: number;
+}
+
+export interface CycleInsightsDto {
+  cycle: CycleSummaryDto;
+  burnup: CycleBurnupDto;
+  bugsIncoming: BugsIncomingPointDto[];
+  bugTrend: MultiCycleBugPointDto[];
+  flow: DeliveryTrendPointDto[];
+  ratio: TasksVsBugsRatioPointDto[];
+}
+
+export type CycleInsightsFlowKind = "cycle" | "last_30" | "custom";
+
+export interface CycleInsightsQueryParams {
+  cycleId?: string;
+  compareCount?: number;
+  flow?: CycleInsightsFlowKind;
+  flowFrom?: string;
+  flowTo?: string;
+  repos?: string[];
+  teams?: string[];
 }

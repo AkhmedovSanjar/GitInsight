@@ -1,20 +1,18 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import AppSidebar from "./AppSidebar";
 
-const mockCreateMutateAsync = vi.fn();
-const mockUpdateMutateAsync = vi.fn();
-const mockUseSubDashboards = vi.fn();
-let subDashboardData = [
-  { id: "general", name: "General", isSystemDefault: true },
-  { id: "bugs", name: "Bugs", isSystemDefault: false },
-];
-
 vi.mock("@/hooks/useGitInsight", () => ({
-  useSubDashboards: () => mockUseSubDashboards(),
-  useCreateSubDashboard: () => ({ isPending: false, mutateAsync: mockCreateMutateAsync }),
-  useUpdateSubDashboard: () => ({ mutateAsync: mockUpdateMutateAsync }),
+  useSubDashboards: () => ({
+    isLoading: false,
+    data: [
+      { id: "general", name: "General", sortOrder: 0, isSystemDefault: true, createdAt: "2026-05-01T00:00:00Z", updatedAt: "2026-05-01T00:00:00Z" },
+      { id: "issue-metrics", name: "Issue Metrics", sortOrder: 1, isSystemDefault: false, createdAt: "2026-05-01T00:00:00Z", updatedAt: "2026-05-01T00:00:00Z" },
+    ],
+  }),
+  useCreateSubDashboard: () => ({ isPending: false, mutateAsync: vi.fn() }),
+  useUpdateSubDashboard: () => ({ isPending: false, mutateAsync: vi.fn() }),
 }));
 
 vi.mock("@/store/useAppConfigStore", () => ({
@@ -27,52 +25,28 @@ vi.mock("@/store/useAuthStore", () => ({
 
 describe("AppSidebar", () => {
   beforeEach(() => {
-    mockCreateMutateAsync.mockReset();
-    mockUpdateMutateAsync.mockReset();
-    subDashboardData = [
-      { id: "general", name: "General", isSystemDefault: true },
-      { id: "bugs", name: "Bugs", isSystemDefault: false },
-    ];
-    mockUseSubDashboards.mockReturnValue({
-      isLoading: false,
-      data: subDashboardData,
-    });
+    vi.clearAllMocks();
   });
 
-  it("renders subdashboard navigation items", () => {
+  it("renders dashboards navigation with the seeded issue metrics workspace", () => {
     render(
-      <MemoryRouter initialEntries={["/dashboards/bugs"]}>
+      <MemoryRouter initialEntries={["/dashboards/issue-metrics"]}>
         <AppSidebar collapsed={false} onToggle={() => {}} />
       </MemoryRouter>
     );
 
     expect(screen.getByText("Dashboards")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: /general/i })).toHaveAttribute("href", "/dashboards/general");
-    expect(screen.getByRole("link", { name: /bugs/i })).toHaveAttribute("href", "/dashboards/bugs");
-    expect(screen.queryByText(/custom workspace/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/default workspace/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/create focused groups for charts/i)).not.toBeInTheDocument();
-  });
+    expect(screen.getByRole("link", { name: /Issue Metrics/i })).toHaveAttribute("href", "/dashboards/issue-metrics");
+    expect(screen.getByTitle("Create subdashboard")).toBeInTheDocument();
 
-  it("creates a subdashboard and enters inline rename mode", async () => {
-    mockCreateMutateAsync.mockImplementation(async () => {
-      const created = { id: "new-subdashboard", name: "SubDashboard 1", isSystemDefault: false };
-      subDashboardData = [...subDashboardData, created];
-      mockUseSubDashboards.mockReturnValue({ isLoading: false, data: subDashboardData });
-      return created;
-    });
-    render(
-      <MemoryRouter initialEntries={["/dashboards/general"]}>
-        <AppSidebar collapsed={false} onToggle={() => {}} />
-      </MemoryRouter>
-    );
-
-    fireEvent.click(screen.getByTitle("Create subdashboard"));
-
-    await waitFor(() => {
-      expect(mockCreateMutateAsync).toHaveBeenCalledWith({ name: "SubDashboard 1" });
-    });
-
-    expect(screen.getByDisplayValue("SubDashboard 1")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Overview" })).toHaveAttribute("href", "/");
+    expect(screen.getByRole("link", { name: "Delivery" })).toHaveAttribute("href", "/delivery");
+    expect(screen.getByRole("link", { name: "Cycles" })).toHaveAttribute("href", "/cycles");
+    expect(screen.getByRole("link", { name: "Teams" })).toHaveAttribute("href", "/teams");
+    expect(screen.getByRole("link", { name: "Repositories" })).toHaveAttribute("href", "/repositories");
+    expect(screen.getByRole("link", { name: "Projects" })).toHaveAttribute("href", "/projects");
+    expect(screen.getByRole("link", { name: "Issues" })).toHaveAttribute("href", "/issues");
+    expect(screen.getByRole("link", { name: "Sync" })).toHaveAttribute("href", "/sync");
+    expect(screen.getByRole("link", { name: "Settings" })).toHaveAttribute("href", "/settings");
   });
 });

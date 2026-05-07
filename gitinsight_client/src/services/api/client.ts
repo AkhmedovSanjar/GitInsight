@@ -4,10 +4,12 @@ import { useAuthStore } from "@/store/useAuthStore";
 type HttpMethod = "GET" | "POST" | "PUT" | "DELETE";
 const EMPTY_GUID = "00000000-0000-0000-0000-000000000000";
 
+type QueryValue = string | number | boolean | undefined | null;
+
 interface RequestOptions {
   method?: HttpMethod;
   body?: unknown;
-  query?: Record<string, string | number | boolean | undefined | null>;
+  query?: Record<string, QueryValue | QueryValue[]>;
   responseType?: "json" | "blob" | "text";
 }
 
@@ -15,7 +17,16 @@ function buildUrl(baseUrl: string, path: string, query?: RequestOptions["query"]
   const url = new URL(path.startsWith("http") ? path : `${baseUrl}${path}`);
   if (query) {
     for (const [key, value] of Object.entries(query)) {
-      if (value !== undefined && value !== null) {
+      if (value === undefined || value === null) {
+        continue;
+      }
+      if (Array.isArray(value)) {
+        for (const item of value) {
+          if (item !== undefined && item !== null) {
+            url.searchParams.append(key, String(item));
+          }
+        }
+      } else {
         url.searchParams.set(key, String(value));
       }
     }

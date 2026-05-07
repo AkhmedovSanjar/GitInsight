@@ -53,9 +53,12 @@ public sealed class DashboardsController(IDashboardService dashboards, ITenantCo
         [FromQuery] Guid? labelId = null,
         [FromQuery] int skip = 0,
         [FromQuery] int take = 100,
+        [FromQuery] DateTime? from = null,
+        [FromQuery] DateTime? to = null,
+        [FromQuery] string? issueMetricKey = null,
         CancellationToken cancellationToken = default)
     {
-        var dto = await dashboards.GetDashboardIssuesAsync(id, mode, labelId, skip, take, cancellationToken);
+        var dto = await dashboards.GetDashboardIssuesAsync(id, mode, labelId, skip, take, from, to, issueMetricKey, cancellationToken);
         return dto is null ? NotFound() : Ok(dto);
     }
 

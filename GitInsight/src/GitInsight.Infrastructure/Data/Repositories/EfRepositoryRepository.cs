@@ -5,13 +5,23 @@ using Microsoft.EntityFrameworkCore;
 
 namespace GitInsight.Infrastructure.Data.Repositories;
 
-public sealed class EfRepositoryRepository(GitInsightDbContext db) : IRepositoryRepository
+public sealed class EfRepositoryRepository(GitInsightDbContext db, IOrganizationScopeSettingsRepository orgScope) : IRepositoryRepository
 {
     public Task<Repository?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
         => db.Repositories.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 
     public async Task<IReadOnlyList<Repository>> ListByTenantAsync(Guid tenantId, CancellationToken cancellationToken = default)
-        => await db.Repositories.Where(x => x.TenantId == tenantId).OrderBy(x => x.FullName).ToListAsync(cancellationToken);
+    {
+        var scope = await orgScope.GetOrCreateAsync(tenantId, cancellationToken);
+        var query = db.Repositories.Where(x => x.TenantId == tenantId);
+        if (scope.SelectedOrganizations is { Length: > 0 } orgs)
+        {
+            // FullName format is "owner/repo"; we keep only repos whose owner is in the selected list (case-insensitive).
+            var prefixes = orgs.Select(o => o.ToLowerInvariant() + "/").ToArray();
+            query = query.Where(x => prefixes.Any(p => x.FullName.ToLower().StartsWith(p)));
+        }
+        return await query.OrderBy(x => x.FullName).ToListAsync(cancellationToken);
+    }
 
     public async Task UpsertRangeAsync(IEnumerable<Repository> repositories, CancellationToken cancellationToken = default)
     {

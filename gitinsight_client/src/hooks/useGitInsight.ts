@@ -1,7 +1,19 @@
 import { useMemo } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { gitInsightApi } from "@/services/api/gitInsightApi";
-import type { SubDashboardDto } from "@/services/api/types";
+import type {
+  CreateCycleRequest,
+  CreateTeamRequest,
+  CycleDto,
+  CycleInsightsQueryParams,
+  DeliveryMetricsQueryParams,
+  SubDashboardDto,
+  TeamDto,
+  UpdateCycleRequest,
+  UpdateIssueClassificationSettingsRequest,
+  UpdateOrganizationScopeRequest,
+  UpdateTeamRequest,
+} from "@/services/api/types";
 import { useAuthStore } from "@/store/useAuthStore";
 import { useAppConfigStore } from "@/store/useAppConfigStore";
 
@@ -128,6 +140,8 @@ export function useCreateDashboard() {
       showContributors: boolean;
       repositoryIds: string[];
       projectIds: string[];
+      issueMetricKey?: string;
+      issueMetricDisplayMode?: string;
     }) => gitInsightApi.createDashboard(payload),
     onSuccess: async () => {
       await Promise.all([
@@ -174,6 +188,8 @@ export function useUpdateDashboard() {
       showContributors: boolean;
       repositoryIds: string[];
       projectIds: string[];
+      issueMetricKey?: string;
+      issueMetricDisplayMode?: string;
     }) =>
       gitInsightApi.updateDashboard(payload.dashboardId, payload),
     onSuccess: async (_, variables) => {
@@ -450,4 +466,190 @@ export function useRepositoryAnalytics(repoId?: string, from?: string, to?: stri
     }),
     [bugDensity.data, commitsProgress, cycleTime.data, health.data, isError, isLoading, linesAddedProgress, velocity, workload, bugDensity, cycleTime, health]
   );
+}
+
+export function useDeliveryMetrics(params: DeliveryMetricsQueryParams) {
+  const scopeKey = useDataScopeKey();
+  return useQuery({
+    queryKey: ["delivery-metrics", params, ...scopeKey],
+    queryFn: () => gitInsightApi.getDeliveryMetrics(params),
+  });
+}
+
+export function useCycleInsights(params: CycleInsightsQueryParams) {
+  const scopeKey = useDataScopeKey();
+  return useQuery({
+    queryKey: ["cycle-insights", params, ...scopeKey],
+    queryFn: () => gitInsightApi.getCycleInsights(params),
+  });
+}
+
+export function useCycles() {
+  const scopeKey = useDataScopeKey();
+  return useQuery({
+    queryKey: ["cycles", ...scopeKey],
+    queryFn: gitInsightApi.listCycles,
+  });
+}
+
+export function useCurrentCycle() {
+  const scopeKey = useDataScopeKey();
+  return useQuery({
+    queryKey: ["cycles", "current", ...scopeKey],
+    queryFn: gitInsightApi.getCurrentCycle,
+  });
+}
+
+export function useCreateCycle() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: CreateCycleRequest) => gitInsightApi.createCycle(payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["cycles"] });
+      queryClient.invalidateQueries({ queryKey: ["delivery-metrics"] });
+    },
+  });
+}
+
+export function useUpdateCycle() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ cycleId, payload }: { cycleId: string; payload: UpdateCycleRequest }) =>
+      gitInsightApi.updateCycle(cycleId, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["cycles"] });
+      queryClient.invalidateQueries({ queryKey: ["delivery-metrics"] });
+    },
+  });
+}
+
+export function useDeleteCycle() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (cycleId: string) => gitInsightApi.deleteCycle(cycleId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["cycles"] });
+      queryClient.invalidateQueries({ queryKey: ["delivery-metrics"] });
+    },
+  });
+}
+
+export function useTeams() {
+  const scopeKey = useDataScopeKey();
+  return useQuery({
+    queryKey: ["teams", ...scopeKey],
+    queryFn: gitInsightApi.listTeams,
+  });
+}
+
+export function useCreateTeam() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: CreateTeamRequest) => gitInsightApi.createTeam(payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["teams"] });
+      queryClient.invalidateQueries({ queryKey: ["delivery-metrics"] });
+    },
+  });
+}
+
+export function useUpdateTeam() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ teamId, payload }: { teamId: string; payload: UpdateTeamRequest }) =>
+      gitInsightApi.updateTeam(teamId, payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["teams"] });
+      queryClient.invalidateQueries({ queryKey: ["delivery-metrics"] });
+    },
+  });
+}
+
+export function useDeleteTeam() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (teamId: string) => gitInsightApi.deleteTeam(teamId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["teams"] });
+      queryClient.invalidateQueries({ queryKey: ["delivery-metrics"] });
+    },
+  });
+}
+
+export function useTeamMemberships(teamId: string | null, cycleId: string | null) {
+  const scopeKey = useDataScopeKey();
+  const enabled = Boolean(teamId && cycleId);
+  return useQuery({
+    queryKey: ["team-memberships", teamId, cycleId, ...scopeKey],
+    queryFn: () => gitInsightApi.listTeamMemberships(teamId!, cycleId!),
+    enabled,
+  });
+}
+
+export function useReplaceTeamMemberships() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ teamId, cycleId, gitHubLogins }: { teamId: string; cycleId: string; gitHubLogins: string[] }) =>
+      gitInsightApi.replaceTeamMemberships(teamId, cycleId, gitHubLogins),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["team-memberships"] });
+      queryClient.invalidateQueries({ queryKey: ["delivery-metrics"] });
+    },
+  });
+}
+
+export function useClassificationSettings() {
+  const scopeKey = useDataScopeKey();
+  return useQuery({
+    queryKey: ["classification-settings", ...scopeKey],
+    queryFn: gitInsightApi.getClassificationSettings,
+  });
+}
+
+export function useUpdateClassificationSettings() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: UpdateIssueClassificationSettingsRequest) =>
+      gitInsightApi.updateClassificationSettings(payload),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["classification-settings"] });
+      queryClient.invalidateQueries({ queryKey: ["delivery-metrics"] });
+    },
+  });
+}
+
+export function useOrganizationScope() {
+  const scopeKey = useDataScopeKey();
+  return useQuery({
+    queryKey: ["organization-scope", ...scopeKey],
+    queryFn: gitInsightApi.getOrganizationScope,
+  });
+}
+
+export function useAvailableOrganizations(enabled = true) {
+  const scopeKey = useDataScopeKey();
+  return useQuery({
+    queryKey: ["organization-scope-available", ...scopeKey],
+    queryFn: gitInsightApi.listAvailableOrganizations,
+    enabled,
+    staleTime: 5 * 60 * 1000,
+  });
+}
+
+export function useUpdateOrganizationScope() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: UpdateOrganizationScopeRequest) =>
+      gitInsightApi.updateOrganizationScope(payload),
+    onSuccess: () => {
+      // Invalidate every read that depends on the repository scope.
+      queryClient.invalidateQueries({ queryKey: ["organization-scope"] });
+      queryClient.invalidateQueries({ queryKey: ["repositories"] });
+      queryClient.invalidateQueries({ queryKey: ["delivery-metrics"] });
+      queryClient.invalidateQueries({ queryKey: ["cycle-insights"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboards"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboardMetrics"] });
+      queryClient.invalidateQueries({ queryKey: ["projects"] });
+    },
+  });
 }

@@ -19,6 +19,7 @@ public sealed class SyncExecutionService(
     IGitHubApiClient gitHubApiClient,
     IEncryptionService encryptionService,
     IGitHubProjectRepository gitHubProjects,
+    IOrganizationScopeSettingsRepository organizationScope,
     ILogger<SyncExecutionService> logger) : ISyncExecutionService
 {
     public async Task ExecuteJobAsync(Guid tenantId, Guid jobId, CancellationToken cancellationToken = default)
@@ -242,25 +243,34 @@ public sealed class SyncExecutionService(
         var seenIds = new HashSet<long>();
         var results = new List<GitHubRepository>();
 
-        // Fetch repos the authenticated user has explicit access to.
-        await foreach (var repo in PaginateAsync((p) => gitHubApiClient.ListRepositoriesAsync(token, p, pageSize, cancellationToken)))
+        // If the tenant has selected a specific set of orgs, only fetch repos from those.
+        var scope = await organizationScope.GetOrCreateAsync(tenantContext.TenantId, cancellationToken);
+        var selectedOrgs = scope.SelectedOrganizations is { Length: > 0 } selected
+            ? selected.Select(s => s.Trim()).Where(s => !string.IsNullOrEmpty(s)).Distinct(StringComparer.OrdinalIgnoreCase).ToList()
+            : null;
+
+        if (selectedOrgs is null)
         {
-            if (seenIds.Add(repo.Id))
+            // No scope set — fall back to historical behavior: user repos + repos from every org the user belongs to.
+            await foreach (var repo in PaginateAsync((p) => gitHubApiClient.ListRepositoriesAsync(token, p, pageSize, cancellationToken)))
             {
-                results.Add(repo);
+                if (seenIds.Add(repo.Id))
+                {
+                    results.Add(repo);
+                }
             }
+
+            var orgs = new List<GitHubOrganization>();
+            await foreach (var org in PaginateAsync((p) => gitHubApiClient.ListUserOrganizationsAsync(token, p, pageSize, cancellationToken)))
+            {
+                orgs.Add(org);
+            }
+            selectedOrgs = orgs.Select(o => o.Login).ToList();
         }
 
-        // Fetch repos from each organization the user belongs to.
-        var orgs = new List<GitHubOrganization>();
-        await foreach (var org in PaginateAsync((p) => gitHubApiClient.ListUserOrganizationsAsync(token, p, pageSize, cancellationToken)))
+        foreach (var orgLogin in selectedOrgs)
         {
-            orgs.Add(org);
-        }
-
-        foreach (var org in orgs)
-        {
-            await foreach (var repo in PaginateAsync((p) => gitHubApiClient.ListOrganizationRepositoriesAsync(token, org.Login, p, pageSize, cancellationToken)))
+            await foreach (var repo in PaginateAsync((p) => gitHubApiClient.ListOrganizationRepositoriesAsync(token, orgLogin, p, pageSize, cancellationToken)))
             {
                 if (seenIds.Add(repo.Id))
                 {
