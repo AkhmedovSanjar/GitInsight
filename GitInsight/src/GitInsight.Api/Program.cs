@@ -1,5 +1,6 @@
 using System.Net.Sockets;
 using System.Text;
+using System.Threading.RateLimiting;
 using GitInsight.Api.Background;
 using GitInsight.Api.Hubs;
 using GitInsight.Domain.Entities;
@@ -8,6 +9,7 @@ using GitInsight.Domain.Interfaces;
 using GitInsight.Infrastructure;
 using GitInsight.Infrastructure.Data.Context;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Npgsql;
@@ -82,6 +84,21 @@ builder.Services
     });
 
 builder.Services.AddAuthorization();
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+    // Per-IP fixed window: 10 attempts per minute on /auth/login and /oauth/*.
+    options.AddPolicy("auth-sensitive", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0
+            }));
+});
 
 builder.Services.AddSingleton<IWebhookEventQueue, InMemoryWebhookEventQueue>();
 builder.Services.AddScoped<IWebhookEventProcessor, IssuesWebhookEventProcessor>();
@@ -175,6 +192,7 @@ if (!app.Environment.IsDevelopment())
 }
 app.UseCors("GitInsightClient");
 app.UseMiddleware<GitInsight.Api.Middleware.CorrelationIdMiddleware>();
+app.UseRateLimiter();
 app.UseAuthentication();
 app.UseMiddleware<GitInsight.Api.Middleware.TenantResolverMiddleware>();
 app.UseAuthorization();

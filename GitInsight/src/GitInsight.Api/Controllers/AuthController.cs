@@ -2,11 +2,13 @@ using GitInsight.Domain.Entities;
 using GitInsight.Domain.Enums;
 using GitInsight.Domain.Interfaces;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace GitInsight.Api.Controllers;
 
 [ApiController]
 [Route("api/auth")]
+[EnableRateLimiting("auth-sensitive")]
 public sealed class AuthController(
     ITenantRepository tenants,
     IUserAccountRepository users,

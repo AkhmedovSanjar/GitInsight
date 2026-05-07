@@ -1,10 +1,12 @@
 using GitInsight.Infrastructure.GitHub;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace GitInsight.Api.Controllers;
 
 [ApiController]
 [Route("api/oauth/github")]
+[EnableRateLimiting("auth-sensitive")]
 public sealed class OAuthController(GitHubOAuthService oauthService) : ControllerBase
 {
     [HttpGet("authorize")]
