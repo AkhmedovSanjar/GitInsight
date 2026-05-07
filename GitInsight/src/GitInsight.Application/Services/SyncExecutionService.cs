@@ -87,6 +87,7 @@ public sealed class SyncExecutionService(
             var totalIssues = 0;
             var totalProjects = 0;
             var totalCommits = 0;
+            var failedRepos = new List<string>();
             job.ItemsSynced = 0;
             await syncJobs.UpdateAsync(job, cancellationToken);
 
@@ -217,6 +218,7 @@ public sealed class SyncExecutionService(
                 }
                 catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized)
                 {
+                    failedRepos.Add($"{syncedRepo.FullName} ({(int?)ex.StatusCode})");
                     logger.LogWarning(
                         ex,
                         "Skipping repository {FullName} during sync — GitHub returned {StatusCode}. " +
@@ -228,9 +230,13 @@ public sealed class SyncExecutionService(
             connection.LastSyncAt = DateTimeOffset.UtcNow;
             await connections.UpdateAsync(connection, cancellationToken);
 
-            job.Status = SyncStatus.Completed;
+            job.Status = failedRepos.Count == 0 ? SyncStatus.Completed : SyncStatus.Partial;
             job.CompletedAt = DateTimeOffset.UtcNow;
             job.ItemsSynced = domainRepos.Count + totalIssues + totalProjects + totalCommits;
+            if (failedRepos.Count > 0)
+            {
+                job.ErrorMessage = "Partial sync — failed repos: " + string.Join("; ", failedRepos);
+            }
             await syncJobs.UpdateAsync(job, cancellationToken);
         }
         catch (Exception ex)
