@@ -2,7 +2,7 @@ using GitInsight.Domain.Interfaces;
 
 namespace GitInsight.Infrastructure.Caching;
 
-public sealed class TenantCacheService(ICacheService cache, ITenantContext tenantContext)
+public sealed class TenantCacheService(MemoryCacheService cache, ITenantContext tenantContext)
 {
     private string Prefix(string key) => $"tenant:{tenantContext.TenantId}:{key}";
 

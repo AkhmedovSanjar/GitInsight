@@ -43,7 +43,10 @@ public static class DependencyInjection
         services.AddScoped<IEncryptionService>(_ => new AesEncryptionService(encryptionKey));
         services.AddScoped<IPasswordHasher, Pbkdf2PasswordHasher>();
         services.AddScoped<IJwtTokenService, JwtTokenService>();
-        services.AddScoped<ICacheService, MemoryCacheService>();
+        // MemoryCacheService is registered as the concrete type so it cannot
+        // be injected directly via ICacheService — every caller must go through
+        // TenantCacheService, which prefixes keys with the active tenant id.
+        services.AddScoped<MemoryCacheService>();
         services.AddScoped<TenantCacheService>();
         services.AddScoped<AuditService>();
         services.AddScoped<GitHubOAuthService>();
