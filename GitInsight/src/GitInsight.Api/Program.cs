@@ -96,8 +96,19 @@ builder.Services.AddSignalR();
 builder.Services.AddSingleton<INotificationService, NotificationService>();
 builder.Services.AddHealthChecks();
 
-var connectionString = builder.Configuration.GetConnectionString("PostgreSQL")
-    ?? "Host=localhost;Port=5432;Database=gitinsight;Username=postgres;Password=postgres";
+var connectionString = builder.Configuration.GetConnectionString("PostgreSQL");
+if (string.IsNullOrWhiteSpace(connectionString))
+{
+    if (!allowDevDefaults)
+    {
+        throw new InvalidOperationException(
+            "ConnectionStrings:PostgreSQL is required outside Development. " +
+            "Set the connection string (e.g. env ConnectionStrings__PostgreSQL), " +
+            "or set Auth:AllowDevDefaults=true to opt into the deprecated localhost fallback (will be removed).");
+    }
+    Console.Error.WriteLine("[CRITICAL] ConnectionStrings:PostgreSQL not configured; using localhost/postgres/postgres dev fallback. DO NOT USE IN PRODUCTION.");
+    connectionString = "Host=localhost;Port=5432;Database=gitinsight;Username=postgres;Password=postgres";
+}
 
 var encryptionKey = builder.Configuration["Encryption:MasterKey"];
 var usingFallbackEncryptionKey = false;
