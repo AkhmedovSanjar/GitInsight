@@ -51,7 +51,16 @@ public sealed class WebhookProcessingService(
 
             try
             {
-                await processor.ProcessAsync(envelope, stoppingToken);
+                // Per-event timeout so a hung processor (e.g. unbounded GitHub
+                // call before retry policies kick in) can't block shutdown or
+                // back up the queue indefinitely.
+                using var timeout = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
+                timeout.CancelAfter(TimeSpan.FromSeconds(60));
+                await processor.ProcessAsync(envelope, timeout.Token);
+            }
+            catch (OperationCanceledException) when (!stoppingToken.IsCancellationRequested)
+            {
+                logger.LogError("Webhook processing exceeded 60s timeout for event {EventName}, delivery {DeliveryId}", envelope.EventName, envelope.DeliveryId);
             }
             catch (Exception ex)
             {
