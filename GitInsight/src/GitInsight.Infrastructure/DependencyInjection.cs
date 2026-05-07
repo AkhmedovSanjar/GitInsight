@@ -9,6 +9,8 @@ using GitInsight.Infrastructure.MultiTenancy;
 using GitInsight.Infrastructure.Security;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Polly;
+using Polly.Extensions.Http;
 
 namespace GitInsight.Infrastructure;
 
@@ -56,14 +58,14 @@ public static class DependencyInjection
             client.BaseAddress = new Uri(gitHubApiBaseUrl);
             client.Timeout = TimeSpan.FromSeconds(30);
             client.DefaultRequestHeaders.UserAgent.ParseAdd("GitInsight/1.0");
-        });
+        }).AddPolicyHandler(GitHubRetryPolicy());
 
         services.AddHttpClient<GitHubGraphQLClient>(client =>
         {
             client.BaseAddress = new Uri("https://api.github.com/graphql");
             client.Timeout = TimeSpan.FromSeconds(30);
             client.DefaultRequestHeaders.UserAgent.ParseAdd("GitInsight/1.0");
-        });
+        }).AddPolicyHandler(GitHubRetryPolicy());
 
         services.AddScoped<IDashboardService, DashboardService>();
         services.AddScoped<ISubDashboardService, SubDashboardService>();
@@ -81,5 +83,29 @@ public static class DependencyInjection
         services.AddScoped<IOrganizationScopeService, OrganizationScopeService>();
 
         return services;
+    }
+
+    // Retries 5xx and 408 transient failures + 429 rate-limit responses with
+    // exponential backoff and jitter. GitHub usually surfaces a Retry-After
+    // header on 429; we add a constant backoff seeded by attempt # which is
+    // strictly conservative.
+    private static IAsyncPolicy<HttpResponseMessage> GitHubRetryPolicy()
+    {
+        var jitter = new Random();
+        return HttpPolicyExtensions
+            .HandleTransientHttpError()
+            .OrResult(response => (int)response.StatusCode == 429)
+            .WaitAndRetryAsync(
+                retryCount: 3,
+                sleepDurationProvider: (attempt, response, _) =>
+                {
+                    if (response.Result?.Headers.RetryAfter?.Delta is { } delta)
+                    {
+                        return delta;
+                    }
+                    var baseSeconds = Math.Pow(2, attempt);
+                    return TimeSpan.FromSeconds(baseSeconds + jitter.NextDouble());
+                },
+                onRetryAsync: (_, _, _, _) => Task.CompletedTask);
     }
 }
