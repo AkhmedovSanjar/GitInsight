@@ -8,6 +8,22 @@ public sealed class GitInsightDbContext(DbContextOptions<GitInsightDbContext> op
 {
     private readonly Guid _tenantId = tenantContext.TenantId;
 
+    /// <summary>
+    /// The active tenant id captured at DbContext construction. Repositories use
+    /// this to defensively validate that a caller-supplied tenantId matches the
+    /// authenticated tenant. Platform admins (Guid.Empty) skip the check.
+    /// </summary>
+    public Guid CurrentTenantId => _tenantId;
+
+    public void AssertTenantMatches(Guid requestedTenantId)
+    {
+        if (_tenantId != Guid.Empty && requestedTenantId != _tenantId)
+        {
+            throw new UnauthorizedAccessException(
+                $"Tenant mismatch: caller asked for tenant {requestedTenantId} but is authenticated as {_tenantId}.");
+        }
+    }
+
     public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<GitHubConnection> GitHubConnections => Set<GitHubConnection>();
     public DbSet<Repository> Repositories => Set<Repository>();

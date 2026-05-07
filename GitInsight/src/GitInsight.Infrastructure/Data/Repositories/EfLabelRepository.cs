@@ -77,6 +77,7 @@ public sealed class EfLabelRepository(GitInsightDbContext db) : ILabelRepository
 
     public async Task<IReadOnlyList<Label>> ListByTenantAsync(Guid tenantId, string? search = null, CancellationToken cancellationToken = default)
     {
+        db.AssertTenantMatches(tenantId);
         // Filter explicitly on TenantId. The global query filter would also enforce
         // this via the active TenantContext, but the parameter signals intent and
         // catches misuse where the caller meant a different tenant.
