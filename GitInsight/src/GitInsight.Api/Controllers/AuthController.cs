@@ -94,8 +94,14 @@ public sealed class AuthController(
         return true;
     }
 
-    public sealed record RegisterRequest(string CompanyName, string CompanySlug, string Username, string Password);
-    public sealed record LoginRequest(string Username, string Password);
+    public sealed record RegisterRequest(
+        [property: System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.StringLength(120, MinimumLength = 1)] string CompanyName,
+        [property: System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.StringLength(60, MinimumLength = 1), System.ComponentModel.DataAnnotations.RegularExpression("^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$")] string CompanySlug,
+        [property: System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.StringLength(80, MinimumLength = 1)] string Username,
+        [property: System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.StringLength(256, MinimumLength = 12)] string Password);
+    public sealed record LoginRequest(
+        [property: System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.StringLength(80, MinimumLength = 1)] string Username,
+        [property: System.ComponentModel.DataAnnotations.Required, System.ComponentModel.DataAnnotations.StringLength(256, MinimumLength = 1)] string Password);
     public sealed record LoginResponse(string AccessToken, Guid UserId, Guid TenantId, string Username, string Role, bool IsPlatformAdmin);
 }
 
