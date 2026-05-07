@@ -474,33 +474,6 @@ namespace GitInsight.Infrastructure.Data.Migrations
                     b.ToTable("IssueClassificationSettings");
                 });
 
-            modelBuilder.Entity("GitInsight.Domain.Entities.OrganizationScopeSettings", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset>("CreatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.PrimitiveCollection<string[]>("SelectedOrganizations")
-                        .IsRequired()
-                        .HasColumnType("text[]");
-
-                    b.Property<Guid>("TenantId")
-                        .HasColumnType("uuid");
-
-                    b.Property<DateTimeOffset>("UpdatedAt")
-                        .HasColumnType("timestamp with time zone");
-
-                    b.HasKey("Id");
-
-                    b.HasIndex("TenantId")
-                        .IsUnique();
-
-                    b.ToTable("OrganizationScopeSettings");
-                });
-
             modelBuilder.Entity("GitInsight.Domain.Entities.Label", b =>
                 {
                     b.Property<Guid>("Id")
@@ -560,6 +533,33 @@ namespace GitInsight.Infrastructure.Data.Migrations
                         .IsUnique();
 
                     b.ToTable("Milestones");
+                });
+
+            modelBuilder.Entity("GitInsight.Domain.Entities.OrganizationScopeSettings", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.PrimitiveCollection<string[]>("SelectedOrganizations")
+                        .IsRequired()
+                        .HasColumnType("text[]");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId")
+                        .IsUnique();
+
+                    b.ToTable("OrganizationScopeSettings", (string)null);
                 });
 
             modelBuilder.Entity("GitInsight.Domain.Entities.Repository", b =>

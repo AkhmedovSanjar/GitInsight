@@ -9,6 +9,7 @@ public sealed class DashboardFolderConfiguration : IEntityTypeConfiguration<Dash
     public void Configure(EntityTypeBuilder<DashboardFolder> builder)
     {
         builder.HasKey(x => x.Id);
+        builder.HasIndex(x => x.TenantId);
         builder.HasOne(x => x.ParentFolder)
             .WithMany(x => x.Children)
             .HasForeignKey(x => x.ParentFolderId)

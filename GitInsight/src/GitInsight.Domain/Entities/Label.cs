@@ -1,8 +1,11 @@
+using GitInsight.Domain.Interfaces;
+
 namespace GitInsight.Domain.Entities;
 
-public sealed class Label
+public sealed class Label : ITenantScopedEntity
 {
     public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
     public Guid RepositoryId { get; set; }
     public long GitHubId { get; set; }
     public string Name { get; set; } = string.Empty;

@@ -34,14 +34,14 @@ public sealed class GitInsightDbContext(DbContextOptions<GitInsightDbContext> op
 
         modelBuilder.Entity<GitHubConnection>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
         modelBuilder.Entity<Repository>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
-        modelBuilder.Entity<Issue>().HasQueryFilter(x => _tenantId == Guid.Empty || x.Repository!.TenantId == _tenantId);
-        modelBuilder.Entity<Label>().HasQueryFilter(x => _tenantId == Guid.Empty || x.Repository!.TenantId == _tenantId);
+        modelBuilder.Entity<Issue>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
+        modelBuilder.Entity<Label>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
         modelBuilder.Entity<CommitActivity>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
-        modelBuilder.Entity<Milestone>().HasQueryFilter(x => _tenantId == Guid.Empty || x.Repository!.TenantId == _tenantId);
+        modelBuilder.Entity<Milestone>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
         modelBuilder.Entity<GitHubProject>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
         modelBuilder.Entity<SubDashboard>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
         modelBuilder.Entity<Dashboard>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
-        modelBuilder.Entity<DashboardFolder>().HasQueryFilter(x => _tenantId == Guid.Empty || x.Dashboard!.TenantId == _tenantId);
+        modelBuilder.Entity<DashboardFolder>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
         modelBuilder.Entity<SyncJob>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
         modelBuilder.Entity<AuditLogEntry>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
         modelBuilder.Entity<Cycle>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
