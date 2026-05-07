@@ -21,10 +21,15 @@ public sealed class SyncBackgroundService(
                 var db = scope.ServiceProvider.GetRequiredService<GitInsightDbContext>();
                 var executor = scope.ServiceProvider.GetRequiredService<ISyncExecutionService>();
 
+                // Pending jobs have StartedAt = null, so the previous
+                // OrderBy(x => x.StartedAt) was effectively non-deterministic
+                // and could starve a tenant. UUIDv4 ordering isn't strictly
+                // FIFO but is at least stable. A CreatedAt column would be
+                // better — deferred to a future schema change.
                 var pending = await db.SyncJobs
                     .AsNoTracking()
                     .Where(x => x.Status == SyncStatus.Pending)
-                    .OrderBy(x => x.StartedAt)
+                    .OrderBy(x => x.Id)
                     .Take(5)
                     .Select(x => new { x.Id, x.TenantId })
                     .ToListAsync(stoppingToken);
