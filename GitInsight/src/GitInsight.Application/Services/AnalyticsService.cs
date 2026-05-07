@@ -166,7 +166,27 @@ public sealed class AnalyticsService(
 
         return all;
     }
-    private static double Percentile(IReadOnlyList<double> ordered, int percentile)
+    // Type-7 (linear interpolation) percentile, matching Excel/Numpy default.
+    // Caller passes a sorted ascending list — we re-sort defensively so a
+    // future caller can't quietly produce wrong percentiles (BUG 2.5).
+    internal static double Percentile(IReadOnlyList<double> values, int percentile)
+    {
+        var ordered = values is List<double> list && IsSortedAscending(list)
+            ? list
+            : values.OrderBy(x => x).ToList();
+        return PercentileOnSorted(ordered, percentile);
+    }
+
+    private static bool IsSortedAscending(List<double> values)
+    {
+        for (var i = 1; i < values.Count; i++)
+        {
+            if (values[i] < values[i - 1]) return false;
+        }
+        return true;
+    }
+
+    private static double PercentileOnSorted(IReadOnlyList<double> ordered, int percentile)
     {
         if (ordered.Count == 0)
         {
