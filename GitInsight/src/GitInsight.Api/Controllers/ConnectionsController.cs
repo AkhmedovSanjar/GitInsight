@@ -19,11 +19,6 @@ public sealed class ConnectionsController(
     [HttpPost]
     public async Task<ActionResult<ConnectionDto>> Create([FromBody] CreateConnectionRequest request, CancellationToken cancellationToken)
     {
-        if (tenantContext.TenantId == Guid.Empty)
-        {
-            return BadRequest("Missing tenant context. Provide X-Tenant-Id header.");
-        }
-
         var authType = Enum.TryParse<AuthType>(request.AuthType, true, out var parsed)
             ? parsed
             : AuthType.PersonalAccessToken;
@@ -49,11 +44,6 @@ public sealed class ConnectionsController(
     [HttpGet]
     public async Task<ActionResult<IReadOnlyList<ConnectionDto>>> List(CancellationToken cancellationToken)
     {
-        if (tenantContext.TenantId == Guid.Empty)
-        {
-            return BadRequest("Missing tenant context. Provide X-Tenant-Id header.");
-        }
-
         var items = await connections.ListByTenantAsync(tenantContext.TenantId, cancellationToken);
         return Ok(items.Select(x => new ConnectionDto(x.Id, x.TenantId, x.AuthType.ToString(), x.GitHubLogin, x.Scopes, x.CreatedAt, x.LastSyncAt)).ToList());
     }
@@ -61,11 +51,6 @@ public sealed class ConnectionsController(
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
-        if (tenantContext.TenantId == Guid.Empty)
-        {
-            return BadRequest("Missing tenant context. Provide X-Tenant-Id header.");
-        }
-
         await CancelActiveJobsAsync(id, cancellationToken);
         await connections.DeleteAsync(id, cancellationToken);
         return NoContent();
@@ -74,11 +59,6 @@ public sealed class ConnectionsController(
     [HttpPost("{id:guid}/deactivate")]
     public async Task<IActionResult> Deactivate(Guid id, CancellationToken cancellationToken)
     {
-        if (tenantContext.TenantId == Guid.Empty)
-        {
-            return BadRequest("Missing tenant context. Provide X-Tenant-Id header.");
-        }
-
         var connection = await connections.GetByIdAsync(id, cancellationToken);
         if (connection is null)
         {
