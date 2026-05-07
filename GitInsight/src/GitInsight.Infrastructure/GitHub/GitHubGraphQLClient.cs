@@ -5,14 +5,20 @@ namespace GitInsight.Infrastructure.GitHub;
 
 public sealed class GitHubGraphQLClient(HttpClient httpClient)
 {
-    public Task<string> GetProjectsV2Async(string token, string owner, CancellationToken cancellationToken = default)
-        => PostAsync(token, "query { viewer { login } }", cancellationToken);
+    private const string ProjectsV2Query =
+        "query($owner:String!){" +
+        " user(login:$owner){ projectsV2(first:50){ nodes{ id title shortDescription } } }" +
+        " organization(login:$owner){ projectsV2(first:50){ nodes{ id title shortDescription } } }" +
+        " }";
 
-    private async Task<string> PostAsync(string token, string query, CancellationToken cancellationToken)
+    public Task<string> GetProjectsV2Async(string token, string owner, CancellationToken cancellationToken = default)
+        => PostAsync(token, ProjectsV2Query, new { owner }, cancellationToken);
+
+    private async Task<string> PostAsync(string token, string query, object? variables, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Post, string.Empty)
         {
-            Content = JsonContent.Create(new { query })
+            Content = JsonContent.Create(new { query, variables })
         };
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
         request.Headers.Accept.ParseAdd("application/vnd.github+json");
