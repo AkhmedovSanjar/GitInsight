@@ -105,6 +105,22 @@ public sealed class IntelligenceService(
                     }
                 }
             }
+            else if (mean > 0)
+            {
+                // Flat baseline (every week identical). z-score is undefined,
+                // but a sudden 50% increase over the mean is still an anomaly
+                // worth surfacing — fall back to absolute-threshold detection.
+                foreach (var week in issuesByWeek)
+                {
+                    if (week.Count >= mean * 1.5)
+                    {
+                        alerts.Add(new AnomalyAlertDto(
+                            "issue_spike",
+                            $"Spike against flat baseline: {week.Count} issues opened in week of {week.Week:yyyy-MM-dd} (baseline avg: {mean:F0})",
+                            now));
+                    }
+                }
+            }
         }
 
         // Detect stale repos (no activity in last 30 days)
