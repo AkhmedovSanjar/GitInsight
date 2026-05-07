@@ -33,7 +33,7 @@ builder.Services.AddCors(options =>
     });
 });
 
-var allowDevDefaults = builder.Configuration.GetValue("Auth:AllowDevDefaults", false) || builder.Environment.IsDevelopment();
+var allowDevDefaults = builder.Environment.IsDevelopment();
 
 var jwtKey = builder.Configuration["Auth:Jwt:Key"];
 if (string.IsNullOrWhiteSpace(jwtKey))
