@@ -54,12 +54,14 @@ public static class DependencyInjection
         services.AddHttpClient<IGitHubApiClient, GitHubRestClient>(client =>
         {
             client.BaseAddress = new Uri(gitHubApiBaseUrl);
+            client.Timeout = TimeSpan.FromSeconds(30);
             client.DefaultRequestHeaders.UserAgent.ParseAdd("GitInsight/1.0");
         });
 
         services.AddHttpClient<GitHubGraphQLClient>(client =>
         {
             client.BaseAddress = new Uri("https://api.github.com/graphql");
+            client.Timeout = TimeSpan.FromSeconds(30);
             client.DefaultRequestHeaders.UserAgent.ParseAdd("GitInsight/1.0");
         });
 
