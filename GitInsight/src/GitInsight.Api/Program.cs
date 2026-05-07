@@ -155,7 +155,7 @@ if (IsDatabaseEndpointReachable(connectionString, app.Logger))
 
     try
     {
-        await EnsurePlatformAdminAsync(scope.ServiceProvider, app.Configuration, app.Logger);
+        await EnsurePlatformAdminAsync(scope.ServiceProvider, app.Configuration, app.Logger, allowDevDefaults);
     }
     catch (Exception ex)
     {
@@ -209,13 +209,27 @@ static bool IsDatabaseEndpointReachable(string connectionString, ILogger logger)
     }
 }
 
-static async Task EnsurePlatformAdminAsync(IServiceProvider services, IConfiguration configuration, ILogger logger)
+static async Task EnsurePlatformAdminAsync(IServiceProvider services, IConfiguration configuration, ILogger logger, bool allowDevDefaults)
 {
+    var configuredUsername = configuration["Auth:SeedAdmin:Username"];
+    var configuredPassword = configuration["Auth:SeedAdmin:Password"];
+    var hasConfiguredCreds = !string.IsNullOrWhiteSpace(configuredUsername) && !string.IsNullOrWhiteSpace(configuredPassword);
+
+    if (!hasConfiguredCreds && !allowDevDefaults)
+    {
+        logger.LogInformation("Auth:SeedAdmin not configured and dev defaults disabled; skipping platform admin seed.");
+        return;
+    }
+
     var users = services.GetRequiredService<IUserAccountRepository>();
     var hasher = services.GetRequiredService<IPasswordHasher>();
 
-    var username = configuration["Auth:SeedAdmin:Username"] ?? "platform-admin";
-    var password = configuration["Auth:SeedAdmin:Password"] ?? "ChangeMe_123!";
+    var username = configuredUsername ?? "platform-admin";
+    var password = configuredPassword ?? "ChangeMe_123!";
+    if (!hasConfiguredCreds)
+    {
+        logger.LogCritical("Seeding platform admin with deterministic dev fallback credentials. CHANGE Auth:SeedAdmin:Username/Password BEFORE PRODUCTION USE.");
+    }
 
     var existing = await users.GetByUsernameAsync(username);
     if (existing is not null)
