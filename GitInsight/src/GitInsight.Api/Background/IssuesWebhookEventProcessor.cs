@@ -68,6 +68,27 @@ public sealed class IssuesWebhookEventProcessor(
             authorLogin = loginNode.GetString() ?? string.Empty;
         }
 
+        var body = issueNode.TryGetProperty("body", out var bodyNode) && bodyNode.ValueKind == JsonValueKind.String
+            ? bodyNode.GetString()
+            : null;
+
+        DateTimeOffset? closedAt = null;
+        if (issueNode.TryGetProperty("closed_at", out var closedNode)
+            && closedNode.ValueKind == JsonValueKind.String
+            && closedNode.TryGetDateTimeOffset(out var parsedClosed))
+        {
+            closedAt = parsedClosed;
+        }
+
+        var assignees = Array.Empty<string>();
+        if (issueNode.TryGetProperty("assignees", out var assigneesNode) && assigneesNode.ValueKind == JsonValueKind.Array)
+        {
+            assignees = assigneesNode.EnumerateArray()
+                .Select(a => a.TryGetProperty("login", out var l) ? l.GetString() ?? string.Empty : string.Empty)
+                .Where(login => !string.IsNullOrWhiteSpace(login))
+                .ToArray();
+        }
+
         var mapped = new Issue
         {
             Id = Guid.NewGuid(),
@@ -75,6 +96,9 @@ public sealed class IssuesWebhookEventProcessor(
             GitHubId = id,
             Number = number,
             Title = title,
+            Body = body,
+            ClosedAt = closedAt,
+            AssigneeLogins = assignees,
             State = string.Equals(state, "open", StringComparison.OrdinalIgnoreCase) ? IssueState.Open : IssueState.Closed,
             IsPullRequest = string.Equals(envelope.EventName, "pull_request", StringComparison.OrdinalIgnoreCase),
             AuthorLogin = authorLogin,
