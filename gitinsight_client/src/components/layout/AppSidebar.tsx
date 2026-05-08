@@ -17,7 +17,6 @@ import {
   Settings,
   ShieldCheck,
   Target,
-  Users,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "@/components/ui/sonner";
@@ -32,7 +31,6 @@ const baseNavItems = [
   { title: "Delivery", path: "/delivery", icon: Target },
   { title: "Cycle Insights", path: "/cycle-insights", icon: LineChart },
   { title: "Cycles", path: "/cycles", icon: CalendarRange },
-  { title: "Teams", path: "/teams", icon: Users },
   { title: "Repositories", path: "/repositories", icon: GitBranch },
   { title: "Projects", path: "/projects", icon: FolderKanban },
   { title: "Issues", path: "/issues", icon: CircleDot },

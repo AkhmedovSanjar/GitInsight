@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <!-- GitInsight favicon: rounded teal tile + bar-chart glyph -->
+  <rect x="0" y="0" width="64" height="64" rx="14" ry="14" fill="hsl(175, 75%, 42%)" />
+  <g fill="#ffffff">
+    <!-- Three ascending bars suggesting an insight / chart -->
+    <rect x="14" y="36" width="9" height="16" rx="2" />
+    <rect x="27.5" y="26" width="9" height="26" rx="2" />
+    <rect x="41" y="16" width="9" height="36" rx="2" />
+    <!-- Trend dot above the tallest bar -->
+    <circle cx="45.5" cy="11" r="3" />
+  </g>
+</svg>

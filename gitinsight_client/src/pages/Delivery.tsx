@@ -7,7 +7,6 @@ import KpiCards from "@/components/delivery/KpiCards";
 import BreakdownTable from "@/components/delivery/BreakdownTable";
 import LabelBreakdownTable from "@/components/delivery/LabelBreakdownTable";
 import TrendChart from "@/components/delivery/TrendChart";
-import AgingCard from "@/components/delivery/AgingCard";
 import { useCycles, useDeliveryMetrics, useRepositories } from "@/hooks/useGitInsight";
 import type { DeliveryPeriodKind } from "@/services/api/types";
 import { useAppConfigStore } from "@/store/useAppConfigStore";
@@ -46,7 +45,6 @@ const Delivery = () => {
   }, [defaultRepositoryIds, repositories]);
   const shouldWaitForDefaultRepoScope = !urlRepos && defaultRepositoryIds.length > 0 && repositoriesQuery.isLoading;
   const repos = urlRepos ?? (defaultScopedRepos.length > 0 ? defaultScopedRepos : undefined);
-  const teams = parseCsv(searchParams.get("teams"));
 
   const metricsQuery = useDeliveryMetrics(
     {
@@ -55,7 +53,6 @@ const Delivery = () => {
       from: period === "custom" ? from : undefined,
       to: period === "custom" ? to : undefined,
       repos,
-      teams,
     },
     { enabled: !shouldWaitForDefaultRepoScope },
   );
@@ -83,15 +80,6 @@ const Delivery = () => {
       }
     });
 
-  const handleTeamFilter = (teamId: string) =>
-    updateUrl((params) => {
-      const current = parseCsv(params.get("teams")) ?? [];
-      const next = current.includes(teamId)
-        ? current.filter((id) => id !== teamId)
-        : [...current, teamId];
-      if (next.length === 0) params.delete("teams"); else params.set("teams", next.join(","));
-    });
-
   const handleRepoFilter = (repoId: string) =>
     updateUrl((params) => {
       const current = parseCsv(params.get("repos")) ?? [];
@@ -104,12 +92,11 @@ const Delivery = () => {
   const clearFilters = () =>
     updateUrl((params) => {
       params.delete("repos");
-      params.delete("teams");
     });
 
   const data = metricsQuery.data;
   const periodLabel = data?.period.label;
-  const hasUrlFilters = (urlRepos && urlRepos.length > 0) || (teams && teams.length > 0);
+  const hasUrlFilters = !!urlRepos && urlRepos.length > 0;
   const isDefaultRepoScoped = !urlRepos && defaultScopedRepos.length > 0;
   const isFiltering = hasUrlFilters || isDefaultRepoScoped;
   const isLoading = metricsQuery.isLoading || shouldWaitForDefaultRepoScope;
@@ -118,7 +105,6 @@ const Delivery = () => {
     <div className="space-y-3">
       <PageHeader
         title="Delivery"
-        eyebrow="Shape Up"
         description={
           periodLabel
             ? `Tasks and bugs across the active scope for ${periodLabel}.`
@@ -138,7 +124,7 @@ const Delivery = () => {
       {isFiltering && (
         <div className="flex items-center gap-2 rounded-xl border border-border/60 bg-background/40 px-3 py-1.5 text-[11px] text-muted-foreground">
           {hasUrlFilters
-            ? "Filtering by URL params — click another row to add or remove a filter."
+            ? "Filtering by repository — click another row to add or remove a repo."
             : `Using ${defaultScopedRepos.length} repos from Settings default scope.`}
           {hasUrlFilters && (
             <button type="button" className="ml-auto text-primary underline-offset-2 hover:underline" onClick={clearFilters}>
@@ -162,9 +148,7 @@ const Delivery = () => {
         <>
           <KpiCards data={data.cards} buckets={data.cardBuckets} />
 
-          <AgingCard data={data.aging} />
-
-          <div className="grid gap-3 lg:grid-cols-3">
+          <div className="grid gap-3 lg:grid-cols-2">
             <BreakdownTable
               title="By Repo"
               rows={data.byRepo.map((row) => ({
@@ -177,20 +161,6 @@ const Delivery = () => {
                 onClick: () => handleRepoFilter(row.repositoryId),
               }))}
               emptyHint="Add repositories from the Repositories page."
-            />
-            <BreakdownTable
-              title="By Team"
-              rows={data.byTeam.map((row) => ({
-                key: row.teamId ?? "unassigned",
-                name: row.teamName,
-                accent: row.colorHex,
-                tasksOpen: row.tasksOpen,
-                tasksClosed: row.tasksClosed,
-                bugsOpen: row.bugsOpen,
-                bugsClosed: row.bugsClosed,
-                onClick: row.teamId ? () => handleTeamFilter(row.teamId!) : undefined,
-              }))}
-              emptyHint="Set up teams and assign GitHub logins on the Teams page."
             />
             <LabelBreakdownTable
               title="By Label"

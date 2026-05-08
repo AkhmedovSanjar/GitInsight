@@ -394,30 +394,6 @@ export interface CreateCycleRequest {
 
 export type UpdateCycleRequest = CreateCycleRequest;
 
-export interface TeamDto {
-  id: string;
-  name: string;
-  colorHex: string;
-  sortOrder: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface CreateTeamRequest {
-  name: string;
-  colorHex?: string;
-}
-
-export interface UpdateTeamRequest {
-  name: string;
-  colorHex?: string;
-  sortOrder?: number;
-}
-
-export interface TeamMembershipDto {
-  gitHubLogin: string;
-}
-
 export interface IssueClassificationSettingsDto {
   bugLabels: string[];
   taskLabels: string[];
