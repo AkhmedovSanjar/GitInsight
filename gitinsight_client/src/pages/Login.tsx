@@ -62,8 +62,8 @@ const Login = () => {
                 try {
                   await login.mutateAsync({ username, password });
                   window.location.replace("/");
-                } catch (err: any) {
-                  setError(err?.message || "Login failed");
+                } catch (err: unknown) {
+                  setError(err instanceof Error ? err.message : "Login failed");
                 }
               }}
             >
@@ -84,8 +84,8 @@ const Login = () => {
                     companySlug: slugPreview || `tenant-${Date.now()}`,
                   });
                   setMessage(`${result.message} Tenant: ${result.tenantId}`);
-                } catch (err: any) {
-                  setError(err?.message || "Registration failed");
+                } catch (err: unknown) {
+                  setError(err instanceof Error ? err.message : "Registration failed");
                 }
               }}
             >

@@ -117,14 +117,23 @@ public sealed class AnalyticsExportService(IAnalyticsService analyticsService) :
         var commands = new StringBuilder();
         commands.AppendLine("BT");
         commands.AppendLine("/F1 10 Tf");
-        foreach (var line in lines)
+        var lineList = lines.ToList();
+        var rendered = 0;
+        foreach (var line in lineList)
         {
-            commands.AppendLine($"72 {y} Td ({Escape(line)}) Tj");
-            y -= 14;
             if (y < 72)
             {
+                // Hand-rolled PDF can't split across pages; instead of silently
+                // dropping the rest of the content, render an explicit
+                // "(N more lines truncated)" footer so operators see they need
+                // a CSV export for the full data.
+                var remaining = lineList.Count - rendered;
+                commands.AppendLine($"72 {y + 14} Td ({Escape($"... {remaining} more lines truncated. Export CSV for full data.")}) Tj");
                 break;
             }
+            commands.AppendLine($"72 {y} Td ({Escape(line)}) Tj");
+            y -= 14;
+            rendered++;
         }
 
         commands.AppendLine("ET");

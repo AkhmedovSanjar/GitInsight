@@ -12,7 +12,10 @@ public sealed class EfSyncJobRepository(GitInsightDbContext db) : ISyncJobReposi
         => db.SyncJobs.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 
     public async Task<IReadOnlyList<SyncJob>> ListByTenantAsync(Guid tenantId, CancellationToken cancellationToken = default)
-        => await db.SyncJobs.Where(x => x.TenantId == tenantId).OrderByDescending(x => x.StartedAt).ToListAsync(cancellationToken);
+    {
+        db.AssertTenantMatches(tenantId);
+        return await db.SyncJobs.Where(x => x.TenantId == tenantId).OrderByDescending(x => x.StartedAt).ToListAsync(cancellationToken);
+    }
 
     public async Task<IReadOnlyList<SyncJob>> ListByStatusAsync(Guid tenantId, SyncStatus status, CancellationToken cancellationToken = default)
         => await db.SyncJobs.Where(x => x.TenantId == tenantId && x.Status == status).ToListAsync(cancellationToken);

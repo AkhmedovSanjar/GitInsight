@@ -15,6 +15,7 @@ public sealed class EfAuditLogRepository(GitInsightDbContext db) : IAuditLogRepo
 
     public async Task<IReadOnlyList<AuditLogEntry>> ListByTenantAsync(Guid tenantId, int skip = 0, int take = 50, CancellationToken cancellationToken = default)
     {
+        db.AssertTenantMatches(tenantId);
         return await db.AuditLogs
             .Where(a => a.TenantId == tenantId)
             .OrderByDescending(a => a.Timestamp)

@@ -128,6 +128,7 @@ export interface IssueDto {
   authorLogin: string;
   updatedAt: string;
   labels: string[];
+  issueType: string;
   url?: string | null;
 }
 
@@ -311,12 +312,11 @@ export interface DeliveryTeamBreakdownDto {
   bugsClosed: number;
 }
 
-export interface DeliveryPriorityBreakdownDto {
-  priority: string;
-  tasksOpen: number;
-  tasksClosed: number;
-  bugsOpen: number;
-  bugsClosed: number;
+export interface DeliveryLabelBreakdownDto {
+  labelName: string;
+  open: number;
+  closed: number;
+  total: number;
 }
 
 export interface DeliveryTrendPointDto {
@@ -357,7 +357,7 @@ export interface DeliveryMetricsDto {
   cardBuckets: DeliveryCardBucketsDto;
   byRepo: DeliveryRepoBreakdownDto[];
   byTeam: DeliveryTeamBreakdownDto[];
-  byPriority: DeliveryPriorityBreakdownDto[];
+  byLabel: DeliveryLabelBreakdownDto[];
   trend: DeliveryTrendPointDto[];
   aging: AgingBucketsDto;
 }
@@ -393,30 +393,6 @@ export interface CreateCycleRequest {
 }
 
 export type UpdateCycleRequest = CreateCycleRequest;
-
-export interface TeamDto {
-  id: string;
-  name: string;
-  colorHex: string;
-  sortOrder: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface CreateTeamRequest {
-  name: string;
-  colorHex?: string;
-}
-
-export interface UpdateTeamRequest {
-  name: string;
-  colorHex?: string;
-  sortOrder?: number;
-}
-
-export interface TeamMembershipDto {
-  gitHubLogin: string;
-}
 
 export interface IssueClassificationSettingsDto {
   bugLabels: string[];
@@ -482,6 +458,22 @@ export interface TasksVsBugsRatioPointDto {
   bugsClosed: number;
 }
 
+export interface CycleRepoBreakdownDto {
+  repositoryId: string;
+  repositoryFullName: string;
+  tasksOpen: number;
+  tasksClosed: number;
+  bugsOpen: number;
+  bugsClosed: number;
+}
+
+export interface CycleTypeSummaryDto {
+  tasksTotal: number;
+  bugsTotal: number;
+  openAtEndTasks: number;
+  openAtEndBugs: number;
+}
+
 export interface CycleInsightsDto {
   cycle: CycleSummaryDto;
   burnup: CycleBurnupDto;
@@ -489,6 +481,9 @@ export interface CycleInsightsDto {
   bugTrend: MultiCycleBugPointDto[];
   flow: DeliveryTrendPointDto[];
   ratio: TasksVsBugsRatioPointDto[];
+  byRepo: CycleRepoBreakdownDto[];
+  type: CycleTypeSummaryDto;
+  asOfUtc: string;
 }
 
 export type CycleInsightsFlowKind = "cycle" | "last_30" | "custom";

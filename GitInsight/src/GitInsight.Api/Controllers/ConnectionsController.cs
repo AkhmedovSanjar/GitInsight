@@ -51,6 +51,12 @@ public sealed class ConnectionsController(
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id, CancellationToken cancellationToken)
     {
+        var connection = await connections.GetByIdAsync(id, cancellationToken);
+        if (connection is null || !BelongsToCallerTenant(connection))
+        {
+            return NotFound();
+        }
+
         await CancelActiveJobsAsync(id, cancellationToken);
         await connections.DeleteAsync(id, cancellationToken);
         return NoContent();
@@ -60,7 +66,7 @@ public sealed class ConnectionsController(
     public async Task<IActionResult> Deactivate(Guid id, CancellationToken cancellationToken)
     {
         var connection = await connections.GetByIdAsync(id, cancellationToken);
-        if (connection is null)
+        if (connection is null || !BelongsToCallerTenant(connection))
         {
             return NotFound("Connection not found.");
         }
@@ -74,6 +80,13 @@ public sealed class ConnectionsController(
             ConnectionId = id,
             CancelledJobs = cancelledJobs
         });
+    }
+
+    private bool BelongsToCallerTenant(GitHubConnection connection)
+    {
+        // Platform admins (Guid.Empty) bypass; everyone else must own the row.
+        var callerTenant = tenantContext.TenantId;
+        return callerTenant == Guid.Empty || connection.TenantId == callerTenant;
     }
 
     private async Task<int> CancelActiveJobsAsync(Guid connectionId, CancellationToken cancellationToken)

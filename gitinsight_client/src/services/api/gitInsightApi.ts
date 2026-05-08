@@ -4,7 +4,6 @@ import type {
   AdminUserDto,
   ConnectionDto,
   CreateCycleRequest,
-  CreateTeamRequest,
   CycleDto,
   CycleInsightsDto,
   CycleInsightsQueryParams,
@@ -33,12 +32,9 @@ import type {
   AnomalyAlertDto,
   LabelSuggestionDto,
   AuditLogEntryDto,
-  TeamDto,
-  TeamMembershipDto,
   UpdateCycleRequest,
   UpdateIssueClassificationSettingsRequest,
   UpdateOrganizationScopeRequest,
-  UpdateTeamRequest,
   OrganizationScopeDto,
 } from "@/services/api/types";
 
@@ -314,25 +310,6 @@ export const gitInsightApi = {
     apiRequest<CycleDto>(`/api/cycles/${cycleId}`, { method: "PUT", body: payload }),
   deleteCycle: (cycleId: string) =>
     apiRequest<void>(`/api/cycles/${cycleId}`, { method: "DELETE" }),
-
-  listTeams: () => apiRequest<TeamDto[]>("/api/teams"),
-  createTeam: (payload: CreateTeamRequest) =>
-    apiRequest<TeamDto>("/api/teams", { method: "POST", body: payload }),
-  updateTeam: (teamId: string, payload: UpdateTeamRequest) =>
-    apiRequest<TeamDto>(`/api/teams/${teamId}`, { method: "PUT", body: payload }),
-  deleteTeam: (teamId: string) =>
-    apiRequest<void>(`/api/teams/${teamId}`, { method: "DELETE" }),
-
-  listTeamMemberships: (teamId: string, cycleId: string) =>
-    apiRequest<TeamMembershipDto[]>(`/api/teams/${teamId}/memberships`, {
-      query: { cycleId },
-    }),
-  replaceTeamMemberships: (teamId: string, cycleId: string, gitHubLogins: string[]) =>
-    apiRequest<TeamMembershipDto[]>(`/api/teams/${teamId}/memberships`, {
-      method: "PUT",
-      query: { cycleId },
-      body: { gitHubLogins },
-    }),
 
   getClassificationSettings: () =>
     apiRequest<IssueClassificationSettingsDto>("/api/settings/classification"),

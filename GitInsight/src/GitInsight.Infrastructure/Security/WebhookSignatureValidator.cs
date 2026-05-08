@@ -7,6 +7,11 @@ public static class WebhookSignatureValidator
 {
     public static bool IsValid(string payload, string secret, string signatureHeader)
     {
+        if (string.IsNullOrWhiteSpace(secret))
+        {
+            return false;
+        }
+
         if (string.IsNullOrWhiteSpace(signatureHeader) || !signatureHeader.StartsWith("sha256=", StringComparison.OrdinalIgnoreCase))
         {
             return false;

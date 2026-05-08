@@ -98,7 +98,13 @@ const AppShell = ({ children }: AppShellProps) => {
     setSearchResults([]);
     switch (item.type) {
       case "repository": navigate("/repositories"); break;
-      case "dashboard": navigate(item.subDashboardId ? `/dashboards/${item.subDashboardId}?active=${item.id}&board=${item.id}` : `/dashboards?active=${item.id}&board=${item.id}`); break;
+      case "dashboard": {
+        const id = encodeURIComponent(item.id);
+        const board = encodeURIComponent(item.id);
+        const sub = item.subDashboardId ? encodeURIComponent(item.subDashboardId) : null;
+        navigate(sub ? `/dashboards/${sub}?active=${id}&board=${board}` : `/dashboards?active=${id}&board=${board}`);
+        break;
+      }
       case "issue": if (item.url) window.open(item.url, "_blank"); else navigate("/issues"); break;
       case "project": navigate("/projects"); break;
     }

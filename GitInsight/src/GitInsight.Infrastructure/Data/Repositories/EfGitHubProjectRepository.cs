@@ -8,10 +8,13 @@ namespace GitInsight.Infrastructure.Data.Repositories;
 public sealed class EfGitHubProjectRepository(GitInsightDbContext db) : IGitHubProjectRepository
 {
     public async Task<IReadOnlyList<GitHubProject>> ListByTenantAsync(Guid tenantId, CancellationToken cancellationToken = default)
-        => await db.GitHubProjects
+    {
+        db.AssertTenantMatches(tenantId);
+        return await db.GitHubProjects
             .Where(x => x.TenantId == tenantId)
             .OrderBy(x => x.Title)
             .ToListAsync(cancellationToken);
+    }
 
     public async Task<IReadOnlyList<GitHubProject>> ListByIdsAsync(Guid tenantId, IReadOnlyCollection<Guid> projectIds, CancellationToken cancellationToken = default)
     {

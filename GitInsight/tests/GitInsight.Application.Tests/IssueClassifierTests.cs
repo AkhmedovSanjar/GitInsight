@@ -63,6 +63,32 @@ public sealed class IssueClassifierTests
     }
 
     [Fact]
+    public void ClassifyType_DefaultSettingsRecognizePlainBugAndTaskLabels()
+    {
+        IssueClassifier.ClassifyType(NewIssue("bug"), new IssueClassificationSettings()).Should().Be("bug");
+        IssueClassifier.ClassifyType(NewIssue("task"), new IssueClassificationSettings()).Should().Be("task");
+    }
+
+    [Fact]
+    public void ApplyIssueTypeFilter_UsesConfiguredLabelsInsteadOfTitleHeuristics()
+    {
+        var settings = NewSettings();
+        settings.BugLabels = ["defect"];
+        settings.TaskLabels = ["work-item"];
+
+        var defect = NewIssue("defect");
+        defect.Title = "Checkout problem";
+        var titleOnlyBug = NewIssue("documentation");
+        titleOnlyBug.Title = "Bug bash notes";
+        var task = NewIssue("work-item");
+
+        var bugs = IssueWorkItemFilter.ApplyIssueTypeFilter([defect, titleOnlyBug, task], "Bug", settings);
+
+        bugs.Should().ContainSingle();
+        bugs[0].Should().BeSameAs(defect);
+    }
+
+    [Fact]
     public void ClassifyPriority_PicksP0FromLabel()
     {
         var settings = NewSettings();

@@ -11,6 +11,7 @@ public sealed class FolderEngineService(
     IDashboardFolderRepository folders,
     IIssueRepository issues,
     IRepositoryRepository repositories,
+    IIssueClassificationSettingsRepository classificationSettings,
     ITenantContext tenantContext) : IFolderEngineService
 {
     public async Task<DashboardFolderDto> AddFolderAsync(Guid dashboardId, AddFolderRequest request, CancellationToken cancellationToken = default)
@@ -23,8 +24,11 @@ public sealed class FolderEngineService(
         if (!string.IsNullOrWhiteSpace(request.FilterField) &&
             !string.IsNullOrWhiteSpace(request.FilterOperator) &&
             !string.IsNullOrWhiteSpace(request.FilterValue) &&
-            Enum.TryParse<FilterOperator>(request.FilterOperator, true, out var filterOperator))
+            Enum.TryParse<FilterOperator>(request.FilterOperator, true, out var filterOperator) &&
+            Enum.IsDefined(filterOperator))
         {
+            // Enum.TryParse accepts numeric strings even when no member is
+            // defined for that value; IsDefined rejects "999" -> (FilterOperator)999.
             rule = new FolderFilterRule(request.FilterField, filterOperator, request.FilterValue);
         }
 
@@ -79,6 +83,7 @@ public sealed class FolderEngineService(
 
         var allIssues = await issues.ListByRepositoryAsync(repo.Id, 0, 1000, cancellationToken);
         var filtered = ApplyFolderFilter(folder, allIssues);
+        var settings = await classificationSettings.GetOrCreateAsync(tenantContext.TenantId, cancellationToken);
 
         return filtered
             .Select(x => new IssueDto(
@@ -90,6 +95,7 @@ public sealed class FolderEngineService(
                 x.AuthorLogin,
                 x.UpdatedAt,
                 x.Labels.Select(y => y.Name).OrderBy(y => y).ToList(),
+                IssueClassifier.ClassifyType(x, settings),
                 BuildGitHubIssueUrl(x.Repository?.FullName, x.Number)))
             .ToList();
     }

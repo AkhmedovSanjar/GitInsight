@@ -1,10 +1,12 @@
 using GitInsight.Domain.Enums;
+using GitInsight.Domain.Interfaces;
 
 namespace GitInsight.Domain.Entities;
 
-public sealed class Issue
+public sealed class Issue : ITenantScopedEntity
 {
     public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
     public Guid RepositoryId { get; set; }
     public long GitHubId { get; set; }
     public int Number { get; set; }

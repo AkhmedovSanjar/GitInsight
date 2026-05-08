@@ -42,7 +42,6 @@ describe("AppSidebar", () => {
     expect(screen.getByRole("link", { name: "Overview" })).toHaveAttribute("href", "/");
     expect(screen.getByRole("link", { name: "Delivery" })).toHaveAttribute("href", "/delivery");
     expect(screen.getByRole("link", { name: "Cycles" })).toHaveAttribute("href", "/cycles");
-    expect(screen.getByRole("link", { name: "Teams" })).toHaveAttribute("href", "/teams");
     expect(screen.getByRole("link", { name: "Repositories" })).toHaveAttribute("href", "/repositories");
     expect(screen.getByRole("link", { name: "Projects" })).toHaveAttribute("href", "/projects");
     expect(screen.getByRole("link", { name: "Issues" })).toHaveAttribute("href", "/issues");

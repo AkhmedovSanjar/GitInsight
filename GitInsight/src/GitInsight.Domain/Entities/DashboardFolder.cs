@@ -1,11 +1,13 @@
 using GitInsight.Domain.Enums;
+using GitInsight.Domain.Interfaces;
 using GitInsight.Domain.ValueObjects;
 
 namespace GitInsight.Domain.Entities;
 
-public sealed class DashboardFolder
+public sealed class DashboardFolder : ITenantScopedEntity
 {
     public Guid Id { get; set; }
+    public Guid TenantId { get; set; }
     public Guid DashboardId { get; set; }
     public Guid? ParentFolderId { get; set; }
     public string Name { get; set; } = string.Empty;

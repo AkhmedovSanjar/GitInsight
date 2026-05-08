@@ -8,6 +8,22 @@ public sealed class GitInsightDbContext(DbContextOptions<GitInsightDbContext> op
 {
     private readonly Guid _tenantId = tenantContext.TenantId;
 
+    /// <summary>
+    /// The active tenant id captured at DbContext construction. Repositories use
+    /// this to defensively validate that a caller-supplied tenantId matches the
+    /// authenticated tenant. Platform admins (Guid.Empty) skip the check.
+    /// </summary>
+    public Guid CurrentTenantId => _tenantId;
+
+    public void AssertTenantMatches(Guid requestedTenantId)
+    {
+        if (_tenantId != Guid.Empty && requestedTenantId != _tenantId)
+        {
+            throw new UnauthorizedAccessException(
+                $"Tenant mismatch: caller asked for tenant {requestedTenantId} but is authenticated as {_tenantId}.");
+        }
+    }
+
     public DbSet<Tenant> Tenants => Set<Tenant>();
     public DbSet<GitHubConnection> GitHubConnections => Set<GitHubConnection>();
     public DbSet<Repository> Repositories => Set<Repository>();
@@ -32,16 +48,19 @@ public sealed class GitInsightDbContext(DbContextOptions<GitInsightDbContext> op
     {
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(GitInsightDbContext).Assembly);
 
+        // Tenant deliberately has no query filter — platform admins (TenantId=Empty)
+        // need to enumerate tenants. Repositories that access Tenants must guard on
+        // platform-admin role themselves.
         modelBuilder.Entity<GitHubConnection>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
         modelBuilder.Entity<Repository>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
-        modelBuilder.Entity<Issue>().HasQueryFilter(x => _tenantId == Guid.Empty || x.Repository!.TenantId == _tenantId);
-        modelBuilder.Entity<Label>().HasQueryFilter(x => _tenantId == Guid.Empty || x.Repository!.TenantId == _tenantId);
+        modelBuilder.Entity<Issue>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
+        modelBuilder.Entity<Label>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
         modelBuilder.Entity<CommitActivity>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
-        modelBuilder.Entity<Milestone>().HasQueryFilter(x => _tenantId == Guid.Empty || x.Repository!.TenantId == _tenantId);
+        modelBuilder.Entity<Milestone>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
         modelBuilder.Entity<GitHubProject>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
         modelBuilder.Entity<SubDashboard>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
         modelBuilder.Entity<Dashboard>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
-        modelBuilder.Entity<DashboardFolder>().HasQueryFilter(x => _tenantId == Guid.Empty || x.Dashboard!.TenantId == _tenantId);
+        modelBuilder.Entity<DashboardFolder>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
         modelBuilder.Entity<SyncJob>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
         modelBuilder.Entity<AuditLogEntry>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
         modelBuilder.Entity<Cycle>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
@@ -49,6 +68,7 @@ public sealed class GitInsightDbContext(DbContextOptions<GitInsightDbContext> op
         modelBuilder.Entity<TeamMembership>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
         modelBuilder.Entity<IssueClassificationSettings>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
         modelBuilder.Entity<OrganizationScopeSettings>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
+        modelBuilder.Entity<UserAccount>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
     }
 
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)

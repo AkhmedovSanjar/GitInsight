@@ -11,11 +11,14 @@ public sealed class EfTeamRepository(GitInsightDbContext db) : ITeamRepository
         => db.Teams.FirstOrDefaultAsync(x => x.Id == id, cancellationToken);
 
     public async Task<IReadOnlyList<Team>> ListByTenantAsync(Guid tenantId, CancellationToken cancellationToken = default)
-        => await db.Teams
+    {
+        db.AssertTenantMatches(tenantId);
+        return await db.Teams
             .Where(x => x.TenantId == tenantId)
             .OrderBy(x => x.SortOrder)
             .ThenBy(x => x.CreatedAt)
             .ToListAsync(cancellationToken);
+    }
 
     public async Task<int> GetNextSortOrderAsync(Guid tenantId, CancellationToken cancellationToken = default)
         => (await db.Teams

@@ -9,7 +9,6 @@ import Dashboards from "./pages/Dashboards";
 import Delivery from "./pages/Delivery";
 import CycleInsights from "./pages/CycleInsights";
 import Cycles from "./pages/Cycles";
-import Teams from "./pages/Teams";
 import Repositories from "./pages/Repositories";
 import Projects from "./pages/Projects";
 import Issues from "./pages/Issues";
@@ -70,7 +69,6 @@ const ProtectedLayout = () => {
         <Route path="/delivery" element={<Delivery />} />
         <Route path="/cycle-insights" element={<CycleInsights />} />
         <Route path="/cycles" element={<Cycles />} />
-        <Route path="/teams" element={<Teams />} />
         <Route path="/dashboards" element={<DashboardsRedirect />} />
         <Route path="/dashboards/:subDashboardId" element={<Dashboards />} />
         <Route path="/repositories" element={<Repositories />} />

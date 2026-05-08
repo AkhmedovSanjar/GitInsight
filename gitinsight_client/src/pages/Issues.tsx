@@ -15,8 +15,7 @@ type FilterType = "all" | "open" | "closed";
 type SortField = "title" | "repoFullName" | "authorLogin" | "updatedAt";
 
 const PAGE_SIZE = 20;
-const isBugLikeIssue = (title: string, labels: string[]) =>
-  title.toLowerCase().includes("bug") || labels.some((label) => label.toLowerCase().includes("bug"));
+const isBugIssue = (issueType: string) => issueType.toLowerCase() === "bug";
 
 const Issues = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -124,9 +123,9 @@ const Issues = () => {
     const total = allIssues.length;
     const open = allIssues.filter((issue) => issue.state.toLowerCase() === "open").length;
     const closed = allIssues.filter((issue) => issue.state.toLowerCase() === "closed").length;
-    const bugTotal = allIssues.filter((issue) => isBugLikeIssue(issue.title, issue.labels)).length;
-    const bugOpen = allIssues.filter((issue) => isBugLikeIssue(issue.title, issue.labels) && issue.state.toLowerCase() === "open").length;
-    const bugClosed = allIssues.filter((issue) => isBugLikeIssue(issue.title, issue.labels) && issue.state.toLowerCase() === "closed").length;
+    const bugTotal = allIssues.filter((issue) => isBugIssue(issue.issueType)).length;
+    const bugOpen = allIssues.filter((issue) => isBugIssue(issue.issueType) && issue.state.toLowerCase() === "open").length;
+    const bugClosed = allIssues.filter((issue) => isBugIssue(issue.issueType) && issue.state.toLowerCase() === "closed").length;
 
     return { total, open, closed, bugTotal, bugOpen, bugClosed };
   }, [allIssues]);
@@ -297,9 +296,9 @@ const Issues = () => {
                                 {label}
                               </span>
                             )) : <span className="text-xs text-muted-foreground">No labels</span>}
-                            {isBugLikeIssue(issue.title, issue.labels) && (
+                            {isBugIssue(issue.issueType) && (
                               <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/20 bg-amber-500/10 px-2 py-0.5 text-[11px] text-amber-200">
-                                <Bug className="h-3 w-3" /> Bug-like
+                                <Bug className="h-3 w-3" /> Bug
                               </span>
                             )}
                           </div>
@@ -345,6 +344,11 @@ const Issues = () => {
                       {label}
                     </span>
                   )) : <span className="text-xs text-muted-foreground">No labels</span>}
+                  {isBugIssue(issue.issueType) && (
+                    <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/20 bg-amber-500/10 px-2 py-0.5 text-[11px] text-amber-200">
+                      <Bug className="h-3 w-3" /> Bug
+                    </span>
+                  )}
                 </div>
               </div>
             ))}

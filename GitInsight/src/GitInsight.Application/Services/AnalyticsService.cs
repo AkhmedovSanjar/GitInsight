@@ -10,7 +10,8 @@ public sealed class AnalyticsService(
     IRepositoryRepository repositories,
     IIssueRepository issues,
     ICommitActivityRepository commitActivities,
-    IDashboardRepository dashboards) : IAnalyticsService
+    IDashboardRepository dashboards,
+    IIssueClassificationSettingsRepository classificationSettings) : IAnalyticsService
 {
     public async Task<IReadOnlyList<VelocityDataPoint>> GetVelocityAsync(Guid repositoryId, DateTime from, DateTime to, CancellationToken cancellationToken = default)
     {
@@ -36,8 +37,9 @@ public sealed class AnalyticsService(
             ?? throw new InvalidOperationException("Repository not found.");
 
         var allIssues = await LoadIssuesAsync(repositoryId, cancellationToken);
+        var settings = await classificationSettings.GetOrCreateAsync(repository.TenantId, cancellationToken);
 
-        var bugCount = allIssues.Count(IssueWorkItemFilter.IsBugLikeIssue);
+        var bugCount = allIssues.Count(issue => IssueWorkItemFilter.IsBug(issue, settings));
         var total = allIssues.Count;
         var ratio = total == 0 ? 0 : (double)bugCount / total;
 
@@ -166,7 +168,27 @@ public sealed class AnalyticsService(
 
         return all;
     }
-    private static double Percentile(IReadOnlyList<double> ordered, int percentile)
+    // Type-7 (linear interpolation) percentile, matching Excel/Numpy default.
+    // Caller passes a sorted ascending list — we re-sort defensively so a
+    // future caller can't quietly produce wrong percentiles (BUG 2.5).
+    internal static double Percentile(IReadOnlyList<double> values, int percentile)
+    {
+        var ordered = values is List<double> list && IsSortedAscending(list)
+            ? list
+            : values.OrderBy(x => x).ToList();
+        return PercentileOnSorted(ordered, percentile);
+    }
+
+    private static bool IsSortedAscending(List<double> values)
+    {
+        for (var i = 1; i < values.Count; i++)
+        {
+            if (values[i] < values[i - 1]) return false;
+        }
+        return true;
+    }
+
+    private static double PercentileOnSorted(IReadOnlyList<double> ordered, int percentile)
     {
         if (ordered.Count == 0)
         {

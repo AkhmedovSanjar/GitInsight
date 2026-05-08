@@ -42,6 +42,24 @@ public sealed class AnalyticsServiceTests
         result.Ratio.Should().Be(1);
     }
 
+    [Fact]
+    public async Task GetBugDensityAsync_UsesConfiguredClassificationLabels()
+    {
+        var fixture = new AnalyticsServiceFixture();
+        fixture.Settings.Record.BugLabels = ["defect"];
+        var repository = fixture.AddRepository("platform/web");
+
+        fixture.Issues.Items.AddRange(
+            CreateIssue(repository.Id, 11, "Checkout fails", IssueState.Open, false, labelNames: ["defect"]),
+            CreateIssue(repository.Id, 12, "Bug bash notes", IssueState.Open, false, labelNames: ["documentation"]));
+
+        var result = await fixture.Service.GetBugDensityAsync(repository.Id);
+
+        result.BugCount.Should().Be(1);
+        result.TotalCount.Should().Be(2);
+        result.Ratio.Should().Be(0.5);
+    }
+
     private static Issue CreateIssue(
         Guid repositoryId,
         int number,
@@ -92,8 +110,9 @@ public sealed class AnalyticsServiceTests
         public FakeIssueRepository Issues { get; } = new();
         public FakeCommitActivityRepository Commits { get; } = new();
         public FakeDashboardRepository Dashboards { get; } = new();
+        public FakeSettingsRepository Settings { get; } = new();
 
-        public IAnalyticsService Service => new AnalyticsService(Repositories, Issues, Commits, Dashboards);
+        public IAnalyticsService Service => new AnalyticsService(Repositories, Issues, Commits, Dashboards, Settings);
 
         public Repository AddRepository(string fullName)
         {
@@ -189,6 +208,29 @@ public sealed class AnalyticsServiceTests
             => Task.FromResult<IReadOnlyList<CommitActivity>>([]);
 
         public Task UpsertRangeAsync(IEnumerable<CommitActivity> commits, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
+    }
+
+    private sealed class FakeSettingsRepository : IIssueClassificationSettingsRepository
+    {
+        public IssueClassificationSettings Record { get; } = new()
+        {
+            Id = Guid.NewGuid(),
+            TenantId = Guid.NewGuid(),
+            BugLabels = ["bug", "type:bug"],
+            TaskLabels = ["task", "type:task"],
+            FeatureLabels = ["feature", "type:feature"],
+            BugFallbackEnabled = false,
+            BugFallbackKeywords = [],
+            PriorityP0Label = "p0",
+            PriorityP1Label = "p1",
+            PriorityP2Label = "p2",
+        };
+
+        public Task<IssueClassificationSettings> GetOrCreateAsync(Guid tenantId, CancellationToken cancellationToken = default)
+            => Task.FromResult(Record);
+
+        public Task UpdateAsync(IssueClassificationSettings settings, CancellationToken cancellationToken = default)
             => Task.CompletedTask;
     }
 }

@@ -10,5 +10,6 @@ public sealed class LabelConfiguration : IEntityTypeConfiguration<Label>
     {
         builder.HasKey(x => x.Id);
         builder.HasIndex(x => new { x.RepositoryId, x.GitHubId }).IsUnique();
+        builder.HasIndex(x => x.TenantId);
     }
 }

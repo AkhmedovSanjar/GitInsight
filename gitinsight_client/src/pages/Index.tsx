@@ -462,7 +462,12 @@ const Overview = () => {
           <div className="space-y-2">
             {recentSync.map((job) => {
               const status = job.status.toLowerCase();
-              const badgeStatus = status === "completed" ? "synced" : status === "running" ? "syncing" : status === "pending" ? "pending" : status === "failed" ? "error" : "stale";
+              const badgeStatus: "synced" | "syncing" | "pending" | "error" | "stale" =
+                status === "completed" ? "synced"
+                : status === "running" ? "syncing"
+                : status === "pending" ? "pending"
+                : status === "failed" ? "error"
+                : "stale";
               return (
                 <div key={job.id} className="flex flex-col gap-3 rounded-2xl border border-border/60 bg-background/60 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
                   <div className="flex items-center gap-3">
@@ -474,7 +479,7 @@ const Overview = () => {
                   </div>
                   <div className="flex items-center gap-3">
                     <div className="text-xs text-muted-foreground">{job.startedAt ? new Date(job.startedAt).toLocaleTimeString() : "-"}</div>
-                    <StatusBadge status={badgeStatus as never} label={job.status} />
+                    <StatusBadge status={badgeStatus} label={job.status} />
                   </div>
                 </div>
               );

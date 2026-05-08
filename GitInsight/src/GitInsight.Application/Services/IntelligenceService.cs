@@ -42,11 +42,16 @@ public sealed class IntelligenceService(
             if (issue.AssigneeLogins.Length == 0)
                 score += 10;
 
-            // Milestone deadline proximity (max 10 points)
+            // Milestone deadline proximity. Overdue keeps growing past 10 so
+            // a 30-day-overdue milestone doesn't tie with a same-day-overdue one.
             if (issue.Milestone?.DueOn is not null)
             {
                 var daysUntilDue = (issue.Milestone.DueOn.Value - now).TotalDays;
-                if (daysUntilDue <= 0) score += 10;
+                if (daysUntilDue <= 0)
+                {
+                    var daysOverdue = -daysUntilDue;
+                    score += 10 + Math.Min(daysOverdue / 7, 10); // +1 per week overdue, capped at +10
+                }
                 else if (daysUntilDue <= 7) score += 7;
                 else if (daysUntilDue <= 14) score += 4;
             }
@@ -101,6 +106,22 @@ public sealed class IntelligenceService(
                         alerts.Add(new AnomalyAlertDto(
                             "issue_spike",
                             $"Unusual spike: {week.Count} issues opened in week of {week.Week:yyyy-MM-dd} (avg: {mean:F0}, z-score: {zScore:F1})",
+                            now));
+                    }
+                }
+            }
+            else if (mean > 0)
+            {
+                // Flat baseline (every week identical). z-score is undefined,
+                // but a sudden 50% increase over the mean is still an anomaly
+                // worth surfacing — fall back to absolute-threshold detection.
+                foreach (var week in issuesByWeek)
+                {
+                    if (week.Count >= mean * 1.5)
+                    {
+                        alerts.Add(new AnomalyAlertDto(
+                            "issue_spike",
+                            $"Spike against flat baseline: {week.Count} issues opened in week of {week.Week:yyyy-MM-dd} (baseline avg: {mean:F0})",
                             now));
                     }
                 }

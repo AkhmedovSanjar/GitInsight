@@ -12,4 +12,14 @@ public sealed class WebhookSignatureValidatorTests
 
         result.Should().BeFalse();
     }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void IsValid_EmptySecret_ReturnsFalse(string secret)
+    {
+        var result = WebhookSignatureValidator.IsValid("{}", secret, "sha256=" + new string('0', 64));
+
+        result.Should().BeFalse();
+    }
 }

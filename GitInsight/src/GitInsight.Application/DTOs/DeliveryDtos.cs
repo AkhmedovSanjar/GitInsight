@@ -31,12 +31,11 @@ public sealed record DeliveryTeamBreakdownDto(
     int BugsOpen,
     int BugsClosed);
 
-public sealed record DeliveryPriorityBreakdownDto(
-    string Priority,
-    int TasksOpen,
-    int TasksClosed,
-    int BugsOpen,
-    int BugsClosed);
+public sealed record DeliveryLabelBreakdownDto(
+    string LabelName,
+    int Open,
+    int Closed,
+    int Total);
 
 public sealed record DeliveryTrendPointDto(
     DateTimeOffset WeekStart,
@@ -72,7 +71,7 @@ public sealed record DeliveryMetricsDto(
     DeliveryCardBucketsDto CardBuckets,
     IReadOnlyList<DeliveryRepoBreakdownDto> ByRepo,
     IReadOnlyList<DeliveryTeamBreakdownDto> ByTeam,
-    IReadOnlyList<DeliveryPriorityBreakdownDto> ByPriority,
+    IReadOnlyList<DeliveryLabelBreakdownDto> ByLabel,
     IReadOnlyList<DeliveryTrendPointDto> Trend,
     AgingBucketsDto Aging);
 

@@ -10,8 +10,16 @@ namespace GitInsight.Api.Controllers;
 [ApiController]
 [Route("api/admin")]
 [Authorize(Roles = "Admin")]
-public sealed class AdminUsersController(IUserAccountRepository users, GitInsightDbContext db) : ControllerBase
+public sealed class AdminUsersController(IUserAccountRepository users, GitInsightDbContext db, ITenantContext tenantContext) : ControllerBase
 {
+    private bool CallerCanManage(Guid targetTenantId)
+    {
+        // Platform admin (Guid.Empty context) can manage any tenant; regular
+        // tenant admins can only manage users in their own tenant.
+        var callerTenant = tenantContext.TenantId;
+        return callerTenant == Guid.Empty || callerTenant == targetTenantId;
+    }
+
     [HttpGet("users")]
     public async Task<IActionResult> ListAll(CancellationToken cancellationToken)
     {
@@ -43,6 +51,11 @@ public sealed class AdminUsersController(IUserAccountRepository users, GitInsigh
             return NotFound();
         }
 
+        if (!CallerCanManage(user.TenantId))
+        {
+            return Forbid();
+        }
+
         user.IsActive = true;
         user.Role = user.RequestedAdmin ? UserRole.Admin : UserRole.User;
         await users.UpdateAsync(user, cancellationToken);
@@ -57,6 +70,11 @@ public sealed class AdminUsersController(IUserAccountRepository users, GitInsigh
         if (user is null)
         {
             return NotFound();
+        }
+
+        if (!CallerCanManage(user.TenantId))
+        {
+            return Forbid();
         }
 
         if (user.IsPlatformAdmin)
@@ -76,6 +94,11 @@ public sealed class AdminUsersController(IUserAccountRepository users, GitInsigh
         if (user is null)
         {
             return NotFound();
+        }
+
+        if (!CallerCanManage(user.TenantId))
+        {
+            return Forbid();
         }
 
         if (user.IsPlatformAdmin)

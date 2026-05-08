@@ -10,6 +10,7 @@ public sealed class IssueConfiguration : IEntityTypeConfiguration<Issue>
     {
         builder.HasKey(x => x.Id);
         builder.HasIndex(x => new { x.RepositoryId, x.GitHubId }).IsUnique();
+        builder.HasIndex(x => x.TenantId);
         builder.Property(x => x.AssigneeLogins).HasColumnType("jsonb");
         builder.HasMany(x => x.Labels).WithMany(x => x.Issues).UsingEntity("issue_labels");
     }

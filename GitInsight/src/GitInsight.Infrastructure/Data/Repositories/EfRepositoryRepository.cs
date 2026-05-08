@@ -12,6 +12,7 @@ public sealed class EfRepositoryRepository(GitInsightDbContext db, IOrganization
 
     public async Task<IReadOnlyList<Repository>> ListByTenantAsync(Guid tenantId, CancellationToken cancellationToken = default)
     {
+        db.AssertTenantMatches(tenantId);
         var scope = await orgScope.GetOrCreateAsync(tenantId, cancellationToken);
         var query = db.Repositories.Where(x => x.TenantId == tenantId);
         if (scope.SelectedOrganizations is { Length: > 0 } orgs)

@@ -174,7 +174,11 @@ function useToast() {
         listeners.splice(index, 1);
       }
     };
-  }, [state]);
+    // setState identity from useState is stable; only depend on the empty
+    // array so we register/unregister exactly once. The previous [state]
+    // dependency caused a new listener every state change without removing
+    // the old one (cleanup ran with the *new* setState reference).
+  }, []);
 
   return {
     ...state,

@@ -14,11 +14,14 @@ public sealed class EfSubDashboardRepository(GitInsightDbContext db) : ISubDashb
         => db.SubDashboards.FirstOrDefaultAsync(x => x.TenantId == tenantId && x.IsSystemDefault, cancellationToken);
 
     public async Task<IReadOnlyList<SubDashboard>> ListByTenantAsync(Guid tenantId, CancellationToken cancellationToken = default)
-        => await db.SubDashboards
+    {
+        db.AssertTenantMatches(tenantId);
+        return await db.SubDashboards
             .Where(x => x.TenantId == tenantId)
             .OrderBy(x => x.SortOrder)
             .ThenBy(x => x.CreatedAt)
             .ToListAsync(cancellationToken);
+    }
 
     public async Task<int> GetNextSortOrderAsync(Guid tenantId, CancellationToken cancellationToken = default)
         => (await db.SubDashboards
