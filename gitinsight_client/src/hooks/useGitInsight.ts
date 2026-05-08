@@ -477,11 +477,12 @@ export function useDeliveryMetrics(params: DeliveryMetricsQueryParams, options?:
   });
 }
 
-export function useCycleInsights(params: CycleInsightsQueryParams) {
+export function useCycleInsights(params: CycleInsightsQueryParams, options?: { enabled?: boolean }) {
   const scopeKey = useDataScopeKey();
   return useQuery({
     queryKey: ["cycle-insights", params, ...scopeKey],
     queryFn: () => gitInsightApi.getCycleInsights(params),
+    enabled: options?.enabled ?? true,
   });
 }
 

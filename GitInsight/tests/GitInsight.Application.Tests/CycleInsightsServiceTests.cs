@@ -170,6 +170,7 @@ public sealed class CycleInsightsServiceTests
         // core: 1 task closed in period, 1 bug open at end
         fixture.AddIssue(core.Id, IssueState.Closed, createdAt: now.AddDays(-25), closedAt: now.AddDays(-5), labelNames: ["type:task"]);
         fixture.AddIssue(core.Id, IssueState.Open, createdAt: now.AddDays(-10), labelNames: ["type:bug"]);
+        fixture.AddIssue(core.Id, IssueState.Open, createdAt: now.AddDays(-45), labelNames: ["type:task"]);
         // erp: 2 tasks open at end
         fixture.AddIssue(erp.Id, IssueState.Open, createdAt: now.AddDays(-8), labelNames: ["type:task"]);
         fixture.AddIssue(erp.Id, IssueState.Open, createdAt: now.AddDays(-2), labelNames: ["type:task"]);
@@ -202,6 +203,8 @@ public sealed class CycleInsightsServiceTests
         fixture.AddIssue(repo.Id, IssueState.Open, createdAt: now.AddDays(-5), labelNames: ["type:task"]);
         fixture.AddIssue(repo.Id, IssueState.Closed, createdAt: now.AddDays(-20), closedAt: now.AddDays(-3), labelNames: ["type:bug"]);
         fixture.AddIssue(repo.Id, IssueState.Open, createdAt: now.AddDays(-5), labelNames: ["type:feature"]);
+        fixture.AddIssue(repo.Id, IssueState.Open, createdAt: now.AddDays(-40), labelNames: ["type:task"]);
+        fixture.AddIssue(repo.Id, IssueState.Open, createdAt: now.AddDays(2), labelNames: ["type:bug"]);
 
         var result = await fixture.Service.GetInsightsAsync(TenantId, new CycleInsightsQuery(cycle.Id, 6, "cycle", null, null, null, null));
 
@@ -210,6 +213,44 @@ public sealed class CycleInsightsServiceTests
         result!.Type.BugsTotal.Should().Be(1);
         result!.Type.OpenAtEndTasks.Should().Be(1);
         result!.Type.OpenAtEndBugs.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task GetInsightsAsync_ActiveCycle_UsesAsOfUtcInsteadOfFutureCooldownEnd()
+    {
+        var fixture = new Fixture();
+        var now = DateTimeOffset.UtcNow;
+        var cycle = fixture.AddCycle("Pitch 26-2", now.UtcDateTime.AddDays(-30), now.UtcDateTime.AddDays(20));
+        var repo = fixture.AddRepository("benevia/core");
+
+        fixture.AddIssue(repo.Id, IssueState.Open, createdAt: now.AddDays(-1), labelNames: ["type:task"]);
+        fixture.AddIssue(repo.Id, IssueState.Open, createdAt: now.AddDays(2), labelNames: ["type:task"]);
+
+        var result = await fixture.Service.GetInsightsAsync(TenantId, new CycleInsightsQuery(cycle.Id, 6, "cycle", null, null, null, null));
+
+        result.Should().NotBeNull();
+        result!.AsOfUtc.Should().BeBefore(new DateTimeOffset(cycle.CooldownEndUtc, TimeSpan.Zero).AddDays(1));
+        result.Type.TasksTotal.Should().Be(1);
+        result.Type.OpenAtEndTasks.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task GetInsightsAsync_RepositoryScope_OnlyReturnsSelectedRepos()
+    {
+        var fixture = new Fixture();
+        var now = DateTimeOffset.UtcNow;
+        var cycle = fixture.AddCycle("Pitch 26-2", now.UtcDateTime.AddDays(-30), now.UtcDateTime.AddDays(20));
+        var core = fixture.AddRepository("benevia/core");
+        var erp = fixture.AddRepository("benevia/erp");
+
+        fixture.AddIssue(core.Id, IssueState.Open, createdAt: now.AddDays(-5), labelNames: ["type:task"]);
+        fixture.AddIssue(erp.Id, IssueState.Open, createdAt: now.AddDays(-5), labelNames: ["type:task"]);
+
+        var result = await fixture.Service.GetInsightsAsync(TenantId, new CycleInsightsQuery(cycle.Id, 6, "cycle", null, null, [core.Id], null));
+
+        result.Should().NotBeNull();
+        result!.ByRepo.Should().ContainSingle();
+        result.ByRepo[0].RepositoryId.Should().Be(core.Id);
     }
 
     private sealed class Fixture

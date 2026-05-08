@@ -507,6 +507,7 @@ export interface CycleInsightsDto {
   ratio: TasksVsBugsRatioPointDto[];
   byRepo: CycleRepoBreakdownDto[];
   type: CycleTypeSummaryDto;
+  asOfUtc: string;
 }
 
 export type CycleInsightsFlowKind = "cycle" | "last_30" | "custom";

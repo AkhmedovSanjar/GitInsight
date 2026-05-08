@@ -57,4 +57,5 @@ public sealed record CycleInsightsDto(
     IReadOnlyList<DeliveryTrendPointDto> Flow,
     IReadOnlyList<TasksVsBugsRatioPointDto> Ratio,
     IReadOnlyList<CycleRepoBreakdownDto> ByRepo,
-    CycleTypeSummaryDto Type);
+    CycleTypeSummaryDto Type,
+    DateTimeOffset AsOfUtc);

@@ -67,29 +67,31 @@ public sealed class CycleInsightsService(
         var flow = ComputeFlow(teamFilteredIssues, flowStart, flowEnd);
 
         var cycleStart = new DateTimeOffset(cycle.FeatureStartUtc, TimeSpan.Zero);
-        var cycleEnd = new DateTimeOffset(cycle.CooldownEndUtc, TimeSpan.Zero).AddDays(1).AddTicks(-1);
-        var byRepo = ComputeByRepo(teamFilteredIssues, scopedRepos, settings, cycleStart, cycleEnd);
-        var typeSummary = ComputeTypeSummary(teamFilteredIssues, settings, cycleStart, cycleEnd);
+        var effectiveEnd = ResolveEffectiveEnd(cycle);
+        var eligibleIssues = teamFilteredIssues
+            .Where(issue => issue.CreatedAt >= cycleStart && issue.CreatedAt <= effectiveEnd)
+            .ToArray();
+        var byRepo = ComputeByRepo(eligibleIssues, scopedRepos, settings, effectiveEnd);
+        var typeSummary = ComputeTypeSummary(eligibleIssues, settings, effectiveEnd);
 
-        return new CycleInsightsDto(summary, burnup, bugsIncoming, bugTrend, flow, ratio, byRepo, typeSummary);
+        return new CycleInsightsDto(summary, burnup, bugsIncoming, bugTrend, flow, ratio, byRepo, typeSummary, effectiveEnd);
     }
 
     private static IReadOnlyList<CycleRepoBreakdownDto> ComputeByRepo(
-        IReadOnlyList<Issue> issuesScoped,
+        IReadOnlyList<Issue> eligibleIssues,
         IReadOnlyList<Repository> repos,
         IssueClassificationSettings settings,
-        DateTimeOffset start,
         DateTimeOffset end)
     {
         var rows = repos.ToDictionary(r => r.Id, _ => new int[4]); // [tasksOpen, tasksClosed, bugsOpen, bugsClosed]
-        foreach (var issue in issuesScoped)
+        foreach (var issue in eligibleIssues)
         {
             if (!rows.TryGetValue(issue.RepositoryId, out var counts)) continue;
             var type = IssueClassifier.ClassifyType(issue, settings);
             if (type != IssueClassifier.TypeBug && type != IssueClassifier.TypeTask) continue;
 
             var open = IssueClassifier.IsOpenAtPeriodEnd(issue, end);
-            var closed = IssueClassifier.IsClosedInPeriod(issue, start, end);
+            var closed = issue.ClosedAt is { } closedAt && closedAt <= end;
 
             if (type == IssueClassifier.TypeBug)
             {
@@ -114,19 +116,18 @@ public sealed class CycleInsightsService(
     }
 
     private static CycleTypeSummaryDto ComputeTypeSummary(
-        IReadOnlyList<Issue> issuesScoped,
+        IReadOnlyList<Issue> eligibleIssues,
         IssueClassificationSettings settings,
-        DateTimeOffset start,
         DateTimeOffset end)
     {
         int tasksTotal = 0, bugsTotal = 0, openTasks = 0, openBugs = 0;
-        foreach (var issue in issuesScoped)
+        foreach (var issue in eligibleIssues)
         {
             var type = IssueClassifier.ClassifyType(issue, settings);
             if (type != IssueClassifier.TypeBug && type != IssueClassifier.TypeTask) continue;
 
             var open = IssueClassifier.IsOpenAtPeriodEnd(issue, end);
-            var closed = IssueClassifier.IsClosedInPeriod(issue, start, end);
+            var closed = issue.ClosedAt is { } closedAt && closedAt <= end;
             if (!open && !closed) continue;
 
             if (type == IssueClassifier.TypeBug)
@@ -183,6 +184,13 @@ public sealed class CycleInsightsService(
         var start = new DateTimeOffset(current.FeatureStartUtc, TimeSpan.Zero);
         var end = new DateTimeOffset(current.CooldownEndUtc, TimeSpan.Zero).AddDays(1).AddTicks(-1);
         return (start, end);
+    }
+
+    private static DateTimeOffset ResolveEffectiveEnd(Cycle cycle)
+    {
+        var cooldownEnd = new DateTimeOffset(cycle.CooldownEndUtc, TimeSpan.Zero).AddDays(1).AddTicks(-1);
+        var now = DateTimeOffset.UtcNow;
+        return now < cooldownEnd ? now : cooldownEnd;
     }
 
     private static CycleBurnupDto ComputeBurnup(IReadOnlyList<Issue> issuesScoped, IssueClassificationSettings settings, Cycle cycle)
