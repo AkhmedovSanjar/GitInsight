@@ -133,6 +133,27 @@ public sealed class DashboardServiceTests
     }
 
     [Fact]
+    public async Task GetDashboardIssuesAsync_BugType_PrefersNativeGitHubIssueTypeOverLabels()
+    {
+        var fixture = new DashboardServiceFixture();
+        var repository = fixture.AddRepository("platform/web");
+
+        fixture.Issues.Items.AddRange(
+            CreateIssue(repository.Id, 7, "Real bug", IssueState.Open, false, labelNames: ["task"], gitHubIssueType: "Bug"),
+            CreateIssue(repository.Id, 8, "Real task", IssueState.Open, false, labelNames: ["bug"], gitHubIssueType: "Task"));
+
+        var dashboard = await fixture.Service.CreateDashboardAsync(
+            fixture.TenantId,
+            new CreateDashboardRequest(null, "Bugs", null, "Overview", "Issues", "Bug", "AllIssues", [], true, [repository.Id], [], null, null));
+
+        var result = await fixture.Service.GetDashboardIssuesAsync(dashboard.Id);
+
+        result.Should().NotBeNull();
+        result!.Total.Should().Be(1);
+        result.Items.Single().Number.Should().Be(7);
+    }
+
+    [Fact]
     public async Task GetDashboardIssuesAsync_PullRequestType_ReturnsOnlyPullRequests()
     {
         var fixture = new DashboardServiceFixture();
@@ -289,7 +310,8 @@ public sealed class DashboardServiceTests
         string? body = null,
         DateTimeOffset? createdAt = null,
         DateTimeOffset? closedAt = null,
-        Guid[]? labelIds = null)
+        Guid[]? labelIds = null,
+        string? gitHubIssueType = null)
     {
         var issueId = Guid.NewGuid();
         var names = labelNames ?? [];
@@ -319,6 +341,7 @@ public sealed class DashboardServiceTests
             ClosedAt = state == IssueState.Closed ? (closedAt ?? DateTimeOffset.UtcNow.AddDays(-1)) : null,
             UpdatedAt = DateTimeOffset.UtcNow,
             Labels = labels,
+            GitHubIssueType = gitHubIssueType,
             Repository = new Repository
             {
                 Id = repositoryId,

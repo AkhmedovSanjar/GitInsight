@@ -60,6 +60,23 @@ public sealed class AnalyticsServiceTests
         result.Ratio.Should().Be(0.5);
     }
 
+    [Fact]
+    public async Task GetBugDensityAsync_PrefersNativeGitHubIssueTypeOverLabels()
+    {
+        var fixture = new AnalyticsServiceFixture();
+        var repository = fixture.AddRepository("platform/web");
+
+        fixture.Issues.Items.AddRange(
+            CreateIssue(repository.Id, 11, "Actually a bug", IssueState.Open, false, labelNames: ["task"], gitHubIssueType: "Bug"),
+            CreateIssue(repository.Id, 12, "Actually a task", IssueState.Open, false, labelNames: ["bug"], gitHubIssueType: "Task"));
+
+        var result = await fixture.Service.GetBugDensityAsync(repository.Id);
+
+        result.BugCount.Should().Be(1);
+        result.TotalCount.Should().Be(2);
+        result.Ratio.Should().Be(0.5);
+    }
+
     private static Issue CreateIssue(
         Guid repositoryId,
         int number,
@@ -67,7 +84,8 @@ public sealed class AnalyticsServiceTests
         IssueState state,
         bool isPullRequest,
         string[]? labelNames = null,
-        string? authorLogin = null)
+        string? authorLogin = null,
+        string? gitHubIssueType = null)
     {
         var labels = (labelNames ?? [])
             .Select(name => new Label
@@ -94,6 +112,7 @@ public sealed class AnalyticsServiceTests
             ClosedAt = state == IssueState.Closed ? DateTimeOffset.UtcNow.AddDays(-1) : null,
             UpdatedAt = DateTimeOffset.UtcNow,
             Labels = labels,
+            GitHubIssueType = gitHubIssueType,
             Repository = new Repository
             {
                 Id = repositoryId,

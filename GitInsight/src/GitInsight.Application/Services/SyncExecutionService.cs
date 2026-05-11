@@ -170,6 +170,7 @@ public sealed class SyncExecutionService(
                     Number = x.Number,
                     Title = x.Title,
                     Body = x.Body,
+                    GitHubIssueType = x.GitHubIssueType,
                     State = string.Equals(x.State, "open", StringComparison.OrdinalIgnoreCase) ? IssueState.Open : IssueState.Closed,
                     AuthorLogin = x.AuthorLogin,
                     IsPullRequest = x.IsPullRequest,
