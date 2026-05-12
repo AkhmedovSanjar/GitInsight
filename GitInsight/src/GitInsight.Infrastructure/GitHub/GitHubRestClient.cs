@@ -31,7 +31,13 @@ public sealed class GitHubRestClient(HttpClient httpClient) : IGitHubApiClient
                 x.Title,
                 x.Body,
                 x.State,
-                x.Type,
+                x.Type is { } typeEl
+                    ? typeEl.ValueKind == JsonValueKind.String
+                        ? typeEl.GetString()
+                        : typeEl.ValueKind == JsonValueKind.Object && typeEl.TryGetProperty("name", out var typeNameEl)
+                            ? typeNameEl.GetString()
+                            : null
+                    : null,
                 x.User.Login,
                 x.Pull_Request is not null,
                 (x.Assignees ?? []).Select(a => a.Login).Where(login => !string.IsNullOrWhiteSpace(login)).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
@@ -279,7 +285,7 @@ public sealed class GitHubRestClient(HttpClient httpClient) : IGitHubApiClient
         string Title,
         string? Body,
         string State,
-        string? Type,
+        JsonElement? Type,
         UserResponse User,
         List<AssigneeResponse>? Assignees,
         List<LabelResponse>? Labels,

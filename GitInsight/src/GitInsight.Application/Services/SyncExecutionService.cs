@@ -114,94 +114,105 @@ public sealed class SyncExecutionService(
                 }
             }
 
-            foreach (var syncedRepo in syncedRepos)
+            // Phase A — fetch issues and commits for all repos in parallel (pure HTTP, no DbContext).
+            // LastSyncAt is updated during repository upsert, so using it here can skip all commits.
+            // Pull a rolling history window and rely on SHA upsert deduplication.
+            var commitSince = DateTimeOffset.UtcNow.AddYears(-1);
+            var semaphore = new SemaphoreSlim(5);
+            var fetchTasks = syncedRepos
+                .Where(r => r.FullName.Split('/').Length == 2)
+                .Select(syncedRepo => FetchRepoDataAsync(token, syncedRepo, connection.LastSyncAt, commitSince, semaphore, cancellationToken))
+                .ToList();
+
+            var fetchResults = await Task.WhenAll(fetchTasks);
+
+            // Phase B — write results to DB sequentially (DbContext is not thread-safe).
+            foreach (var result in fetchResults)
             {
-                var parts = syncedRepo.FullName.Split('/');
-                if (parts.Length != 2)
+                if (result.Error is not null)
+                {
+                    failedRepos.Add($"{result.SyncedRepo.FullName} ({(int?)result.Error.StatusCode})");
+                    logger.LogWarning(
+                        result.Error,
+                        "Skipping repository {FullName} during sync — GitHub returned {StatusCode}. " +
+                        "The repository may have been deleted, renamed, or the token may have lost access.",
+                        result.SyncedRepo.FullName, result.Error.StatusCode);
+                    continue;
+                }
+
+                if (result.Issues.Count == 0 && result.Commits.Count == 0)
                 {
                     continue;
                 }
 
-                try
+                if (result.Issues.Count > 0)
                 {
-
-                var remoteIssues = await FetchAllIssuesAsync(token, parts[0], parts[1], cancellationToken);
-                if (remoteIssues.Count == 0)
-                {
-                    continue;
-                }
-
-                var mappedLabels = remoteIssues
-                    .SelectMany(x => x.Labels)
-                    .GroupBy(x => x.Id)
-                    .Select(x =>
-                    {
-                        var first = x.First();
-                        return new Label
+                    var mappedLabels = result.Issues
+                        .SelectMany(x => x.Labels)
+                        .GroupBy(x => x.Id)
+                        .Select(x =>
                         {
-                            Id = Guid.NewGuid(),
-                            RepositoryId = syncedRepo.Id,
-                            GitHubId = first.Id,
-                            Name = first.Name,
-                            Color = first.Color,
-                            Description = first.Description
-                        };
-                    })
-                    .ToList();
+                            var first = x.First();
+                            return new Label
+                            {
+                                Id = Guid.NewGuid(),
+                                RepositoryId = result.SyncedRepo.Id,
+                                GitHubId = first.Id,
+                                Name = first.Name,
+                                Color = first.Color,
+                                Description = first.Description
+                            };
+                        })
+                        .ToList();
 
-                if (mappedLabels.Count > 0)
-                {
-                    await labels.UpsertRangeAsync(mappedLabels, cancellationToken);
+                    if (mappedLabels.Count > 0)
+                    {
+                        await labels.UpsertRangeAsync(mappedLabels, cancellationToken);
+                    }
+
+                    var labelByGitHubId = (await labels.ListByRepositoryIdsAsync([result.SyncedRepo.Id], cancellationToken))
+                        .GroupBy(x => x.GitHubId)
+                        .ToDictionary(x => x.Key, x => x.First());
+
+                    var milestoneByGitHubId = (await milestones.ListByRepositoryIdsAsync([result.SyncedRepo.Id], cancellationToken))
+                        .GroupBy(x => x.GitHubId)
+                        .ToDictionary(x => x.Key, x => x.First());
+
+                    var mapped = result.Issues.Select(x => new Issue
+                    {
+                        Id = Guid.NewGuid(),
+                        RepositoryId = result.SyncedRepo.Id,
+                        GitHubId = x.Id,
+                        Number = x.Number,
+                        Title = x.Title,
+                        Body = x.Body,
+                        GitHubIssueType = x.GitHubIssueType,
+                        State = string.Equals(x.State, "open", StringComparison.OrdinalIgnoreCase) ? IssueState.Open : IssueState.Closed,
+                        AuthorLogin = x.AuthorLogin,
+                        IsPullRequest = x.IsPullRequest,
+                        AssigneeLogins = x.AssigneeLogins.ToArray(),
+                        UpdatedAt = x.UpdatedAt,
+                        CreatedAt = x.CreatedAt,
+                        ClosedAt = x.ClosedAt,
+                        MilestoneId = x.MilestoneGitHubId is { } gh && milestoneByGitHubId.TryGetValue(gh, out var ms) ? ms.Id : null,
+                        Labels = x.Labels
+                            .Where(y => labelByGitHubId.ContainsKey(y.Id))
+                            .Select(y => labelByGitHubId[y.Id])
+                            .DistinctBy(y => y.Id)
+                            .ToList()
+                    }).ToList();
+
+                    await issues.UpsertRangeAsync(mapped, cancellationToken);
+                    totalIssues += mapped.Count;
                 }
 
-                var labelByGitHubId = (await labels.ListByRepositoryIdsAsync([syncedRepo.Id], cancellationToken))
-                    .GroupBy(x => x.GitHubId)
-                    .ToDictionary(x => x.Key, x => x.First());
-
-                var milestoneByGitHubId = (await milestones.ListByRepositoryIdsAsync([syncedRepo.Id], cancellationToken))
-                    .GroupBy(x => x.GitHubId)
-                    .ToDictionary(x => x.Key, x => x.First());
-
-                var mapped = remoteIssues.Select(x => new Issue
+                if (result.Commits.Count > 0)
                 {
-                    Id = Guid.NewGuid(),
-                    RepositoryId = syncedRepo.Id,
-                    GitHubId = x.Id,
-                    Number = x.Number,
-                    Title = x.Title,
-                    Body = x.Body,
-                    GitHubIssueType = x.GitHubIssueType,
-                    State = string.Equals(x.State, "open", StringComparison.OrdinalIgnoreCase) ? IssueState.Open : IssueState.Closed,
-                    AuthorLogin = x.AuthorLogin,
-                    IsPullRequest = x.IsPullRequest,
-                    AssigneeLogins = x.AssigneeLogins.ToArray(),
-                    UpdatedAt = x.UpdatedAt,
-                    CreatedAt = x.CreatedAt,
-                    ClosedAt = x.ClosedAt,
-                    MilestoneId = x.MilestoneGitHubId is { } gh && milestoneByGitHubId.TryGetValue(gh, out var ms) ? ms.Id : null,
-                    Labels = x.Labels
-                        .Where(y => labelByGitHubId.ContainsKey(y.Id))
-                        .Select(y => labelByGitHubId[y.Id])
-                        .DistinctBy(y => y.Id)
-                        .ToList()
-                }).ToList();
-
-                await issues.UpsertRangeAsync(mapped, cancellationToken);
-                totalIssues += mapped.Count;
-                job.ItemsSynced = domainRepos.Count + totalIssues + totalProjects + totalCommits;
-                await syncJobs.UpdateAsync(job, cancellationToken);
-
-                // LastSyncAt is updated during repository upsert, so using it here can skip all commits.
-                // Pull a rolling history window and rely on SHA upsert deduplication.
-                var commitSince = DateTimeOffset.UtcNow.AddYears(-1);
-                var remoteCommits = await gitHubApiClient.ListCommitActivityAsync(token, parts[0], parts[1], commitSince, cancellationToken);
-                if (remoteCommits.Count > 0)
-                {
-                    var mappedCommits = remoteCommits.Select(x => new CommitActivity
+                    var mappedCommits = result.Commits.Select(x => new CommitActivity
                     {
                         Id = Guid.NewGuid(),
                         TenantId = tenantId,
-                        RepositoryId = syncedRepo.Id,
+                        RepositoryId = result.SyncedRepo.Id,
                         Sha = x.Sha,
                         AuthorLogin = x.AuthorLogin,
                         CommittedAt = x.CommittedAt,
@@ -215,17 +226,6 @@ public sealed class SyncExecutionService(
 
                 job.ItemsSynced = domainRepos.Count + totalIssues + totalProjects + totalCommits;
                 await syncJobs.UpdateAsync(job, cancellationToken);
-
-                }
-                catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized)
-                {
-                    failedRepos.Add($"{syncedRepo.FullName} ({(int?)ex.StatusCode})");
-                    logger.LogWarning(
-                        ex,
-                        "Skipping repository {FullName} during sync — GitHub returned {StatusCode}. " +
-                        "The repository may have been deleted, renamed, or the token may have lost access.",
-                        syncedRepo.FullName, ex.StatusCode);
-                }
             }
 
             connection.LastSyncAt = DateTimeOffset.UtcNow;
@@ -247,6 +247,32 @@ public sealed class SyncExecutionService(
             job.ErrorMessage = ex.Message;
             await syncJobs.UpdateAsync(job, cancellationToken);
             throw;
+        }
+    }
+
+    private async Task<RepoFetchResult> FetchRepoDataAsync(
+        string token,
+        Repository syncedRepo,
+        DateTimeOffset? issueSince,
+        DateTimeOffset commitSince,
+        SemaphoreSlim semaphore,
+        CancellationToken cancellationToken)
+    {
+        var parts = syncedRepo.FullName.Split('/');
+        await semaphore.WaitAsync(cancellationToken);
+        try
+        {
+            var repoIssues = await FetchAllIssuesAsync(token, parts[0], parts[1], issueSince, cancellationToken);
+            var repoCommits = await gitHubApiClient.ListCommitActivityAsync(token, parts[0], parts[1], commitSince, cancellationToken);
+            return new RepoFetchResult(syncedRepo, repoIssues, repoCommits);
+        }
+        catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized)
+        {
+            return new RepoFetchResult(syncedRepo, [], [], ex);
+        }
+        finally
+        {
+            semaphore.Release();
         }
     }
 
@@ -315,7 +341,7 @@ public sealed class SyncExecutionService(
         }
     }
 
-    private async Task<IReadOnlyList<GitHubIssue>> FetchAllIssuesAsync(string token, string owner, string repo, CancellationToken cancellationToken)
+    private async Task<IReadOnlyList<GitHubIssue>> FetchAllIssuesAsync(string token, string owner, string repo, DateTimeOffset? since, CancellationToken cancellationToken)
     {
         const int pageSize = 100;
         var page = 1;
@@ -323,7 +349,7 @@ public sealed class SyncExecutionService(
 
         while (true)
         {
-            var chunk = await gitHubApiClient.ListIssuesAsync(token, owner, repo, since: null, page, pageSize, cancellationToken);
+            var chunk = await gitHubApiClient.ListIssuesAsync(token, owner, repo, since, page, pageSize, cancellationToken);
             if (chunk.Count == 0)
             {
                 break;
@@ -340,4 +366,10 @@ public sealed class SyncExecutionService(
 
         return results;
     }
+
+    private sealed record RepoFetchResult(
+        Repository SyncedRepo,
+        IReadOnlyList<GitHubIssue> Issues,
+        IReadOnlyList<GitHubCommitActivity> Commits,
+        HttpRequestException? Error = null);
 }
