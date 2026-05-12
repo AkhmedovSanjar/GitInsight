@@ -269,11 +269,16 @@ namespace GitInsight.Infrastructure.Data.Migrations
                     b.Property<int>("SortOrder")
                         .HasColumnType("integer");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id");
 
                     b.HasIndex("DashboardId");
 
                     b.HasIndex("ParentFolderId");
+
+                    b.HasIndex("TenantId");
 
                     b.ToTable("DashboardFolders");
                 });
@@ -383,6 +388,9 @@ namespace GitInsight.Infrastructure.Data.Migrations
                     b.Property<long>("GitHubId")
                         .HasColumnType("bigint");
 
+                    b.Property<string>("GitHubIssueType")
+                        .HasColumnType("text");
+
                     b.Property<bool>("IsPullRequest")
                         .HasColumnType("boolean");
 
@@ -398,6 +406,9 @@ namespace GitInsight.Infrastructure.Data.Migrations
                     b.Property<int>("State")
                         .HasColumnType("integer");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasColumnType("text");
@@ -410,6 +421,8 @@ namespace GitInsight.Infrastructure.Data.Migrations
                     b.HasIndex("DashboardFolderId");
 
                     b.HasIndex("MilestoneId");
+
+                    b.HasIndex("TenantId");
 
                     b.HasIndex("RepositoryId", "GitHubId")
                         .IsUnique();
@@ -497,7 +510,12 @@ namespace GitInsight.Infrastructure.Data.Migrations
                     b.Property<Guid>("RepositoryId")
                         .HasColumnType("uuid");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
 
                     b.HasIndex("RepositoryId", "GitHubId")
                         .IsUnique();
@@ -523,11 +541,16 @@ namespace GitInsight.Infrastructure.Data.Migrations
                     b.Property<int>("State")
                         .HasColumnType("integer");
 
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasColumnType("text");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
 
                     b.HasIndex("RepositoryId", "GitHubId")
                         .IsUnique();

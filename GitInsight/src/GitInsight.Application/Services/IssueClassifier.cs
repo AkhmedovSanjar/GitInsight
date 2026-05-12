@@ -16,6 +16,12 @@ public static class IssueClassifier
 
     public static string ClassifyType(Issue issue, IssueClassificationSettings settings)
     {
+        var nativeType = NormalizeNativeIssueType(issue.GitHubIssueType);
+        if (nativeType is not null)
+        {
+            return nativeType;
+        }
+
         var labelNames = NormalizeLabels(issue);
 
         if (HasAny(labelNames, settings.FeatureLabels))
@@ -98,4 +104,20 @@ public static class IssueClassifier
 
     private static bool HasLabel(HashSet<string> labels, string candidate)
         => !string.IsNullOrWhiteSpace(candidate) && labels.Contains(candidate.Trim().ToLowerInvariant());
+
+    private static string? NormalizeNativeIssueType(string? gitHubIssueType)
+    {
+        if (string.IsNullOrWhiteSpace(gitHubIssueType))
+        {
+            return null;
+        }
+
+        return gitHubIssueType.Trim().ToLowerInvariant() switch
+        {
+            "bug" => TypeBug,
+            "task" => TypeTask,
+            "feature" => TypeFeature,
+            _ => null
+        };
+    }
 }

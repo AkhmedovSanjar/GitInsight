@@ -70,6 +70,26 @@ public sealed class IssueClassifierTests
     }
 
     [Fact]
+    public void ClassifyType_PrefersNativeGitHubIssueTypeOverConflictingLabels()
+    {
+        var settings = NewSettings();
+        var issue = NewIssue("type:task");
+        issue.GitHubIssueType = "Bug";
+
+        IssueClassifier.ClassifyType(issue, settings).Should().Be("bug");
+    }
+
+    [Fact]
+    public void ClassifyType_FallsBackToLabelsWhenNativeGitHubIssueTypeMissing()
+    {
+        var settings = NewSettings();
+        var issue = NewIssue("type:bug");
+        issue.GitHubIssueType = null;
+
+        IssueClassifier.ClassifyType(issue, settings).Should().Be("bug");
+    }
+
+    [Fact]
     public void ApplyIssueTypeFilter_UsesConfiguredLabelsInsteadOfTitleHeuristics()
     {
         var settings = NewSettings();

@@ -12,6 +12,7 @@ public sealed class Issue : ITenantScopedEntity
     public int Number { get; set; }
     public string Title { get; set; } = string.Empty;
     public string? Body { get; set; }
+    public string? GitHubIssueType { get; set; }
     public IssueState State { get; set; }
     public bool IsPullRequest { get; set; }
     public string AuthorLogin { get; set; } = string.Empty;

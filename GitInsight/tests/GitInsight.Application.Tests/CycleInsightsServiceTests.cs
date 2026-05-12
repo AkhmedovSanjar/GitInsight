@@ -253,6 +253,31 @@ public sealed class CycleInsightsServiceTests
         result.ByRepo[0].RepositoryId.Should().Be(core.Id);
     }
 
+    [Fact]
+    public async Task GetInsightsAsync_ByRepo_PrefersNativeGitHubIssueTypeOverLabels()
+    {
+        var fixture = new Fixture();
+        var now = DateTimeOffset.UtcNow;
+        var cycle = fixture.AddCycle("Pitch 26-2", now.UtcDateTime.AddDays(-30), now.UtcDateTime.AddDays(20));
+        var core = fixture.AddRepository("benevia/core");
+
+        fixture.AddIssue(
+            core.Id,
+            IssueState.Open,
+            createdAt: now.AddDays(-5),
+            labelNames: ["type:task"],
+            gitHubIssueType: "Bug");
+
+        var result = await fixture.Service.GetInsightsAsync(TenantId, new CycleInsightsQuery(cycle.Id, 6, "cycle", null, null, null, null));
+
+        result.Should().NotBeNull();
+        var coreRow = result!.ByRepo.Single(r => r.RepositoryFullName == "benevia/core");
+        coreRow.TasksOpen.Should().Be(0);
+        coreRow.BugsOpen.Should().Be(1);
+        result.Type.TasksTotal.Should().Be(0);
+        result.Type.BugsTotal.Should().Be(1);
+    }
+
     private sealed class Fixture
     {
         public FakeCycleRepository Cycles { get; } = new();
@@ -300,7 +325,8 @@ public sealed class CycleInsightsServiceTests
             DateTimeOffset createdAt,
             DateTimeOffset? closedAt = null,
             string[]? labelNames = null,
-            bool isPullRequest = false)
+            bool isPullRequest = false,
+            string? gitHubIssueType = null)
         {
             var labels = (labelNames ?? [])
                 .Select(name => new Label
@@ -324,6 +350,7 @@ public sealed class CycleInsightsServiceTests
                 ClosedAt = closedAt,
                 UpdatedAt = closedAt ?? createdAt,
                 Labels = labels,
+                GitHubIssueType = gitHubIssueType,
             };
             Issues.Items.Add(issue);
             return issue;

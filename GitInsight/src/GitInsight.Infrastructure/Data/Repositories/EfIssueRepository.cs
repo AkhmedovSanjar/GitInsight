@@ -66,6 +66,7 @@ public sealed class EfIssueRepository(GitInsightDbContext db) : IIssueRepository
             {
                 existing.Title = issue.Title;
                 existing.Body = issue.Body;
+                existing.GitHubIssueType = issue.GitHubIssueType;
                 existing.State = issue.State;
                 existing.IsPullRequest = issue.IsPullRequest;
                 existing.AuthorLogin = issue.AuthorLogin;

@@ -8,6 +8,7 @@ namespace GitInsight.Api.Background;
 public sealed class IssuesWebhookEventProcessor(
     ITenantContext tenantContext,
     IRepositoryRepository repositories,
+    ILabelRepository labels,
     IIssueRepository issues,
     ILogger<IssuesWebhookEventProcessor> logger) : IWebhookEventProcessor
 {
@@ -72,6 +73,8 @@ public sealed class IssuesWebhookEventProcessor(
             ? bodyNode.GetString()
             : null;
 
+        var gitHubIssueType = ResolveGitHubIssueType(issueNode);
+
         DateTimeOffset? closedAt = null;
         if (issueNode.TryGetProperty("closed_at", out var closedNode)
             && closedNode.ValueKind == JsonValueKind.String
@@ -89,6 +92,28 @@ public sealed class IssuesWebhookEventProcessor(
                 .ToArray();
         }
 
+        var repositoryLabels = (await labels.ListByRepositoryIdsAsync([repository.Id], cancellationToken))
+            .GroupBy(x => x.GitHubId)
+            .ToDictionary(x => x.Key, x => x.First());
+
+        var mappedLabels = new List<Label>();
+        if (issueNode.TryGetProperty("labels", out var labelsNode) && labelsNode.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var labelNode in labelsNode.EnumerateArray())
+            {
+                if (!labelNode.TryGetProperty("id", out var labelIdNode))
+                {
+                    continue;
+                }
+
+                var labelId = labelIdNode.GetInt64();
+                if (repositoryLabels.TryGetValue(labelId, out var label))
+                {
+                    mappedLabels.Add(label);
+                }
+            }
+        }
+
         var mapped = new Issue
         {
             Id = Guid.NewGuid(),
@@ -97,13 +122,15 @@ public sealed class IssuesWebhookEventProcessor(
             Number = number,
             Title = title,
             Body = body,
+            GitHubIssueType = gitHubIssueType,
             ClosedAt = closedAt,
             AssigneeLogins = assignees,
             State = string.Equals(state, "open", StringComparison.OrdinalIgnoreCase) ? IssueState.Open : IssueState.Closed,
             IsPullRequest = string.Equals(envelope.EventName, "pull_request", StringComparison.OrdinalIgnoreCase),
             AuthorLogin = authorLogin,
             UpdatedAt = updatedAt,
-            CreatedAt = createdAt
+            CreatedAt = createdAt,
+            Labels = mappedLabels
         };
 
         await issues.UpsertRangeAsync([mapped], cancellationToken);
@@ -113,5 +140,23 @@ public sealed class IssuesWebhookEventProcessor(
             envelope.EventName,
             fullName,
             mapped.Number);
+    }
+
+    private static string? ResolveGitHubIssueType(JsonElement issueNode)
+    {
+        if (issueNode.TryGetProperty("type", out var typeNode) && typeNode.ValueKind == JsonValueKind.String)
+        {
+            return typeNode.GetString();
+        }
+
+        if (issueNode.TryGetProperty("issue_type", out var issueTypeNode) &&
+            issueTypeNode.ValueKind == JsonValueKind.Object &&
+            issueTypeNode.TryGetProperty("name", out var nameNode) &&
+            nameNode.ValueKind == JsonValueKind.String)
+        {
+            return nameNode.GetString();
+        }
+
+        return null;
     }
 }

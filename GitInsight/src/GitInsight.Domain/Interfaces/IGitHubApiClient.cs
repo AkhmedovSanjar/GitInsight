@@ -19,6 +19,7 @@ public sealed record GitHubIssue(
     string Title,
     string? Body,
     string State,
+    string? GitHubIssueType,
     string AuthorLogin,
     bool IsPullRequest,
     IReadOnlyList<string> AssigneeLogins,
