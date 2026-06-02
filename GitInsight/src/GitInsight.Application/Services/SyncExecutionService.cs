@@ -123,14 +123,26 @@ public sealed class SyncExecutionService(
             // repos fetch only the delta. A 1-hour safety margin on commits absorbs rebase/force-push
             // timestamp drift; dedup via (RepositoryId, Sha) handles any overlap.
             var commitFallback = DateTimeOffset.UtcNow.AddYears(-1);
-            var semaphore = new SemaphoreSlim(5);
+            using var semaphore = new SemaphoreSlim(5);
             var fetchTasks = syncedRepos
-                .Where(r => r.FullName.Split('/').Length == 2)
-                .Select(syncedRepo =>
+                .Select(r =>
                 {
-                    var issueSince = syncedRepo.LastSyncAt;
-                    var commitSince = syncedRepo.LastSyncAt?.AddHours(-1) ?? commitFallback;
-                    return FetchRepoDataAsync(token, syncedRepo, issueSince, commitSince, semaphore, cancellationToken);
+                    var parts = r.FullName.Split('/');
+                    return (Repo: r, Parts: parts);
+                })
+                .Where(x =>
+                {
+                    if (x.Parts.Length == 2) return true;
+                    // BUG-008: malformed FullName used to be silently dropped here. Logging at
+                    // Debug keeps default logs clean while making the drop discoverable.
+                    logger.LogDebug("Skipping repository {FullName}: FullName is not in 'owner/repo' format.", x.Repo.FullName);
+                    return false;
+                })
+                .Select(x =>
+                {
+                    var issueSince = x.Repo.LastSyncAt;
+                    var commitSince = x.Repo.LastSyncAt?.AddHours(-1) ?? commitFallback;
+                    return FetchRepoDataAsync(token, x.Repo, x.Parts[0], x.Parts[1], issueSince, commitSince, semaphore, cancellationToken);
                 })
                 .ToList();
 
@@ -142,10 +154,16 @@ public sealed class SyncExecutionService(
                 if (result.Error is not null)
                 {
                     failedRepos.Add($"{result.SyncedRepo.FullName} ({(int?)result.Error.StatusCode})");
-                    logger.LogWarning(
-                        result.Error,
-                        "Skipping repository {FullName} during sync — GitHub returned {StatusCode}. " +
-                        "The repository may have been deleted, renamed, or the token may have lost access.",
+                    // BUG-007: classify by status so operators can distinguish "one repo gone"
+                    // (Warning, action optional) from "your token died" (Error, action required).
+                    var level = result.Error.StatusCode switch
+                    {
+                        HttpStatusCode.NotFound => LogLevel.Warning,
+                        HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => LogLevel.Error,
+                        _ => LogLevel.Error,
+                    };
+                    logger.Log(level, result.Error,
+                        "Skipping repository {FullName} during sync — GitHub returned {StatusCode}.",
                         result.SyncedRepo.FullName, result.Error.StatusCode);
                     continue;
                 }
@@ -174,6 +192,7 @@ public sealed class SyncExecutionService(
                             return new Label
                             {
                                 Id = Guid.NewGuid(),
+                                TenantId = tenantId,
                                 RepositoryId = result.SyncedRepo.Id,
                                 GitHubId = first.Id,
                                 Name = first.Name,
@@ -227,6 +246,7 @@ public sealed class SyncExecutionService(
                     var mapped = result.Issues.Select(x => new Issue
                     {
                         Id = Guid.NewGuid(),
+                        TenantId = tenantId,
                         RepositoryId = result.SyncedRepo.Id,
                         GitHubId = x.Id,
                         Number = x.Number,
@@ -275,6 +295,18 @@ public sealed class SyncExecutionService(
 
                     await commitActivities.UpsertRangeAsync(mappedCommits, cancellationToken);
                     totalCommits += mappedCommits.Count;
+
+                    // BUG-005: let commit-only repos advance their watermark too. Without this,
+                    // a code-only repo (commits but no issue traffic) keeps LastSyncAt = null
+                    // forever and every sync re-pulls the full 1-year commitFallback window.
+                    // Safe: any existing issue whose updated_at is below the commit timestamp
+                    // was already fetched on the previous (full-history) sync; new issues will
+                    // have updated_at > committedDate so they'll be picked up.
+                    var commitWatermark = result.Commits.Max(x => x.CommittedAt);
+                    if (pendingWatermark is null || commitWatermark > pendingWatermark)
+                    {
+                        pendingWatermark = commitWatermark;
+                    }
                 }
 
                 // BUG-002 fix: advance the per-repo watermark only after BOTH issue and commit
@@ -304,9 +336,23 @@ public sealed class SyncExecutionService(
             job.ItemsSynced = domainRepos.Count + totalIssues + totalProjects + totalCommits;
             if (failedRepos.Count > 0)
             {
-                job.ErrorMessage = "Partial sync — failed repos: " + string.Join("; ", failedRepos);
+                // BUG-006: cap the per-repo summary so a token-revoked tenant doesn't fill
+                // ErrorMessage with hundreds of names. 20 is enough to investigate a partial
+                // outage; beyond that, the "(+N more)" hint plus the log lines tell the story.
+                const int maxReportedRepos = 20;
+                var summary = string.Join("; ", failedRepos.Take(maxReportedRepos));
+                if (failedRepos.Count > maxReportedRepos)
+                {
+                    summary += $" (+{failedRepos.Count - maxReportedRepos} more)";
+                }
+                job.ErrorMessage = "Partial sync — failed repos: " + summary;
             }
             await syncJobs.UpdateAsync(job, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // Host shutdown — leave Status=Running so we don't strand a recoverable job in Failed.
+            throw;
         }
         catch (Exception ex)
         {
@@ -321,17 +367,19 @@ public sealed class SyncExecutionService(
     private async Task<RepoFetchResult> FetchRepoDataAsync(
         string token,
         Repository syncedRepo,
+        string owner,
+        string repo,
         DateTimeOffset? issueSince,
         DateTimeOffset commitSince,
         SemaphoreSlim semaphore,
         CancellationToken cancellationToken)
     {
-        var parts = syncedRepo.FullName.Split('/');
+        // BUG-008: FullName is already split by the caller — no need to split again here.
         await semaphore.WaitAsync(cancellationToken);
         try
         {
-            var repoIssues = await FetchAllIssuesAsync(token, parts[0], parts[1], issueSince, cancellationToken);
-            var repoCommits = await gitHubApiClient.ListCommitActivityAsync(token, parts[0], parts[1], commitSince, cancellationToken);
+            var repoIssues = await FetchAllIssuesAsync(token, owner, repo, issueSince, cancellationToken);
+            var repoCommits = await gitHubApiClient.ListCommitActivityAsync(token, owner, repo, commitSince, cancellationToken);
             return new RepoFetchResult(syncedRepo, repoIssues, repoCommits);
         }
         catch (HttpRequestException ex)

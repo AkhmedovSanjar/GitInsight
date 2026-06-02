@@ -22,8 +22,12 @@ public sealed class GitHubRestClient(HttpClient httpClient) : IGitHubApiClient
     public Task<IReadOnlyList<GitHubIssue>> ListIssuesAsync(string token, string owner, string repo, DateTimeOffset? since, int page, int perPage, CancellationToken cancellationToken = default)
     {
         var sinceQuery = since is null ? string.Empty : $"&since={Uri.EscapeDataString(since.Value.UtcDateTime.ToString("O"))}";
+        // sort=updated&direction=asc gives stable pagination under concurrent edits: an issue
+        // updated mid-fetch shifts to a LATER page (which we will still fetch), not an earlier
+        // one we already passed. With the default sort the same issue can shift forward and
+        // disappear before we set the next watermark to max(updated_at).
         return SendListAsync<IssueResponse, GitHubIssue>(
-            $"/repos/{owner}/{repo}/issues?state=all&page={page}&per_page={perPage}{sinceQuery}",
+            $"/repos/{owner}/{repo}/issues?state=all&sort=updated&direction=asc&page={page}&per_page={perPage}{sinceQuery}",
             token,
             x => new GitHubIssue(
                 x.Id,

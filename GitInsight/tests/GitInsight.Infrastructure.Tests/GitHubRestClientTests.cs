@@ -47,6 +47,28 @@ public sealed class GitHubRestClientTests
         issues[0].GitHubIssueType.Should().Be("Bug");
     }
 
+    [Fact]
+    public async Task ListIssuesAsync_RequestsAscendingUpdatedOrder()
+    {
+        // BUG-010 regression: the issues URL must include sort=updated&direction=asc so that
+        // an issue updated mid-pagination shifts to a LATER page (still fetched) rather than
+        // an earlier one we already passed. Otherwise the watermark = max(updated_at) misses
+        // that issue and locks it out of future syncs until it's touched again.
+        var handler = new RecordingHandler("[]");
+        using var httpClient = new HttpClient(handler)
+        {
+            BaseAddress = new Uri("https://api.github.com")
+        };
+
+        var client = new GitHubRestClient(httpClient);
+        await client.ListIssuesAsync("token", "benevia", "core", since: null, page: 1, perPage: 100);
+
+        handler.LastRequest.Should().NotBeNull();
+        var query = handler.LastRequest!.RequestUri!.Query;
+        query.Should().Contain("sort=updated");
+        query.Should().Contain("direction=asc");
+    }
+
     private sealed class StubHandler(string payload) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -54,5 +76,23 @@ public sealed class GitHubRestClientTests
             {
                 Content = new StringContent(payload, Encoding.UTF8, "application/json")
             });
+    }
+
+    /// <summary>
+    /// Variant of <see cref="StubHandler"/> that also captures the outbound request so tests
+    /// can assert on the URL / query string / headers.
+    /// </summary>
+    private sealed class RecordingHandler(string payload) : HttpMessageHandler
+    {
+        public HttpRequestMessage? LastRequest { get; private set; }
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            LastRequest = request;
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(payload, Encoding.UTF8, "application/json")
+            });
+        }
     }
 }

@@ -60,6 +60,7 @@ public sealed class LabelWebhookEventProcessor(
         await labels.UpsertAsync(new Label
         {
             Id = Guid.NewGuid(),
+            TenantId = envelope.TenantId,
             RepositoryId = repository.Id,
             GitHubId = gitHubId,
             Name = name,

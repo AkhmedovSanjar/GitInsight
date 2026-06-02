@@ -117,6 +117,7 @@ public sealed class IssuesWebhookEventProcessor(
         var mapped = new Issue
         {
             Id = Guid.NewGuid(),
+            TenantId = envelope.TenantId,
             RepositoryId = repository.Id,
             GitHubId = id,
             Number = number,
