@@ -71,7 +71,10 @@ public sealed class SyncExecutionService(
                 Name = x.Name,
                 FullName = x.FullName,
                 IsPrivate = x.IsPrivate,
-                LastSyncAt = DateTimeOffset.UtcNow
+                // LastSyncAt is the per-repo issue/commit sync watermark. New repos start
+                // with null so the first sync fetches full history; subsequent syncs roll
+                // it forward via UpdateLastSyncAtAsync after each repo's issues land.
+                LastSyncAt = null
             }).ToList();
 
             await repositories.UpsertRangeAsync(domainRepos, cancellationToken);
@@ -115,13 +118,20 @@ public sealed class SyncExecutionService(
             }
 
             // Phase A — fetch issues and commits for all repos in parallel (pure HTTP, no DbContext).
-            // LastSyncAt is updated during repository upsert, so using it here can skip all commits.
-            // Pull a rolling history window and rely on SHA upsert deduplication.
-            var commitSince = DateTimeOffset.UtcNow.AddYears(-1);
+            // Each repo carries its own watermark (Repository.LastSyncAt = max(issue.updated_at) of
+            // the previous successful sync). New repos have null and fetch full history; established
+            // repos fetch only the delta. A 1-hour safety margin on commits absorbs rebase/force-push
+            // timestamp drift; dedup via (RepositoryId, Sha) handles any overlap.
+            var commitFallback = DateTimeOffset.UtcNow.AddYears(-1);
             var semaphore = new SemaphoreSlim(5);
             var fetchTasks = syncedRepos
                 .Where(r => r.FullName.Split('/').Length == 2)
-                .Select(syncedRepo => FetchRepoDataAsync(token, syncedRepo, connection.LastSyncAt, commitSince, semaphore, cancellationToken))
+                .Select(syncedRepo =>
+                {
+                    var issueSince = syncedRepo.LastSyncAt;
+                    var commitSince = syncedRepo.LastSyncAt?.AddHours(-1) ?? commitFallback;
+                    return FetchRepoDataAsync(token, syncedRepo, issueSince, commitSince, semaphore, cancellationToken);
+                })
                 .ToList();
 
             var fetchResults = await Task.WhenAll(fetchTasks);
@@ -170,6 +180,34 @@ public sealed class SyncExecutionService(
                         await labels.UpsertRangeAsync(mappedLabels, cancellationToken);
                     }
 
+                    // Milestones referenced by issues must be upserted before we resolve MilestoneId below,
+                    // otherwise issues silently lose their milestone link (only the webhook processor was
+                    // populating milestones — sync never did).
+                    var mappedMilestones = result.Issues
+                        .Where(x => x.Milestone is not null)
+                        .Select(x => x.Milestone!)
+                        .GroupBy(x => x.Id)
+                        .Select(g =>
+                        {
+                            var first = g.First();
+                            return new Milestone
+                            {
+                                Id = Guid.NewGuid(),
+                                TenantId = tenantId,
+                                RepositoryId = result.SyncedRepo.Id,
+                                GitHubId = first.Id,
+                                Title = first.Title,
+                                State = string.Equals(first.State, "open", StringComparison.OrdinalIgnoreCase) ? MilestoneState.Open : MilestoneState.Closed,
+                                DueOn = first.DueOn
+                            };
+                        })
+                        .ToList();
+
+                    if (mappedMilestones.Count > 0)
+                    {
+                        await milestones.UpsertRangeAsync(mappedMilestones, cancellationToken);
+                    }
+
                     var labelByGitHubId = (await labels.ListByRepositoryIdsAsync([result.SyncedRepo.Id], cancellationToken))
                         .GroupBy(x => x.GitHubId)
                         .ToDictionary(x => x.Key, x => x.First());
@@ -204,6 +242,14 @@ public sealed class SyncExecutionService(
 
                     await issues.UpsertRangeAsync(mapped, cancellationToken);
                     totalIssues += mapped.Count;
+
+                    // Advance the per-repo watermark using max(updated_at) of THIS sync's issues.
+                    // This is the durable, restart-safe replacement for the old wall-clock
+                    // connection.LastSyncAt. Issues touched on GitHub during this sync window
+                    // will be captured on the next run because we anchor to their own timestamp,
+                    // not the time we happened to fetch them.
+                    var newWatermark = result.Issues.Max(x => x.UpdatedAt);
+                    await repositories.UpdateLastSyncAtAsync(result.SyncedRepo.Id, newWatermark, cancellationToken);
                 }
 
                 if (result.Commits.Count > 0)
@@ -266,8 +312,11 @@ public sealed class SyncExecutionService(
             var repoCommits = await gitHubApiClient.ListCommitActivityAsync(token, parts[0], parts[1], commitSince, cancellationToken);
             return new RepoFetchResult(syncedRepo, repoIssues, repoCommits);
         }
-        catch (HttpRequestException ex) when (ex.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized)
+        catch (HttpRequestException ex)
         {
+            // Polly already retried transient 5xx/429s before this point — anything that propagated
+            // is unrecoverable for this repo. Capture and continue so one bad repo doesn't fail the
+            // entire tenant's sync. The repo is added to failedRepos and the job is marked Partial.
             return new RepoFetchResult(syncedRepo, [], [], ex);
         }
         finally

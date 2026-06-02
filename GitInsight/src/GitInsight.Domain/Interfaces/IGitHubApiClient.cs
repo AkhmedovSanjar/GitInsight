@@ -27,8 +27,10 @@ public sealed record GitHubIssue(
     DateTimeOffset UpdatedAt,
     DateTimeOffset? ClosedAt,
     IReadOnlyList<GitHubIssueLabel> Labels,
-    long? MilestoneGitHubId);
+    long? MilestoneGitHubId,
+    GitHubIssueMilestone? Milestone);
 public sealed record GitHubIssueLabel(long Id, string Name, string Color, string? Description);
+public sealed record GitHubIssueMilestone(long Id, string Title, string State, DateTimeOffset? DueOn);
 public sealed record GitHubProjectV2(string NodeId, string Title, string? Description, string Status);
 public sealed record GitHubOrganization(string Login);
 public sealed record GitHubCommitActivity(string Sha, DateTimeOffset CommittedAt, int Additions, int Deletions, string AuthorLogin);

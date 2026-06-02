@@ -542,6 +542,9 @@ public sealed class DashboardServiceTests
             Items.AddRange(repositories);
             return Task.CompletedTask;
         }
+
+        public Task UpdateLastSyncAtAsync(Guid repositoryId, DateTimeOffset lastSyncAt, CancellationToken cancellationToken = default)
+            => Task.CompletedTask;
     }
 
     private sealed class FakeCommitActivityRepository : ICommitActivityRepository

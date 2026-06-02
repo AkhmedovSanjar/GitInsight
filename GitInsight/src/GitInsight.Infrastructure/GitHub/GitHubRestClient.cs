@@ -45,7 +45,10 @@ public sealed class GitHubRestClient(HttpClient httpClient) : IGitHubApiClient
                 x.Updated_At,
                 x.Closed_At,
                 (x.Labels ?? []).Select(label => new GitHubIssueLabel(label.Id, label.Name, label.Color, label.Description)).ToList(),
-                x.Milestone?.Id),
+                x.Milestone?.Id,
+                x.Milestone is { } ms
+                    ? new GitHubIssueMilestone(ms.Id, ms.Title ?? string.Empty, ms.State ?? "open", ms.Due_On)
+                    : null),
             cancellationToken);
     }
 
@@ -296,5 +299,5 @@ public sealed class GitHubRestClient(HttpClient httpClient) : IGitHubApiClient
         MilestoneResponse? Milestone);
     private sealed record AssigneeResponse(string Login);
     private sealed record LabelResponse(long Id, string Name, string Color, string? Description);
-    private sealed record MilestoneResponse(long Id);
+    private sealed record MilestoneResponse(long Id, string? Title, string? State, DateTimeOffset? Due_On);
 }

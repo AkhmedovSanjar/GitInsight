@@ -345,6 +345,7 @@ public sealed class DeliveryMetricsServiceTests
         public Task<IReadOnlyList<Repository>> ListByTenantAsync(Guid tenantId, CancellationToken cancellationToken = default)
             => Task.FromResult<IReadOnlyList<Repository>>(Items.Where(x => x.TenantId == tenantId).ToList());
         public Task UpsertRangeAsync(IEnumerable<Repository> repositories, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task UpdateLastSyncAtAsync(Guid repositoryId, DateTimeOffset lastSyncAt, CancellationToken cancellationToken = default) => Task.CompletedTask;
     }
 
     private sealed class FakeIssueRepo : IIssueRepository

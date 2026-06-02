@@ -43,10 +43,30 @@ public sealed class EfRepositoryRepository(GitInsightDbContext db, IOrganization
                 existing.Description = repository.Description;
                 existing.StarCount = repository.StarCount;
                 existing.ForkCount = repository.ForkCount;
-                existing.LastSyncAt = DateTimeOffset.UtcNow;
+                // Do NOT touch LastSyncAt here — it's the per-repo issue/commit sync
+                // watermark (set via UpdateLastSyncAtAsync once issues land). Overwriting
+                // it on every metadata upsert was the bug that forced the commits fetch
+                // to use a fixed 1-year window.
             }
         }
 
         await db.SaveChangesAsync(cancellationToken);
+    }
+
+    public async Task UpdateLastSyncAtAsync(Guid repositoryId, DateTimeOffset lastSyncAt, CancellationToken cancellationToken = default)
+    {
+        var repository = await db.Repositories.FirstOrDefaultAsync(x => x.Id == repositoryId, cancellationToken);
+        if (repository is null)
+        {
+            return;
+        }
+
+        // Only move the watermark forward; never backward. Defensive against an
+        // in-flight sync writing an older max(updated_at) after a newer one already landed.
+        if (repository.LastSyncAt is null || lastSyncAt > repository.LastSyncAt.Value)
+        {
+            repository.LastSyncAt = lastSyncAt;
+            await db.SaveChangesAsync(cancellationToken);
+        }
     }
 }
