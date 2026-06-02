@@ -6,21 +6,22 @@ namespace GitInsight.Infrastructure.Data.Context;
 
 public sealed class GitInsightDbContext(DbContextOptions<GitInsightDbContext> options, ITenantContext tenantContext) : DbContext(options)
 {
-    private readonly Guid _tenantId = tenantContext.TenantId;
+    private readonly ITenantContext _tenantContext = tenantContext;
 
-    /// <summary>
-    /// The active tenant id captured at DbContext construction. Repositories use
-    /// this to defensively validate that a caller-supplied tenantId matches the
-    /// authenticated tenant. Platform admins (Guid.Empty) skip the check.
-    /// </summary>
-    public Guid CurrentTenantId => _tenantId;
+    // Read the tenant lazily on every query / save. The DbContext is resolved from the DI
+    // scope BEFORE callers like SyncBackgroundService and webhook processors set the
+    // tenant on ITenantContext — capturing the value at construction would freeze it at
+    // Guid.Empty and silently bypass tenant scoping. EF Core re-evaluates the property
+    // per query, so query filters parameterize the current value.
+    public Guid CurrentTenantId => _tenantContext.TenantId;
 
     public void AssertTenantMatches(Guid requestedTenantId)
     {
-        if (_tenantId != Guid.Empty && requestedTenantId != _tenantId)
+        var currentTenantId = _tenantContext.TenantId;
+        if (currentTenantId != Guid.Empty && requestedTenantId != currentTenantId)
         {
             throw new UnauthorizedAccessException(
-                $"Tenant mismatch: caller asked for tenant {requestedTenantId} but is authenticated as {_tenantId}.");
+                $"Tenant mismatch: caller asked for tenant {requestedTenantId} but is authenticated as {currentTenantId}.");
         }
     }
 
@@ -51,33 +52,34 @@ public sealed class GitInsightDbContext(DbContextOptions<GitInsightDbContext> op
         // Tenant deliberately has no query filter — platform admins (TenantId=Empty)
         // need to enumerate tenants. Repositories that access Tenants must guard on
         // platform-admin role themselves.
-        modelBuilder.Entity<GitHubConnection>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
-        modelBuilder.Entity<Repository>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
-        modelBuilder.Entity<Issue>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
-        modelBuilder.Entity<Label>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
-        modelBuilder.Entity<CommitActivity>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
-        modelBuilder.Entity<Milestone>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
-        modelBuilder.Entity<GitHubProject>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
-        modelBuilder.Entity<SubDashboard>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
-        modelBuilder.Entity<Dashboard>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
-        modelBuilder.Entity<DashboardFolder>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
-        modelBuilder.Entity<SyncJob>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
-        modelBuilder.Entity<AuditLogEntry>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
-        modelBuilder.Entity<Cycle>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
-        modelBuilder.Entity<Team>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
-        modelBuilder.Entity<TeamMembership>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
-        modelBuilder.Entity<IssueClassificationSettings>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
-        modelBuilder.Entity<OrganizationScopeSettings>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
-        modelBuilder.Entity<UserAccount>().HasQueryFilter(x => _tenantId == Guid.Empty || x.TenantId == _tenantId);
+        modelBuilder.Entity<GitHubConnection>().HasQueryFilter(x => CurrentTenantId == Guid.Empty || x.TenantId == CurrentTenantId);
+        modelBuilder.Entity<Repository>().HasQueryFilter(x => CurrentTenantId == Guid.Empty || x.TenantId == CurrentTenantId);
+        modelBuilder.Entity<Issue>().HasQueryFilter(x => CurrentTenantId == Guid.Empty || x.TenantId == CurrentTenantId);
+        modelBuilder.Entity<Label>().HasQueryFilter(x => CurrentTenantId == Guid.Empty || x.TenantId == CurrentTenantId);
+        modelBuilder.Entity<CommitActivity>().HasQueryFilter(x => CurrentTenantId == Guid.Empty || x.TenantId == CurrentTenantId);
+        modelBuilder.Entity<Milestone>().HasQueryFilter(x => CurrentTenantId == Guid.Empty || x.TenantId == CurrentTenantId);
+        modelBuilder.Entity<GitHubProject>().HasQueryFilter(x => CurrentTenantId == Guid.Empty || x.TenantId == CurrentTenantId);
+        modelBuilder.Entity<SubDashboard>().HasQueryFilter(x => CurrentTenantId == Guid.Empty || x.TenantId == CurrentTenantId);
+        modelBuilder.Entity<Dashboard>().HasQueryFilter(x => CurrentTenantId == Guid.Empty || x.TenantId == CurrentTenantId);
+        modelBuilder.Entity<DashboardFolder>().HasQueryFilter(x => CurrentTenantId == Guid.Empty || x.TenantId == CurrentTenantId);
+        modelBuilder.Entity<SyncJob>().HasQueryFilter(x => CurrentTenantId == Guid.Empty || x.TenantId == CurrentTenantId);
+        modelBuilder.Entity<AuditLogEntry>().HasQueryFilter(x => CurrentTenantId == Guid.Empty || x.TenantId == CurrentTenantId);
+        modelBuilder.Entity<Cycle>().HasQueryFilter(x => CurrentTenantId == Guid.Empty || x.TenantId == CurrentTenantId);
+        modelBuilder.Entity<Team>().HasQueryFilter(x => CurrentTenantId == Guid.Empty || x.TenantId == CurrentTenantId);
+        modelBuilder.Entity<TeamMembership>().HasQueryFilter(x => CurrentTenantId == Guid.Empty || x.TenantId == CurrentTenantId);
+        modelBuilder.Entity<IssueClassificationSettings>().HasQueryFilter(x => CurrentTenantId == Guid.Empty || x.TenantId == CurrentTenantId);
+        modelBuilder.Entity<OrganizationScopeSettings>().HasQueryFilter(x => CurrentTenantId == Guid.Empty || x.TenantId == CurrentTenantId);
+        modelBuilder.Entity<UserAccount>().HasQueryFilter(x => CurrentTenantId == Guid.Empty || x.TenantId == CurrentTenantId);
     }
 
     public override async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
+        var currentTenantId = _tenantContext.TenantId;
         foreach (var entry in ChangeTracker.Entries<ITenantScopedEntity>().Where(e => e.State == EntityState.Added))
         {
-            if (entry.Entity.TenantId == Guid.Empty && _tenantId != Guid.Empty)
+            if (entry.Entity.TenantId == Guid.Empty && currentTenantId != Guid.Empty)
             {
-                entry.Entity.TenantId = _tenantId;
+                entry.Entity.TenantId = currentTenantId;
             }
         }
 

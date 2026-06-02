@@ -4,6 +4,7 @@ using GitInsight.Application.Services;
 using GitInsight.Domain.Entities;
 using GitInsight.Domain.Enums;
 using GitInsight.Domain.Interfaces;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace GitInsight.Application.Tests;
@@ -177,6 +178,101 @@ public sealed class SyncExecutionServiceTests
         }
     }
 
+    [Fact]
+    public async Task ExecuteJobAsync_RepoHasOnlyCommits_AdvancesWatermarkToMaxCommittedDate()
+    {
+        // BUG-005 regression: previously, a repo with only commits (no issue traffic) kept
+        // LastSyncAt = null forever, so every sync re-pulled the full 1-year commit window.
+        var fixture = new SyncFixture();
+        var earlier = new DateTimeOffset(2026, 4, 10, 12, 0, 0, TimeSpan.Zero);
+        var later = new DateTimeOffset(2026, 5, 18, 8, 0, 0, TimeSpan.Zero);
+
+        fixture.SetupRepo("acme/widgets",
+            issues: [],
+            commits: [
+                Commits.Create("sha-old", committedAt: earlier),
+                Commits.Create("sha-new", committedAt: later),
+            ]);
+
+        await fixture.ExecuteAsync();
+
+        var stored = fixture.Repositories.Items.Single();
+        stored.LastSyncAt.Should().Be(later,
+            because: "commit-only syncs must advance the watermark to max(committedDate) instead of staying null");
+    }
+
+    [Fact]
+    public async Task ExecuteJobAsync_ManyReposFail_ErrorMessageCappedWithEllipsis()
+    {
+        // BUG-006 regression: a tenant with a revoked token used to get every repo name
+        // concatenated into ErrorMessage. Cap at 20 + "(+N more)".
+        var fixture = new SyncFixture();
+        for (var i = 1; i <= 25; i++)
+        {
+            fixture.SetupFailingRepo(
+                $"acme/repo{i:D2}",
+                issuesThrow: new HttpRequestException("auth", inner: null, statusCode: HttpStatusCode.Unauthorized));
+        }
+
+        await fixture.ExecuteAsync();
+
+        fixture.Job.Status.Should().Be(SyncStatus.Partial);
+        fixture.Job.ErrorMessage.Should().NotBeNull();
+        var msg = fixture.Job.ErrorMessage!;
+
+        msg.Should().Contain("acme/repo01");
+        msg.Should().Contain("acme/repo20");
+        msg.Should().NotContain("acme/repo21", because: "only the first 20 repos go into the summary verbatim");
+        msg.Should().Contain("(+5 more)", because: "the remaining 5 must be summarized");
+    }
+
+    [Fact]
+    public async Task ExecuteJobAsync_HostShutdownCancellation_DoesNotMarkJobFailed()
+    {
+        // Host shutdown (SyncBackgroundService stoppingToken fires) must NOT strand the job in
+        // Failed — it's perfectly recoverable on the next run. Status should remain Running so
+        // ErrorMessage is not set and the job stays eligible for re-pickup.
+        var fixture = new SyncFixture();
+        using var cts = new CancellationTokenSource();
+
+        fixture.SetupFailingRepo("acme/widgets",
+            issuesThrow: new OperationCanceledException("host shutdown"));
+
+        // Cancel before execution so the catch's `when` predicate sees IsCancellationRequested=true.
+        cts.Cancel();
+
+        var act = async () => await fixture.ExecuteAsync(cts.Token);
+
+        await act.Should().ThrowAsync<OperationCanceledException>();
+
+        fixture.Job.Status.Should().Be(SyncStatus.Running,
+            because: "a shutdown-triggered cancellation must not mark the job Failed");
+        fixture.Job.ErrorMessage.Should().BeNull();
+        fixture.Job.CompletedAt.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound, LogLevel.Warning)]
+    [InlineData(HttpStatusCode.Unauthorized, LogLevel.Error)]
+    [InlineData(HttpStatusCode.Forbidden, LogLevel.Error)]
+    [InlineData(HttpStatusCode.InternalServerError, LogLevel.Error)]
+    public async Task ExecuteJobAsync_RepoFailureLogClassification(HttpStatusCode status, LogLevel expectedLevel)
+    {
+        // BUG-007 regression: 404 (repo gone) deserves a Warning; 401/403 (token issue) and
+        // 5xx (GitHub outage after retries) deserve Error so they surface in operator alerting.
+        var fixture = new SyncFixture();
+        var logger = new CapturingLogger<SyncExecutionService>();
+        fixture.Logger = logger;
+
+        fixture.SetupFailingRepo("acme/widgets",
+            issuesThrow: new HttpRequestException($"http {status}", inner: null, statusCode: status));
+
+        await fixture.ExecuteAsync();
+
+        var entry = logger.Entries.Should().ContainSingle(e => e.Message.Contains("acme/widgets")).Subject;
+        entry.Level.Should().Be(expectedLevel);
+    }
+
     // -----------------------------------------------------------------------------------------
     // Helpers
     // -----------------------------------------------------------------------------------------
@@ -210,9 +306,9 @@ public sealed class SyncExecutionServiceTests
 
     private static class Commits
     {
-        public static GitHubCommitActivity Create(string sha)
+        public static GitHubCommitActivity Create(string sha, DateTimeOffset? committedAt = null)
             => new(Sha: sha,
-                CommittedAt: new DateTimeOffset(2026, 5, 1, 0, 0, 0, TimeSpan.Zero),
+                CommittedAt: committedAt ?? new DateTimeOffset(2026, 5, 1, 0, 0, 0, TimeSpan.Zero),
                 Additions: 1,
                 Deletions: 1,
                 AuthorLogin: "alice");
@@ -237,6 +333,12 @@ public sealed class SyncExecutionServiceTests
         public FakeEncryptionService Encryption { get; } = new();
         public FakeGitHubProjectRepository Projects { get; } = new();
         public FakeOrganizationScopeSettingsRepository OrgScope { get; } = new();
+
+        /// <summary>
+        /// Logger plugged into the constructed service. Defaults to <see cref="NullLogger{T}.Instance"/>;
+        /// tests that need to assert log emission can swap in a <see cref="CapturingLogger{T}"/>.
+        /// </summary>
+        public ILogger<SyncExecutionService> Logger { get; set; } = NullLogger<SyncExecutionService>.Instance;
 
         public SyncJob Job { get; }
         public GitHubConnection Connection { get; }
@@ -303,14 +405,14 @@ public sealed class SyncExecutionServiceTests
             // Deterministic non-clashing ID from the name; tests can pin one explicitly via the parameter.
             => Math.Abs((long)fullName.GetHashCode()) + 1_000_000;
 
-        public Task ExecuteAsync()
+        public Task ExecuteAsync(CancellationToken cancellationToken = default)
         {
             var service = new SyncExecutionService(
                 TenantContext, SyncJobs, Connections, Repositories, Labels,
                 Issues, CommitActivities, Milestones, GitHub, Encryption,
-                Projects, OrgScope, NullLogger<SyncExecutionService>.Instance);
+                Projects, OrgScope, Logger);
 
-            return service.ExecuteJobAsync(TenantId, Job.Id);
+            return service.ExecuteJobAsync(TenantId, Job.Id, cancellationToken);
         }
     }
 
@@ -579,6 +681,27 @@ public sealed class SyncExecutionServiceTests
     {
         public string Encrypt(string plaintext) => plaintext;
         public string Decrypt(string cipherText) => cipherText;
+    }
+
+    /// <summary>
+    /// Captures every log call (level + formatted message + exception) so tests can assert
+    /// on classification behavior. The default fixture uses <see cref="NullLogger{T}"/>;
+    /// tests opt into capture by setting <c>fixture.Logger = new CapturingLogger&lt;...&gt;()</c>.
+    /// </summary>
+    private sealed class CapturingLogger<T> : ILogger<T>
+    {
+        public List<(LogLevel Level, string Message, Exception? Exception)> Entries { get; } = [];
+
+        public IDisposable BeginScope<TState>(TState state) where TState : notnull => NullScope.Instance;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            => Entries.Add((logLevel, formatter(state, exception), exception));
+
+        private sealed class NullScope : IDisposable
+        {
+            public static readonly NullScope Instance = new();
+            public void Dispose() { }
+        }
     }
 
     /// <summary>

@@ -65,6 +65,7 @@ public sealed class MilestoneWebhookEventProcessor(
         await milestones.UpsertAsync(new Milestone
         {
             Id = Guid.NewGuid(),
+            TenantId = envelope.TenantId,
             RepositoryId = repository.Id,
             GitHubId = gitHubId,
             Title = title,
