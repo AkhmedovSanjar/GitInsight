@@ -155,6 +155,14 @@ public sealed class SyncExecutionService(
                     continue;
                 }
 
+                // Watermark is COMPUTED inside the issues block but APPLIED only after the commits
+                // block — so a crash between the two writes leaves the watermark untouched and the
+                // next sync re-fetches both. The "only move forward" guard in
+                // EfRepositoryRepository.UpdateLastSyncAtAsync does NOT catch this case; it prevents
+                // backwards motion, not premature advancement. TODO: a single transaction wrapping
+                // issues + commits + watermark would be a stronger fix but is out of scope here.
+                DateTimeOffset? pendingWatermark = null;
+
                 if (result.Issues.Count > 0)
                 {
                     var mappedLabels = result.Issues
@@ -243,13 +251,12 @@ public sealed class SyncExecutionService(
                     await issues.UpsertRangeAsync(mapped, cancellationToken);
                     totalIssues += mapped.Count;
 
-                    // Advance the per-repo watermark using max(updated_at) of THIS sync's issues.
-                    // This is the durable, restart-safe replacement for the old wall-clock
-                    // connection.LastSyncAt. Issues touched on GitHub during this sync window
-                    // will be captured on the next run because we anchor to their own timestamp,
-                    // not the time we happened to fetch them.
-                    var newWatermark = result.Issues.Max(x => x.UpdatedAt);
-                    await repositories.UpdateLastSyncAtAsync(result.SyncedRepo.Id, newWatermark, cancellationToken);
+                    // Stash the new watermark using max(updated_at) of THIS sync's issues. The
+                    // actual UpdateLastSyncAtAsync call is deferred to after the commits write —
+                    // see the pendingWatermark comment above the issues block. Issues touched on
+                    // GitHub during this sync window will be captured on the next run because we
+                    // anchor to their own timestamp, not the time we happened to fetch them.
+                    pendingWatermark = result.Issues.Max(x => x.UpdatedAt);
                 }
 
                 if (result.Commits.Count > 0)
@@ -270,12 +277,27 @@ public sealed class SyncExecutionService(
                     totalCommits += mappedCommits.Count;
                 }
 
+                // BUG-002 fix: advance the per-repo watermark only after BOTH issue and commit
+                // writes have landed. If commitActivities.UpsertRangeAsync throws, we fall through
+                // to the outer catch and the watermark stays at its previous value — next sync
+                // re-fetches both.
+                if (pendingWatermark is { } watermark)
+                {
+                    await repositories.UpdateLastSyncAtAsync(result.SyncedRepo.Id, watermark, cancellationToken);
+                }
+
                 job.ItemsSynced = domainRepos.Count + totalIssues + totalProjects + totalCommits;
                 await syncJobs.UpdateAsync(job, cancellationToken);
             }
 
-            connection.LastSyncAt = DateTimeOffset.UtcNow;
-            await connections.UpdateAsync(connection, cancellationToken);
+            // BUG-009 fix: only advertise a successful sync on the Connections UI when every repo
+            // landed. Previously this updated unconditionally, so a tenant with a revoked token
+            // (every repo fails) still saw a fresh "Last sync at" timestamp.
+            if (failedRepos.Count == 0)
+            {
+                connection.LastSyncAt = DateTimeOffset.UtcNow;
+                await connections.UpdateAsync(connection, cancellationToken);
+            }
 
             job.Status = failedRepos.Count == 0 ? SyncStatus.Completed : SyncStatus.Partial;
             job.CompletedAt = DateTimeOffset.UtcNow;
@@ -318,6 +340,17 @@ public sealed class SyncExecutionService(
             // is unrecoverable for this repo. Capture and continue so one bad repo doesn't fail the
             // entire tenant's sync. The repo is added to failedRepos and the job is marked Partial.
             return new RepoFetchResult(syncedRepo, [], [], ex);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            // BUG-001 fix: HttpClient.Timeout (configured to 30s in DependencyInjection.cs) throws
+            // TaskCanceledException — an OperationCanceledException, NOT an HttpRequestException —
+            // so it slipped past the catch above and escaped through Task.WhenAll, failing the
+            // entire tenant's sync from a single slow repo. Polly does not retry timeouts because
+            // the request is cancelled rather than failing via HTTP. The `when` clause is
+            // load-bearing: a genuine outer-token cancellation (host shutdown) must still bubble.
+            var timeout = new HttpRequestException("Request timed out after HttpClient.Timeout elapsed.");
+            return new RepoFetchResult(syncedRepo, [], [], timeout);
         }
         finally
         {
