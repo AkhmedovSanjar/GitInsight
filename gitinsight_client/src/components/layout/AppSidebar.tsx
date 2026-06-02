@@ -8,6 +8,7 @@ import {
   FolderKanban,
   Folders,
   GitBranch,
+  GitPullRequest,
   Hexagon,
   LayoutDashboard,
   LineChart,
@@ -34,6 +35,7 @@ const baseNavItems = [
   { title: "Repositories", path: "/repositories", icon: GitBranch },
   { title: "Projects", path: "/projects", icon: FolderKanban },
   { title: "Issues", path: "/issues", icon: CircleDot },
+  { title: "Pull Requests", path: "/pull-requests", icon: GitPullRequest },
   { title: "Sync", path: "/sync", icon: RefreshCw },
   { title: "Settings", path: "/settings", icon: Settings },
 ];

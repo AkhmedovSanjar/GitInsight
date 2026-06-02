@@ -32,6 +32,8 @@ public static class DependencyInjection
         services.AddScoped<IGitHubConnectionRepository, EfGitHubConnectionRepository>();
         services.AddScoped<IRepositoryRepository, EfRepositoryRepository>();
         services.AddScoped<IIssueRepository, EfIssueRepository>();
+        services.AddScoped<IPullRequestRepository, EfPullRequestRepository>();
+        services.AddScoped<ICheckRunRepository, EfCheckRunRepository>();
         services.AddScoped<IGitHubProjectRepository, EfGitHubProjectRepository>();
         services.AddScoped<ILabelRepository, EfLabelRepository>();
         services.AddScoped<ICommitActivityRepository, EfCommitActivityRepository>();
@@ -87,6 +89,7 @@ public static class DependencyInjection
         services.AddScoped<IDeliveryMetricsService, DeliveryMetricsService>();
         services.AddScoped<ICycleInsightsService, CycleInsightsService>();
         services.AddScoped<IOrganizationScopeService, OrganizationScopeService>();
+        services.AddScoped<IPullRequestService, PullRequestService>();
 
         return services;
     }

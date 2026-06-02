@@ -273,6 +273,133 @@ public sealed class SyncExecutionServiceTests
         entry.Level.Should().Be(expectedLevel);
     }
 
+    [Fact]
+    public async Task ExecuteJobAsync_PullRequestsAndCheckRuns_Persisted()
+    {
+        var fixture = new SyncFixture();
+        var pr = Pulls.Create(id: 50, number: 7, title: "Add feature", headSha: "sha-abc");
+        var failingCheck = Checks.Create(id: 9001, name: "ci/tests", conclusion: "failure", headSha: "sha-abc");
+        var passingCheck = Checks.Create(id: 9002, name: "ci/lint", conclusion: "success", headSha: "sha-abc");
+
+        fixture.SetupRepo("acme/widgets", issues: [], commits: []);
+        fixture.SetupRepoPulls("acme/widgets", [pr], new Dictionary<string, IReadOnlyList<GitHubCheckRun>>
+        {
+            ["sha-abc"] = [failingCheck, passingCheck],
+        });
+
+        await fixture.ExecuteAsync();
+
+        fixture.PullRequests.Items.Should().ContainSingle()
+            .Which.HeadSha.Should().Be("sha-abc");
+        fixture.CheckRuns.Items.Should().HaveCount(2);
+        fixture.CheckRuns.Items.Single(c => c.GitHubId == 9001).Conclusion.Should().Be(CheckConclusion.Failure);
+        fixture.CheckRuns.Items.Single(c => c.GitHubId == 9002).Conclusion.Should().Be(CheckConclusion.Success);
+        fixture.Job.Status.Should().Be(SyncStatus.Completed);
+    }
+
+    [Fact]
+    public async Task ExecuteJobAsync_CheckReRunOnSameHeadSha_StaleRowsAreReplacedNotAccumulated()
+    {
+        // A red→green re-run on the same head SHA must not leave the stale failing row behind.
+        // The fix: delete-then-upsert scoped by (PullRequestId, HeadSha) before each upsert.
+        var fixture = new SyncFixture();
+        var firstPassPr = Pulls.Create(id: 60, number: 9, headSha: "sha-x", updatedAt: new DateTimeOffset(2026, 5, 1, 0, 0, 0, TimeSpan.Zero));
+        fixture.SetupRepo("acme/widgets", issues: [], commits: []);
+
+        fixture.SetupRepoPulls("acme/widgets", [firstPassPr], new Dictionary<string, IReadOnlyList<GitHubCheckRun>>
+        {
+            ["sha-x"] = [Checks.Create(id: 7001, name: "ci/tests", conclusion: "failure", headSha: "sha-x")],
+        });
+        await fixture.ExecuteAsync();
+
+        fixture.CheckRuns.Items.Should().ContainSingle()
+            .Which.Conclusion.Should().Be(CheckConclusion.Failure);
+
+        // Re-run on the same SHA — same name, new GitHubId, now passing. This is the case the
+        // delete step guards: re-runs create a NEW check_run row in GitHub even though the name
+        // is reused, so without the delete the failing row would survive alongside the new one.
+        // The PR's UpdatedAt also moves forward (GitHub bumps it when a check completes), so the
+        // watermark filter lets it through on the second pass. Reset the job for re-pickup.
+        fixture.Job.Status = SyncStatus.Pending;
+        fixture.Job.CompletedAt = null;
+
+        var secondPassPr = Pulls.Create(id: 60, number: 9, headSha: "sha-x", updatedAt: new DateTimeOffset(2026, 5, 2, 0, 0, 0, TimeSpan.Zero));
+        fixture.SetupRepoPulls("acme/widgets", [secondPassPr], new Dictionary<string, IReadOnlyList<GitHubCheckRun>>
+        {
+            ["sha-x"] = [Checks.Create(id: 7002, name: "ci/tests", conclusion: "success", headSha: "sha-x")],
+        });
+        await fixture.ExecuteAsync();
+
+        fixture.CheckRuns.Items.Should().ContainSingle()
+            .Which.Conclusion.Should().Be(CheckConclusion.Success);
+        fixture.CheckRuns.DeleteCalls.Should().HaveCount(2, because: "delete-then-upsert runs once per sync per PR on the current head SHA");
+    }
+
+    [Fact]
+    public async Task ExecuteJobAsync_PullRequestMergedAt_MapsToMergedState()
+    {
+        // GitHub returns PRs with state="closed" for both merged AND closed-without-merge — the
+        // distinguishing signal is the presence of merged_at. Sync must promote those to Merged.
+        var fixture = new SyncFixture();
+        var mergedAt = new DateTimeOffset(2026, 5, 25, 10, 0, 0, TimeSpan.Zero);
+        var pr = Pulls.Create(id: 70, number: 11, state: "closed", mergedAt: mergedAt, headSha: "sha-m");
+
+        fixture.SetupRepo("acme/widgets", issues: [], commits: []);
+        fixture.SetupRepoPulls("acme/widgets", [pr]);
+
+        await fixture.ExecuteAsync();
+
+        fixture.PullRequests.Items.Single().State.Should().Be(PullRequestState.Merged);
+    }
+
+    private static class Pulls
+    {
+        public static GitHubPullRequest Create(
+            long id,
+            int? number = null,
+            string title = "PR",
+            string state = "open",
+            string headSha = "sha-default",
+            DateTimeOffset? mergedAt = null,
+            DateTimeOffset? updatedAt = null)
+        {
+            var ts = updatedAt ?? new DateTimeOffset(2026, 5, 1, 0, 0, 0, TimeSpan.Zero);
+            return new GitHubPullRequest(
+                Id: id,
+                Number: number ?? (int)id,
+                Title: title,
+                State: state,
+                IsDraft: false,
+                AuthorLogin: "alice",
+                HeadSha: headSha,
+                HeadRef: "feature",
+                BaseRef: "main",
+                CreatedAt: ts,
+                UpdatedAt: ts,
+                ClosedAt: mergedAt,
+                MergedAt: mergedAt);
+        }
+    }
+
+    private static class Checks
+    {
+        public static GitHubCheckRun Create(
+            long id,
+            string name,
+            string conclusion,
+            string headSha,
+            string status = "completed")
+            => new(
+                Id: id,
+                Name: name,
+                Status: status,
+                Conclusion: conclusion,
+                HeadSha: headSha,
+                StartedAt: null,
+                CompletedAt: null,
+                DetailsUrl: null);
+    }
+
     // -----------------------------------------------------------------------------------------
     // Helpers
     // -----------------------------------------------------------------------------------------
@@ -333,6 +460,8 @@ public sealed class SyncExecutionServiceTests
         public FakeEncryptionService Encryption { get; } = new();
         public FakeGitHubProjectRepository Projects { get; } = new();
         public FakeOrganizationScopeSettingsRepository OrgScope { get; } = new();
+        public FakePullRequestRepository PullRequests { get; } = new();
+        public FakeCheckRunRepository CheckRuns { get; } = new();
 
         /// <summary>
         /// Logger plugged into the constructed service. Defaults to <see cref="NullLogger{T}.Instance"/>;
@@ -410,9 +539,29 @@ public sealed class SyncExecutionServiceTests
             var service = new SyncExecutionService(
                 TenantContext, SyncJobs, Connections, Repositories, Labels,
                 Issues, CommitActivities, Milestones, GitHub, Encryption,
-                Projects, OrgScope, Logger);
+                Projects, OrgScope, PullRequests, CheckRuns, Logger);
 
             return service.ExecuteJobAsync(TenantId, Job.Id, cancellationToken);
+        }
+
+        public void SetupRepoPulls(string fullName, IReadOnlyList<GitHubPullRequest> pulls, IDictionary<string, IReadOnlyList<GitHubCheckRun>>? checksByHeadSha = null)
+        {
+            if (!GitHub.RepoResponses.TryGetValue(fullName, out var existing))
+            {
+                // Caller didn't seed the base repo response yet — set up the entry.
+                SetupRepo(fullName, issues: [], commits: []);
+                existing = GitHub.RepoResponses[fullName];
+            }
+
+            GitHub.RepoResponses[fullName] = existing with { PullRequests = pulls.ToList() };
+
+            if (checksByHeadSha is not null)
+            {
+                foreach (var (sha, runs) in checksByHeadSha)
+                {
+                    GitHub.CheckRunsByHeadSha[(fullName, sha)] = runs;
+                }
+            }
         }
     }
 
@@ -711,7 +860,8 @@ public sealed class SyncExecutionServiceTests
         List<GitHubIssue> Issues,
         List<GitHubCommitActivity> Commits,
         Exception? IssuesThrow = null,
-        Exception? CommitsThrow = null);
+        Exception? CommitsThrow = null,
+        List<GitHubPullRequest>? PullRequests = null);
 
     public sealed record ListIssuesCall(string FullName, DateTimeOffset? Since, int Page);
     public sealed record ListCommitsCall(string FullName, DateTimeOffset? Since);
@@ -771,6 +921,103 @@ public sealed class SyncExecutionServiceTests
                 throw ex;
             }
             return Task.FromResult<IReadOnlyList<GitHubCommitActivity>>(response.Commits);
+        }
+
+        public Dictionary<(string FullName, string HeadSha), IReadOnlyList<GitHubCheckRun>> CheckRunsByHeadSha { get; } = new();
+        public List<(string FullName, int Page)> PullsCalls { get; } = [];
+
+        public Task<IReadOnlyList<GitHubPullRequest>> ListPullRequestsAsync(string token, string owner, string repo, DateTimeOffset? since, int page, int perPage, CancellationToken cancellationToken = default)
+        {
+            var fullName = $"{owner}/{repo}";
+            PullsCalls.Add((fullName, page));
+            if (!RepoResponses.TryGetValue(fullName, out var response))
+            {
+                return Task.FromResult<IReadOnlyList<GitHubPullRequest>>([]);
+            }
+            if (response.IssuesThrow is { } ex)
+            {
+                throw ex;
+            }
+            var pulls = response.PullRequests ?? [];
+            return Task.FromResult<IReadOnlyList<GitHubPullRequest>>(page == 1 ? pulls : []);
+        }
+
+        public Task<IReadOnlyList<GitHubCheckRun>> ListCheckRunsForRefAsync(string token, string owner, string repo, string @ref, int page, int perPage, CancellationToken cancellationToken = default)
+        {
+            var fullName = $"{owner}/{repo}";
+            if (page > 1)
+            {
+                return Task.FromResult<IReadOnlyList<GitHubCheckRun>>([]);
+            }
+            return Task.FromResult(CheckRunsByHeadSha.TryGetValue((fullName, @ref), out var runs) ? runs : []);
+        }
+    }
+
+    private sealed class FakePullRequestRepository : IPullRequestRepository
+    {
+        public List<PullRequest> Items { get; } = [];
+
+        public Task<PullRequest?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
+            => Task.FromResult(Items.FirstOrDefault(x => x.Id == id));
+
+        public Task<IReadOnlyList<PullRequest>> ListByRepositoryIdsAsync(IReadOnlyCollection<Guid> repositoryIds, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<PullRequest>>(Items.Where(x => repositoryIds.Contains(x.RepositoryId)).ToList());
+
+        public Task<IReadOnlyList<PullRequest>> ListByRepositoryIdsWithChecksAsync(IReadOnlyCollection<Guid> repositoryIds, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<PullRequest>>(Items.Where(x => repositoryIds.Contains(x.RepositoryId)).ToList());
+
+        public Task UpsertRangeAsync(IEnumerable<PullRequest> pullRequests, CancellationToken cancellationToken = default)
+        {
+            foreach (var incoming in pullRequests)
+            {
+                var existing = Items.FirstOrDefault(x => x.RepositoryId == incoming.RepositoryId && x.GitHubId == incoming.GitHubId);
+                if (existing is null)
+                {
+                    Items.Add(incoming);
+                }
+                else
+                {
+                    // Preserve Id so the FK lookup after upsert resolves to the same row —
+                    // matches the EF repository's resolve-by-(RepositoryId, GitHubId) behavior.
+                    existing.Title = incoming.Title;
+                    existing.State = incoming.State;
+                    existing.IsDraft = incoming.IsDraft;
+                    existing.AuthorLogin = incoming.AuthorLogin;
+                    existing.HeadSha = incoming.HeadSha;
+                    existing.HeadRef = incoming.HeadRef;
+                    existing.BaseRef = incoming.BaseRef;
+                    existing.UpdatedAt = incoming.UpdatedAt;
+                    existing.ClosedAt = incoming.ClosedAt;
+                    existing.MergedAt = incoming.MergedAt;
+                }
+            }
+            return Task.CompletedTask;
+        }
+    }
+
+    private sealed class FakeCheckRunRepository : ICheckRunRepository
+    {
+        public List<CheckRun> Items { get; } = [];
+        public List<(Guid PullRequestId, string HeadSha)> DeleteCalls { get; } = [];
+
+        public Task<IReadOnlyList<CheckRun>> ListByPullRequestIdsAsync(IReadOnlyCollection<Guid> pullRequestIds, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<CheckRun>>(Items.Where(x => pullRequestIds.Contains(x.PullRequestId)).ToList());
+
+        public Task DeleteByPullRequestAndHeadShaAsync(Guid pullRequestId, string headSha, CancellationToken cancellationToken = default)
+        {
+            DeleteCalls.Add((pullRequestId, headSha));
+            Items.RemoveAll(x => x.PullRequestId == pullRequestId && x.HeadSha == headSha);
+            return Task.CompletedTask;
+        }
+
+        public Task UpsertRangeAsync(IEnumerable<CheckRun> checkRuns, CancellationToken cancellationToken = default)
+        {
+            foreach (var incoming in checkRuns)
+            {
+                Items.RemoveAll(x => x.PullRequestId == incoming.PullRequestId && x.GitHubId == incoming.GitHubId);
+                Items.Add(incoming);
+            }
+            return Task.CompletedTask;
         }
     }
 }

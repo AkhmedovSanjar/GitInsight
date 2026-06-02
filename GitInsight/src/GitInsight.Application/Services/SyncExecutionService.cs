@@ -21,6 +21,8 @@ public sealed class SyncExecutionService(
     IEncryptionService encryptionService,
     IGitHubProjectRepository gitHubProjects,
     IOrganizationScopeSettingsRepository organizationScope,
+    IPullRequestRepository pullRequests,
+    ICheckRunRepository checkRuns,
     ILogger<SyncExecutionService> logger) : ISyncExecutionService
 {
     public async Task ExecuteJobAsync(Guid tenantId, Guid jobId, CancellationToken cancellationToken = default)
@@ -90,6 +92,8 @@ public sealed class SyncExecutionService(
             var totalIssues = 0;
             var totalProjects = 0;
             var totalCommits = 0;
+            var totalPullRequests = 0;
+            var totalCheckRuns = 0;
             var failedRepos = new List<string>();
             job.ItemsSynced = 0;
             await syncJobs.UpdateAsync(job, cancellationToken);
@@ -168,7 +172,7 @@ public sealed class SyncExecutionService(
                     continue;
                 }
 
-                if (result.Issues.Count == 0 && result.Commits.Count == 0)
+                if (result.Issues.Count == 0 && result.Commits.Count == 0 && result.PullRequests.Count == 0)
                 {
                     continue;
                 }
@@ -309,6 +313,81 @@ public sealed class SyncExecutionService(
                     }
                 }
 
+                if (result.PullRequests.Count > 0)
+                {
+                    var mappedPullRequests = result.PullRequests.Select(x => new PullRequest
+                    {
+                        Id = Guid.NewGuid(),
+                        TenantId = tenantId,
+                        RepositoryId = result.SyncedRepo.Id,
+                        GitHubId = x.Id,
+                        Number = x.Number,
+                        Title = x.Title,
+                        State = MapPullRequestState(x.State, x.MergedAt),
+                        IsDraft = x.IsDraft,
+                        AuthorLogin = x.AuthorLogin,
+                        HeadSha = x.HeadSha,
+                        HeadRef = x.HeadRef,
+                        BaseRef = x.BaseRef,
+                        CreatedAt = x.CreatedAt,
+                        UpdatedAt = x.UpdatedAt,
+                        ClosedAt = x.ClosedAt,
+                        MergedAt = x.MergedAt
+                    }).ToList();
+
+                    await pullRequests.UpsertRangeAsync(mappedPullRequests, cancellationToken);
+                    totalPullRequests += mappedPullRequests.Count;
+
+                    // Reload after upsert so we have the persisted Ids to attach check runs to.
+                    // Upsert resolves by (RepositoryId, GitHubId), so a PR that already existed
+                    // keeps its old Id — exactly what we want for the check-run FK.
+                    var persistedById = (await pullRequests.ListByRepositoryIdsAsync([result.SyncedRepo.Id], cancellationToken))
+                        .GroupBy(x => x.GitHubId)
+                        .ToDictionary(x => x.Key, x => x.First());
+
+                    foreach (var (prGitHubId, runs) in result.CheckRunsByPr)
+                    {
+                        if (!persistedById.TryGetValue(prGitHubId, out var persistedPr))
+                        {
+                            continue;
+                        }
+
+                        // Delete-then-upsert scoped by (PrId, HeadSha) so a re-run on the same
+                        // head SHA wipes stale rows before fresh upsert. A force-push moves
+                        // HeadSha forward, leaving the prior SHA's rows intact as history.
+                        await checkRuns.DeleteByPullRequestAndHeadShaAsync(persistedPr.Id, persistedPr.HeadSha, cancellationToken);
+
+                        if (runs.Count == 0)
+                        {
+                            continue;
+                        }
+
+                        var mappedRuns = runs.Select(r => new CheckRun
+                        {
+                            Id = Guid.NewGuid(),
+                            TenantId = tenantId,
+                            PullRequestId = persistedPr.Id,
+                            GitHubId = r.Id,
+                            Name = r.Name,
+                            Status = MapCheckStatus(r.Status),
+                            Conclusion = MapCheckConclusion(r.Conclusion),
+                            HeadSha = r.HeadSha,
+                            StartedAt = r.StartedAt,
+                            CompletedAt = r.CompletedAt,
+                            DetailsUrl = r.DetailsUrl
+                        }).ToList();
+
+                        await checkRuns.UpsertRangeAsync(mappedRuns, cancellationToken);
+                        totalCheckRuns += mappedRuns.Count;
+                    }
+
+                    var prWatermark = result.PullRequests.Max(x => x.UpdatedAt);
+                    if (pendingWatermark is null || prWatermark > pendingWatermark)
+                    {
+                        pendingWatermark = prWatermark;
+                    }
+                }
+
                 // BUG-002 fix: advance the per-repo watermark only after BOTH issue and commit
                 // writes have landed. If commitActivities.UpsertRangeAsync throws, we fall through
                 // to the outer catch and the watermark stays at its previous value — next sync
@@ -318,7 +397,7 @@ public sealed class SyncExecutionService(
                     await repositories.UpdateLastSyncAtAsync(result.SyncedRepo.Id, watermark, cancellationToken);
                 }
 
-                job.ItemsSynced = domainRepos.Count + totalIssues + totalProjects + totalCommits;
+                job.ItemsSynced = domainRepos.Count + totalIssues + totalProjects + totalCommits + totalPullRequests + totalCheckRuns;
                 await syncJobs.UpdateAsync(job, cancellationToken);
             }
 
@@ -333,7 +412,7 @@ public sealed class SyncExecutionService(
 
             job.Status = failedRepos.Count == 0 ? SyncStatus.Completed : SyncStatus.Partial;
             job.CompletedAt = DateTimeOffset.UtcNow;
-            job.ItemsSynced = domainRepos.Count + totalIssues + totalProjects + totalCommits;
+            job.ItemsSynced = domainRepos.Count + totalIssues + totalProjects + totalCommits + totalPullRequests + totalCheckRuns;
             if (failedRepos.Count > 0)
             {
                 // BUG-006: cap the per-repo summary so a token-revoked tenant doesn't fill
@@ -380,14 +459,16 @@ public sealed class SyncExecutionService(
         {
             var repoIssues = await FetchAllIssuesAsync(token, owner, repo, issueSince, cancellationToken);
             var repoCommits = await gitHubApiClient.ListCommitActivityAsync(token, owner, repo, commitSince, cancellationToken);
-            return new RepoFetchResult(syncedRepo, repoIssues, repoCommits);
+            var repoPullRequests = await FetchAllPullRequestsAsync(token, owner, repo, issueSince, cancellationToken);
+            var checksByPr = await FetchCheckRunsForPullRequestsAsync(token, owner, repo, repoPullRequests, cancellationToken);
+            return new RepoFetchResult(syncedRepo, repoIssues, repoCommits, repoPullRequests, checksByPr);
         }
         catch (HttpRequestException ex)
         {
             // Polly already retried transient 5xx/429s before this point — anything that propagated
             // is unrecoverable for this repo. Capture and continue so one bad repo doesn't fail the
             // entire tenant's sync. The repo is added to failedRepos and the job is marked Partial.
-            return new RepoFetchResult(syncedRepo, [], [], ex);
+            return new RepoFetchResult(syncedRepo, [], [], [], new Dictionary<long, IReadOnlyList<GitHubCheckRun>>(), ex);
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -398,13 +479,156 @@ public sealed class SyncExecutionService(
             // the request is cancelled rather than failing via HTTP. The `when` clause is
             // load-bearing: a genuine outer-token cancellation (host shutdown) must still bubble.
             var timeout = new HttpRequestException("Request timed out after HttpClient.Timeout elapsed.");
-            return new RepoFetchResult(syncedRepo, [], [], timeout);
+            return new RepoFetchResult(syncedRepo, [], [], [], new Dictionary<long, IReadOnlyList<GitHubCheckRun>>(), timeout);
         }
         finally
         {
             semaphore.Release();
         }
     }
+
+    private async Task<IReadOnlyList<GitHubPullRequest>> FetchAllPullRequestsAsync(string token, string owner, string repo, DateTimeOffset? since, CancellationToken cancellationToken)
+    {
+        const int pageSize = 100;
+        var page = 1;
+        var results = new List<GitHubPullRequest>();
+
+        // /pulls is sorted by updated DESC. Stop when we see a PR older than the watermark —
+        // everything beyond that point is unchanged since the last sync.
+        while (true)
+        {
+            var chunk = await gitHubApiClient.ListPullRequestsAsync(token, owner, repo, since, page, pageSize, cancellationToken);
+            if (chunk.Count == 0)
+            {
+                break;
+            }
+
+            foreach (var pr in chunk)
+            {
+                if (since is { } watermark && pr.UpdatedAt <= watermark)
+                {
+                    return results;
+                }
+
+                results.Add(pr);
+            }
+
+            if (chunk.Count < pageSize)
+            {
+                break;
+            }
+
+            page++;
+        }
+
+        return results;
+    }
+
+    private async Task<IReadOnlyDictionary<long, IReadOnlyList<GitHubCheckRun>>> FetchCheckRunsForPullRequestsAsync(
+        string token,
+        string owner,
+        string repo,
+        IReadOnlyList<GitHubPullRequest> pulls,
+        CancellationToken cancellationToken)
+    {
+        if (pulls.Count == 0)
+        {
+            return new Dictionary<long, IReadOnlyList<GitHubCheckRun>>();
+        }
+
+        // Cap concurrency so a high-traffic repo (hundreds of PRs) doesn't trip GitHub's
+        // secondary rate limit. 8 is conservative — Polly will still back off on 429s.
+        using var prSemaphore = new SemaphoreSlim(8);
+        var results = new Dictionary<long, IReadOnlyList<GitHubCheckRun>>(pulls.Count);
+        var resultsLock = new object();
+
+        var tasks = pulls
+            .Where(p => !string.IsNullOrEmpty(p.HeadSha))
+            .Select(async pr =>
+            {
+                await prSemaphore.WaitAsync(cancellationToken);
+                try
+                {
+                    var runs = await FetchAllCheckRunsAsync(token, owner, repo, pr.HeadSha, cancellationToken);
+                    lock (resultsLock)
+                    {
+                        results[pr.Id] = runs;
+                    }
+                }
+                catch (HttpRequestException ex)
+                {
+                    // One PR's checks failing should not kill the whole repo's sync. Log and skip.
+                    logger.LogWarning(ex, "Failed to fetch check runs for PR #{Number} in {Owner}/{Repo}", pr.Number, owner, repo);
+                }
+                finally
+                {
+                    prSemaphore.Release();
+                }
+            });
+
+        await Task.WhenAll(tasks);
+        return results;
+    }
+
+    private async Task<IReadOnlyList<GitHubCheckRun>> FetchAllCheckRunsAsync(string token, string owner, string repo, string headSha, CancellationToken cancellationToken)
+    {
+        const int pageSize = 100;
+        var page = 1;
+        var results = new List<GitHubCheckRun>();
+
+        while (true)
+        {
+            var chunk = await gitHubApiClient.ListCheckRunsForRefAsync(token, owner, repo, headSha, page, pageSize, cancellationToken);
+            if (chunk.Count == 0)
+            {
+                break;
+            }
+
+            results.AddRange(chunk);
+            if (chunk.Count < pageSize)
+            {
+                break;
+            }
+
+            page++;
+        }
+
+        return results;
+    }
+
+    private static PullRequestState MapPullRequestState(string state, DateTimeOffset? mergedAt)
+    {
+        if (mergedAt.HasValue)
+        {
+            return PullRequestState.Merged;
+        }
+
+        return string.Equals(state, "open", StringComparison.OrdinalIgnoreCase)
+            ? PullRequestState.Open
+            : PullRequestState.Closed;
+    }
+
+    private static CheckStatus MapCheckStatus(string? status) => status?.ToLowerInvariant() switch
+    {
+        "queued" => CheckStatus.Queued,
+        "in_progress" => CheckStatus.InProgress,
+        "completed" => CheckStatus.Completed,
+        _ => CheckStatus.Queued
+    };
+
+    private static CheckConclusion MapCheckConclusion(string? conclusion) => conclusion?.ToLowerInvariant() switch
+    {
+        null or "" => CheckConclusion.None,
+        "success" => CheckConclusion.Success,
+        "failure" => CheckConclusion.Failure,
+        "neutral" => CheckConclusion.Neutral,
+        "cancelled" => CheckConclusion.Cancelled,
+        "timed_out" => CheckConclusion.TimedOut,
+        "action_required" => CheckConclusion.ActionRequired,
+        "skipped" => CheckConclusion.Skipped,
+        "stale" => CheckConclusion.Stale,
+        _ => CheckConclusion.None
+    };
 
     private async Task<IReadOnlyList<GitHubRepository>> FetchAllRepositoriesAsync(string token, CancellationToken cancellationToken)
     {
@@ -501,5 +725,7 @@ public sealed class SyncExecutionService(
         Repository SyncedRepo,
         IReadOnlyList<GitHubIssue> Issues,
         IReadOnlyList<GitHubCommitActivity> Commits,
+        IReadOnlyList<GitHubPullRequest> PullRequests,
+        IReadOnlyDictionary<long, IReadOnlyList<GitHubCheckRun>> CheckRunsByPr,
         HttpRequestException? Error = null);
 }

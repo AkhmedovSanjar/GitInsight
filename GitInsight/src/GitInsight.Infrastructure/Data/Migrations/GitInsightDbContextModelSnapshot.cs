@@ -59,6 +59,59 @@ namespace GitInsight.Infrastructure.Data.Migrations
                     b.ToTable("audit_log", (string)null);
                 });
 
+            modelBuilder.Entity("GitInsight.Domain.Entities.CheckRun", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("CompletedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Conclusion")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("DetailsUrl")
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
+
+                    b.Property<long>("GitHubId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("HeadSha")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<Guid>("PullRequestId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTimeOffset?>("StartedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Status")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("PullRequestId", "Conclusion");
+
+                    b.HasIndex("PullRequestId", "GitHubId")
+                        .IsUnique();
+
+                    b.ToTable("CheckRuns");
+                });
+
             modelBuilder.Entity("GitInsight.Domain.Entities.CommitActivity", b =>
                 {
                     b.Property<Guid>("Id")
@@ -585,6 +638,77 @@ namespace GitInsight.Infrastructure.Data.Migrations
                     b.ToTable("OrganizationScopeSettings", (string)null);
                 });
 
+            modelBuilder.Entity("GitInsight.Domain.Entities.PullRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AuthorLogin")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("BaseRef")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<DateTimeOffset?>("ClosedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<long>("GitHubId")
+                        .HasColumnType("bigint");
+
+                    b.Property<string>("HeadRef")
+                        .IsRequired()
+                        .HasMaxLength(255)
+                        .HasColumnType("character varying(255)");
+
+                    b.Property<string>("HeadSha")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<bool>("IsDraft")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTimeOffset?>("MergedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<int>("Number")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("RepositoryId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("State")
+                        .HasColumnType("integer");
+
+                    b.Property<Guid>("TenantId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(1024)
+                        .HasColumnType("character varying(1024)");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("TenantId");
+
+                    b.HasIndex("RepositoryId", "GitHubId")
+                        .IsUnique();
+
+                    b.ToTable("PullRequests");
+                });
+
             modelBuilder.Entity("GitInsight.Domain.Entities.Repository", b =>
                 {
                     b.Property<Guid>("Id")
@@ -875,6 +999,17 @@ namespace GitInsight.Infrastructure.Data.Migrations
                     b.ToTable("issue_labels");
                 });
 
+            modelBuilder.Entity("GitInsight.Domain.Entities.CheckRun", b =>
+                {
+                    b.HasOne("GitInsight.Domain.Entities.PullRequest", "PullRequest")
+                        .WithMany("CheckRuns")
+                        .HasForeignKey("PullRequestId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("PullRequest");
+                });
+
             modelBuilder.Entity("GitInsight.Domain.Entities.CommitActivity", b =>
                 {
                     b.HasOne("GitInsight.Domain.Entities.Repository", "Repository")
@@ -996,6 +1131,17 @@ namespace GitInsight.Infrastructure.Data.Migrations
                     b.Navigation("Repository");
                 });
 
+            modelBuilder.Entity("GitInsight.Domain.Entities.PullRequest", b =>
+                {
+                    b.HasOne("GitInsight.Domain.Entities.Repository", "Repository")
+                        .WithMany()
+                        .HasForeignKey("RepositoryId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Repository");
+                });
+
             modelBuilder.Entity("GitInsight.Domain.Entities.TeamMembership", b =>
                 {
                     b.HasOne("GitInsight.Domain.Entities.Cycle", "Cycle")
@@ -1050,6 +1196,11 @@ namespace GitInsight.Infrastructure.Data.Migrations
             modelBuilder.Entity("GitInsight.Domain.Entities.Milestone", b =>
                 {
                     b.Navigation("Issues");
+                });
+
+            modelBuilder.Entity("GitInsight.Domain.Entities.PullRequest", b =>
+                {
+                    b.Navigation("CheckRuns");
                 });
 
             modelBuilder.Entity("GitInsight.Domain.Entities.Repository", b =>

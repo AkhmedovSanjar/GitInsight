@@ -36,6 +36,8 @@ import type {
   UpdateIssueClassificationSettingsRequest,
   UpdateOrganizationScopeRequest,
   OrganizationScopeDto,
+  PullRequestDto,
+  PullRequestDetailDto,
 } from "@/services/api/types";
 
 export const gitInsightApi = {
@@ -328,4 +330,14 @@ export const gitInsightApi = {
     }),
   listAvailableOrganizations: () =>
     apiRequest<string[]>("/api/settings/organizations/available"),
+
+  listRepositoryPullRequests: (repoId: string, options?: { failingOnly?: boolean; skip?: number; take?: number }) =>
+    apiRequest<PullRequestDto[]>(`/api/repositories/${repoId}/pullrequests`, {
+      query: {
+        failingOnly: options?.failingOnly ? "true" : undefined,
+        skip: options?.skip ?? 0,
+        take: options?.take ?? 200,
+      },
+    }),
+  getPullRequest: (id: string) => apiRequest<PullRequestDetailDto>(`/api/pullrequests/${id}`),
 };

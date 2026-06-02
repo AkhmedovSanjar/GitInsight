@@ -29,6 +29,8 @@ public sealed class GitInsightDbContext(DbContextOptions<GitInsightDbContext> op
     public DbSet<GitHubConnection> GitHubConnections => Set<GitHubConnection>();
     public DbSet<Repository> Repositories => Set<Repository>();
     public DbSet<Issue> Issues => Set<Issue>();
+    public DbSet<PullRequest> PullRequests => Set<PullRequest>();
+    public DbSet<CheckRun> CheckRuns => Set<CheckRun>();
     public DbSet<Label> Labels => Set<Label>();
     public DbSet<CommitActivity> CommitActivities => Set<CommitActivity>();
     public DbSet<Milestone> Milestones => Set<Milestone>();
@@ -55,6 +57,8 @@ public sealed class GitInsightDbContext(DbContextOptions<GitInsightDbContext> op
         modelBuilder.Entity<GitHubConnection>().HasQueryFilter(x => CurrentTenantId == Guid.Empty || x.TenantId == CurrentTenantId);
         modelBuilder.Entity<Repository>().HasQueryFilter(x => CurrentTenantId == Guid.Empty || x.TenantId == CurrentTenantId);
         modelBuilder.Entity<Issue>().HasQueryFilter(x => CurrentTenantId == Guid.Empty || x.TenantId == CurrentTenantId);
+        modelBuilder.Entity<PullRequest>().HasQueryFilter(x => CurrentTenantId == Guid.Empty || x.TenantId == CurrentTenantId);
+        modelBuilder.Entity<CheckRun>().HasQueryFilter(x => CurrentTenantId == Guid.Empty || x.TenantId == CurrentTenantId);
         modelBuilder.Entity<Label>().HasQueryFilter(x => CurrentTenantId == Guid.Empty || x.TenantId == CurrentTenantId);
         modelBuilder.Entity<CommitActivity>().HasQueryFilter(x => CurrentTenantId == Guid.Empty || x.TenantId == CurrentTenantId);
         modelBuilder.Entity<Milestone>().HasQueryFilter(x => CurrentTenantId == Guid.Empty || x.TenantId == CurrentTenantId);

@@ -497,3 +497,38 @@ export interface CycleInsightsQueryParams {
   repos?: string[];
   teams?: string[];
 }
+
+export interface PullRequestDto {
+  id: string;
+  number: number;
+  title: string;
+  repositoryId: string;
+  repoFullName: string;
+  authorLogin: string;
+  state: string;
+  isDraft: boolean;
+  headSha: string;
+  headRef: string;
+  baseRef: string;
+  url?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  mergedAt?: string | null;
+  failingChecksCount: number;
+  hasFailingChecks: boolean;
+}
+
+export interface CheckRunDto {
+  id: string;
+  name: string;
+  status: string;
+  conclusion: string;
+  startedAt?: string | null;
+  completedAt?: string | null;
+  detailsUrl?: string | null;
+}
+
+export interface PullRequestDetailDto {
+  pullRequest: PullRequestDto;
+  checks: CheckRunDto[];
+}

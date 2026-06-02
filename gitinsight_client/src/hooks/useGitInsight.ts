@@ -305,6 +305,15 @@ export function useRepositoryIssues(repoId?: string) {
   });
 }
 
+export function usePullRequest(id?: string) {
+  const scopeKey = useDataScopeKey();
+  return useQuery({
+    queryKey: ["pullRequest", id, ...scopeKey],
+    queryFn: () => gitInsightApi.getPullRequest(id || ""),
+    enabled: Boolean(id),
+  });
+}
+
 export function useSyncJobs() {
   const scopeKey = useDataScopeKey();
   return useQuery({

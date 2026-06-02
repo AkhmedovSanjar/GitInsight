@@ -56,6 +56,54 @@ public sealed class GitHubRestClient(HttpClient httpClient) : IGitHubApiClient
             cancellationToken);
     }
 
+    public Task<IReadOnlyList<GitHubPullRequest>> ListPullRequestsAsync(string token, string owner, string repo, DateTimeOffset? since, int page, int perPage, CancellationToken cancellationToken = default)
+    {
+        // GitHub's /pulls endpoint has no `since` filter (issues do, pulls don't). We sort by
+        // updated desc and let the caller stop paging once it sees rows older than the
+        // watermark. Same direction choice as ListIssuesAsync gives stable pagination:
+        // a PR updated mid-fetch shifts to the FIRST page, not past one we already passed.
+        return SendListAsync<PullRequestResponse, GitHubPullRequest>(
+            $"/repos/{owner}/{repo}/pulls?state=all&sort=updated&direction=desc&page={page}&per_page={perPage}",
+            token,
+            x => new GitHubPullRequest(
+                x.Id,
+                x.Number,
+                x.Title,
+                x.State,
+                x.Draft,
+                x.User?.Login ?? "unknown",
+                x.Head?.Sha ?? string.Empty,
+                x.Head?.Ref ?? string.Empty,
+                x.Base?.Ref ?? string.Empty,
+                x.Created_At,
+                x.Updated_At,
+                x.Closed_At,
+                x.Merged_At),
+            cancellationToken);
+    }
+
+    public Task<IReadOnlyList<GitHubCheckRun>> ListCheckRunsForRefAsync(string token, string owner, string repo, string @ref, int page, int perPage, CancellationToken cancellationToken = default)
+    {
+        // The check-runs endpoint wraps the array in { total_count, check_runs: [...] } —
+        // it isn't a bare array like /pulls, so we go through SendAsync with a custom envelope.
+        var path = $"/repos/{owner}/{repo}/commits/{Uri.EscapeDataString(@ref)}/check-runs?page={page}&per_page={perPage}";
+        return SendAsync<CheckRunListResponse, IReadOnlyList<GitHubCheckRun>>(
+            path,
+            token,
+            envelope => (envelope.Check_Runs ?? [])
+                .Select(x => new GitHubCheckRun(
+                    x.Id,
+                    x.Name ?? string.Empty,
+                    x.Status ?? "queued",
+                    x.Conclusion,
+                    x.Head_Sha ?? string.Empty,
+                    x.Started_At,
+                    x.Completed_At,
+                    x.Details_Url))
+                .ToList(),
+            cancellationToken);
+    }
+
     public async Task<IReadOnlyList<GitHubProjectV2>> ListProjectsV2Async(string token, string owner, CancellationToken cancellationToken = default)
     {
         var query = "query($owner:String!){ user(login:$owner){ projectsV2(first:50){ nodes{ id title shortDescription items(first:1){ nodes{ fieldValues(first:10){ nodes{ ... on ProjectV2ItemFieldSingleSelectValue { name } } } } } } } } organization(login:$owner){ projectsV2(first:50){ nodes{ id title shortDescription items(first:1){ nodes{ fieldValues(first:10){ nodes{ ... on ProjectV2ItemFieldSingleSelectValue { name } } } } } } } } }";
@@ -304,4 +352,28 @@ public sealed class GitHubRestClient(HttpClient httpClient) : IGitHubApiClient
     private sealed record AssigneeResponse(string Login);
     private sealed record LabelResponse(long Id, string Name, string Color, string? Description);
     private sealed record MilestoneResponse(long Id, string? Title, string? State, DateTimeOffset? Due_On);
+    private sealed record PullRequestResponse(
+        long Id,
+        int Number,
+        string Title,
+        string State,
+        bool Draft,
+        UserResponse? User,
+        PullRequestRefResponse? Head,
+        PullRequestRefResponse? Base,
+        DateTimeOffset Created_At,
+        DateTimeOffset Updated_At,
+        DateTimeOffset? Closed_At,
+        DateTimeOffset? Merged_At);
+    private sealed record PullRequestRefResponse(string? Sha, string? Ref);
+    private sealed record CheckRunListResponse(int Total_Count, List<CheckRunResponse>? Check_Runs);
+    private sealed record CheckRunResponse(
+        long Id,
+        string? Name,
+        string? Status,
+        string? Conclusion,
+        string? Head_Sha,
+        DateTimeOffset? Started_At,
+        DateTimeOffset? Completed_At,
+        string? Details_Url);
 }
