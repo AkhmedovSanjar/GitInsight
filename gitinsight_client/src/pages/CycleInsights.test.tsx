@@ -22,6 +22,8 @@ const cycleInsights = {
   bugTrend: [],
   flow: [],
   ratio: [],
+  byRepoFeature: [],
+  byRepoCooldown: [],
   byRepo: [],
   type: { tasksTotal: 0, bugsTotal: 0, openAtEndTasks: 0, openAtEndBugs: 0 },
   asOfUtc: "2026-05-07T00:00:00Z",

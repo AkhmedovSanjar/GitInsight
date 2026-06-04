@@ -38,6 +38,7 @@ import type {
   OrganizationScopeDto,
   PullRequestDto,
   PullRequestDetailDto,
+  FlakyCheckDto,
 } from "@/services/api/types";
 
 export const gitInsightApi = {
@@ -340,4 +341,9 @@ export const gitInsightApi = {
       },
     }),
   getPullRequest: (id: string) => apiRequest<PullRequestDetailDto>(`/api/pullrequests/${id}`),
+
+  listRepositoryFlakyChecks: (repoId: string, options?: { minFailingPrs?: number }) =>
+    apiRequest<FlakyCheckDto[]>(`/api/repositories/${repoId}/flaky-checks`, {
+      query: { minFailingPrs: options?.minFailingPrs ?? 3 },
+    }),
 };

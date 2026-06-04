@@ -1019,5 +1019,8 @@ public sealed class SyncExecutionServiceTests
             }
             return Task.CompletedTask;
         }
+
+        public Task<IReadOnlyList<FlakyCheckAggregate>> ListFlakyChecksByRepositoryIdsAsync(IReadOnlyCollection<Guid> repositoryIds, int minFailingPrs, CancellationToken cancellationToken = default)
+            => Task.FromResult<IReadOnlyList<FlakyCheckAggregate>>([]);
     }
 }

@@ -31,3 +31,19 @@ public sealed record CheckRunDto(
 public sealed record PullRequestDetailDto(
     PullRequestDto PullRequest,
     IReadOnlyList<CheckRunDto> Checks);
+
+public sealed record FlakyCheckDto(
+    string Name,
+    Guid RepositoryId,
+    string RepoFullName,
+    int FailingPrCount,
+    int TotalFailureCount,
+    IReadOnlyList<FlakyCheckPrDto> Prs);
+
+public sealed record FlakyCheckPrDto(
+    Guid PullRequestId,
+    int Number,
+    string Title,
+    string? Url,
+    int FailureCount,
+    DateTimeOffset LastFailureAt);

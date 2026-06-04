@@ -6,8 +6,38 @@ using GitInsight.Domain.Interfaces;
 
 namespace GitInsight.Application.Services;
 
-public sealed class PullRequestService(IPullRequestRepository pullRequests) : IPullRequestService
+public sealed class PullRequestService(
+    IPullRequestRepository pullRequests,
+    ICheckRunRepository checkRuns,
+    IRepositoryRepository repositories) : IPullRequestService
 {
+    public async Task<IReadOnlyList<FlakyCheckDto>> ListFlakyChecksAsync(Guid repositoryId, int minFailingPrs, CancellationToken cancellationToken = default)
+    {
+        var aggregates = await checkRuns.ListFlakyChecksByRepositoryIdsAsync([repositoryId], minFailingPrs, cancellationToken);
+        if (aggregates.Count == 0)
+        {
+            return [];
+        }
+
+        var repo = await repositories.GetByIdAsync(repositoryId, cancellationToken);
+        var fullName = repo?.FullName ?? string.Empty;
+
+        return aggregates.Select(a => new FlakyCheckDto(
+            a.CheckName,
+            a.RepositoryId,
+            fullName,
+            a.FailingPrCount,
+            a.TotalFailureCount,
+            a.Prs.Select(p => new FlakyCheckPrDto(
+                p.PullRequestId,
+                p.PullRequestNumber,
+                p.PullRequestTitle,
+                BuildUrl(fullName, p.PullRequestNumber),
+                p.FailureCount,
+                p.LastFailureAt)).ToList())).ToList();
+    }
+
+
     public async Task<IReadOnlyList<PullRequestDto>> ListByRepositoryAsync(Guid repositoryId, bool failingOnly, int skip, int take, CancellationToken cancellationToken = default)
     {
         var entities = await pullRequests.ListByRepositoryIdsWithChecksAsync([repositoryId], cancellationToken);

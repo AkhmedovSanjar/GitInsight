@@ -32,4 +32,16 @@ public sealed class PullRequestsController(IPullRequestService pullRequestServic
 
         return Ok(pr);
     }
+
+    [HttpGet("api/repositories/{repoId:guid}/flaky-checks")]
+    public async Task<ActionResult<IReadOnlyList<FlakyCheckDto>>> ListFlakyChecks(
+        Guid repoId,
+        [FromQuery] int minFailingPrs = 3,
+        CancellationToken cancellationToken = default)
+    {
+        // Guard so a misuse like minFailingPrs=0 doesn't return every failing check ever recorded.
+        var threshold = Math.Max(2, minFailingPrs);
+        var items = await pullRequestService.ListFlakyChecksAsync(repoId, threshold, cancellationToken);
+        return Ok(items);
+    }
 }

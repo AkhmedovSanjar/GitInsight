@@ -1,21 +1,25 @@
-import { useEffect, useMemo, useState } from "react";
+import { Fragment, useEffect, useMemo, useState } from "react";
 import { useQueries } from "@tanstack/react-query";
 import { useSearchParams } from "react-router-dom";
-import { AlertOctagon, ArrowDownAZ, ArrowUpAZ, CheckCircle2, GitPullRequest, Layers, Search, ShieldCheck, XCircle } from "lucide-react";
+import { AlertOctagon, ArrowDownAZ, ArrowUpAZ, CheckCircle2, ChevronDown, ChevronRight, FlaskConical, GitPullRequest, Layers, Search, ShieldCheck, XCircle } from "lucide-react";
 import PageHeader from "@/components/layout/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { gitInsightApi } from "@/services/api/gitInsightApi";
 import { usePullRequest, useRepositories } from "@/hooks/useGitInsight";
 import { DataPanel, FilterToolbar, StatPillRow } from "@/components/layout/PageScaffold";
 import { EmptyState, ErrorState, LoadingState } from "@/components/layout/PageState";
 import { useAppConfigStore } from "@/store/useAppConfigStore";
+import type { FlakyCheckDto } from "@/services/api/types";
 
 type FilterType = "all" | "open" | "failing" | "merged";
 type SortField = "title" | "repoFullName" | "authorLogin" | "updatedAt" | "failingChecksCount";
+type TabKey = "prs" | "flaky";
 
 const PAGE_SIZE = 20;
+const MIN_FAILING_PRS = 3;
 
 const PullRequests = () => {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -25,6 +29,7 @@ const PullRequests = () => {
   const [initializedRepos, setInitializedRepos] = useState(false);
   const [openPrId, setOpenPrId] = useState<string | null>(null);
 
+  const tab = (searchParams.get("tab") as TabKey) || "prs";
   const filter = (searchParams.get("filter") as FilterType) || "all";
   const prSearch = searchParams.get("q") || "";
   const repoSearch = searchParams.get("rq") || "";
@@ -156,6 +161,17 @@ const PullRequests = () => {
         )}
       />
 
+      <Tabs value={tab} onValueChange={(value) => updateParam("tab", value === "prs" ? null : value)}>
+        <TabsList>
+          <TabsTrigger value="prs" className="gap-2">
+            <GitPullRequest className="h-3.5 w-3.5" /> Pull Requests
+          </TabsTrigger>
+          <TabsTrigger value="flaky" className="gap-2">
+            <FlaskConical className="h-3.5 w-3.5" /> Flaky Tests
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="prs" className="space-y-4">
       <StatPillRow
         items={[
           { label: "All PRs", value: counts.total, tone: "info" },
@@ -364,6 +380,13 @@ const PullRequests = () => {
         </DataPanel>
       )}
 
+        </TabsContent>
+
+        <TabsContent value="flaky" className="space-y-4">
+          <FlakyChecksPanel selectedRepoIds={selectedRepoIds} />
+        </TabsContent>
+      </Tabs>
+
       <PullRequestDetailDialog
         prId={openPrId}
         onOpenChange={(open) => { if (!open) setOpenPrId(null); }}
@@ -496,6 +519,166 @@ const PullRequestDetailDialog = ({ prId, onOpenChange }: PullRequestDetailDialog
         )}
       </DialogContent>
     </Dialog>
+  );
+};
+
+interface FlakyChecksPanelProps {
+  selectedRepoIds: string[];
+}
+
+const FlakyChecksPanel = ({ selectedRepoIds }: FlakyChecksPanelProps) => {
+  const [expanded, setExpanded] = useState<Set<string>>(new Set());
+
+  const flakyQueries = useQueries({
+    queries: selectedRepoIds.map((repoId) => ({
+      queryKey: ["repoFlakyChecks", repoId, MIN_FAILING_PRS],
+      queryFn: () => gitInsightApi.listRepositoryFlakyChecks(repoId, { minFailingPrs: MIN_FAILING_PRS }),
+      enabled: selectedRepoIds.length > 0,
+      staleTime: 10000,
+    })),
+  });
+
+  const allFlaky: FlakyCheckDto[] = useMemo(
+    () => flakyQueries.flatMap((query) => query.data || []),
+    [flakyQueries],
+  );
+
+  // Group by check name across repos so a flaky `ci/tests` running in multiple repos collapses
+  // into a single row with the union of affected PRs. The repo column on the row lists the repos.
+  const sortedFlaky = useMemo(() => [...allFlaky].sort((a, b) => {
+    if (b.failingPrCount !== a.failingPrCount) return b.failingPrCount - a.failingPrCount;
+    return b.totalFailureCount - a.totalFailureCount;
+  }), [allFlaky]);
+
+  const stats = useMemo(() => {
+    const totalChecks = sortedFlaky.length;
+    const totalPrs = sortedFlaky.reduce((sum, c) => sum + c.failingPrCount, 0);
+    const totalFailures = sortedFlaky.reduce((sum, c) => sum + c.totalFailureCount, 0);
+    return { totalChecks, totalPrs, totalFailures };
+  }, [sortedFlaky]);
+
+  const loading = flakyQueries.some((q) => q.isLoading);
+  const error = flakyQueries.some((q) => q.isError);
+
+  const toggleExpand = (key: string) => {
+    setExpanded((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key); else next.add(key);
+      return next;
+    });
+  };
+
+  return (
+    <>
+      <StatPillRow
+        items={[
+          { label: "Flaky checks", value: stats.totalChecks, tone: "warning" },
+          { label: "PRs affected", value: stats.totalPrs, tone: "warning" },
+          { label: "Total failures", value: stats.totalFailures, tone: "warning" },
+          { label: "Threshold", value: `>${MIN_FAILING_PRS - 1} PRs` },
+        ]}
+      />
+
+      {loading && <LoadingState title="Loading flaky checks" description="Aggregating failed checks across PRs in the selected repository scope." />}
+      {error && <ErrorState title="Failed to load flaky checks" description="Try refreshing." onRetry={() => flakyQueries.forEach((q) => q.refetch())} />}
+      {!loading && !error && sortedFlaky.length === 0 && (
+        <EmptyState
+          title="No flaky checks"
+          description={`No check has failed in more than ${MIN_FAILING_PRS - 1} pull requests in the selected repositories.`}
+        />
+      )}
+
+      {sortedFlaky.length > 0 && (
+        <DataPanel
+          title="Flaky checks"
+          description={`Checks that have failed in more than ${MIN_FAILING_PRS - 1} pull requests. Click a row to see the linked PRs.`}
+        >
+          <div className="overflow-hidden rounded-[24px] border border-border/60">
+            <table className="w-full">
+              <thead className="bg-background/65">
+                <tr className="border-b border-border/60">
+                  <th className="w-8 px-3 py-3" />
+                  <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">Check</th>
+                  <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">Repository</th>
+                  <th className="px-5 py-3 text-left text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">PRs affected</th>
+                  <th className="px-5 py-3 text-right text-[11px] font-medium uppercase tracking-[0.16em] text-muted-foreground">Total failures</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sortedFlaky.map((check) => {
+                  const key = `${check.repositoryId}:${check.name}`;
+                  const isOpen = expanded.has(key);
+                  return (
+                    <Fragment key={key}>
+                      <tr
+                        className="cursor-pointer border-b border-border/40 bg-card/40 transition-colors hover:bg-accent/25"
+                        onClick={() => toggleExpand(key)}
+                      >
+                        <td className="px-3 py-4 text-muted-foreground">
+                          {isOpen ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+                        </td>
+                        <td className="px-5 py-4">
+                          <div className="flex items-center gap-2">
+                            <FlaskConical className="h-4 w-4 text-amber-300" />
+                            <span className="text-sm font-semibold text-foreground">{check.name}</span>
+                          </div>
+                        </td>
+                        <td className="px-5 py-4 text-sm text-muted-foreground">{check.repoFullName}</td>
+                        <td className="px-5 py-4">
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-500/30 bg-rose-500/10 px-2.5 py-1 text-xs font-medium text-rose-200">
+                            <XCircle className="h-3.5 w-3.5" />
+                            {check.failingPrCount} PRs
+                          </span>
+                        </td>
+                        <td className="px-5 py-4 text-right text-sm text-foreground">{check.totalFailureCount}</td>
+                      </tr>
+                      {isOpen && (
+                        <tr className="border-b border-border/40 bg-background/50">
+                          <td />
+                          <td colSpan={4} className="px-5 py-4">
+                            <div className="space-y-2">
+                              <div className="text-xs uppercase tracking-[0.16em] text-muted-foreground">Linked pull requests</div>
+                              <div className="overflow-hidden rounded-2xl border border-border/60">
+                                <table className="w-full text-sm">
+                                  <thead className="bg-background/40">
+                                    <tr className="border-b border-border/60 text-[11px] uppercase tracking-[0.16em] text-muted-foreground">
+                                      <th className="px-4 py-2 text-left">Pull request</th>
+                                      <th className="px-4 py-2 text-right">Failure count</th>
+                                      <th className="px-4 py-2 text-right">Last failure</th>
+                                    </tr>
+                                  </thead>
+                                  <tbody>
+                                    {check.prs.map((pr) => (
+                                      <tr key={pr.pullRequestId} className="border-b border-border/40 last:border-b-0">
+                                        <td className="px-4 py-2">
+                                          {pr.url ? (
+                                            <a href={pr.url} target="_blank" rel="noreferrer" className="text-primary hover:underline">
+                                              #{pr.number} {pr.title}
+                                            </a>
+                                          ) : (
+                                            <span className="text-foreground">#{pr.number} {pr.title}</span>
+                                          )}
+                                        </td>
+                                        <td className="px-4 py-2 text-right text-foreground">{pr.failureCount}</td>
+                                        <td className="px-4 py-2 text-right text-xs text-muted-foreground">{new Date(pr.lastFailureAt).toLocaleString()}</td>
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </DataPanel>
+      )}
+    </>
   );
 };
 

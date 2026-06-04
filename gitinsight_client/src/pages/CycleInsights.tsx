@@ -205,7 +205,9 @@ const CycleInsights = () => {
 
           <CycleCompositionPanel type={data.type} />
 
-          <RepoBreakdownTable rows={data.byRepo} />
+          <RepoBreakdownTable rows={data.byRepoFeature} title="By repo (feature period)" />
+          <RepoBreakdownTable rows={data.byRepoCooldown} title="By repo (cooldown period)" />
+          <RepoBreakdownTable rows={data.byRepo} title="By repo (full cycle)" />
 
           <div className="grid gap-3 lg:grid-cols-2">
             <TaskBugRatioByRepoChart rows={data.byRepo} />

@@ -481,6 +481,8 @@ export interface CycleInsightsDto {
   bugTrend: MultiCycleBugPointDto[];
   flow: DeliveryTrendPointDto[];
   ratio: TasksVsBugsRatioPointDto[];
+  byRepoFeature: CycleRepoBreakdownDto[];
+  byRepoCooldown: CycleRepoBreakdownDto[];
   byRepo: CycleRepoBreakdownDto[];
   type: CycleTypeSummaryDto;
   asOfUtc: string;
@@ -531,4 +533,22 @@ export interface CheckRunDto {
 export interface PullRequestDetailDto {
   pullRequest: PullRequestDto;
   checks: CheckRunDto[];
+}
+
+export interface FlakyCheckPrDto {
+  pullRequestId: string;
+  number: number;
+  title: string;
+  url?: string | null;
+  failureCount: number;
+  lastFailureAt: string;
+}
+
+export interface FlakyCheckDto {
+  name: string;
+  repositoryId: string;
+  repoFullName: string;
+  failingPrCount: number;
+  totalFailureCount: number;
+  prs: FlakyCheckPrDto[];
 }

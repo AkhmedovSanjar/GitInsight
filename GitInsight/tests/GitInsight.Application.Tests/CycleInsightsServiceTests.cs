@@ -278,6 +278,56 @@ public sealed class CycleInsightsServiceTests
         result.Type.BugsTotal.Should().Be(1);
     }
 
+    [Fact]
+    public async Task GetInsightsAsync_ByRepoFeatureAndCooldown_SplitsByPeriod()
+    {
+        var fixture = new Fixture();
+        var now = DateTimeOffset.UtcNow;
+        // FeatureStart = now-60d, FeatureEnd = now-17d (cooldownEnd-7), CooldownEnd = now-10d
+        var cycle = fixture.AddCycle("Pitch 26-3", now.UtcDateTime.AddDays(-60), now.UtcDateTime.AddDays(-10));
+        var repo = fixture.AddRepository("benevia/core");
+
+        // Issue in feature period (created before FeatureEnd)
+        fixture.AddIssue(repo.Id, IssueState.Closed,
+            createdAt: now.AddDays(-40),
+            closedAt: now.AddDays(-30),
+            labelNames: ["type:task"]);
+
+        // Issue exactly at FeatureEnd boundary → belongs to feature
+        fixture.AddIssue(repo.Id, IssueState.Open,
+            createdAt: new DateTimeOffset(cycle.FeatureEndUtc, TimeSpan.Zero),
+            labelNames: ["type:bug"]);
+
+        // Issue in cooldown period (created day after FeatureEnd)
+        fixture.AddIssue(repo.Id, IssueState.Closed,
+            createdAt: new DateTimeOffset(cycle.FeatureEndUtc, TimeSpan.Zero).AddDays(1).AddHours(1),
+            closedAt: now.AddDays(-11),
+            labelNames: ["type:bug"]);
+
+        var result = await fixture.Service.GetInsightsAsync(TenantId, new CycleInsightsQuery(cycle.Id, 6, "cycle", null, null, null, null));
+
+        result.Should().NotBeNull();
+
+        // Feature: 1 closed task + 1 open bug
+        var featureRow = result!.ByRepoFeature.Single(r => r.RepositoryFullName == "benevia/core");
+        featureRow.TasksClosed.Should().Be(1);
+        featureRow.BugsOpen.Should().Be(1);
+        featureRow.BugsClosed.Should().Be(0);
+
+        // Cooldown: 1 closed bug only
+        var cooldownRow = result.ByRepoCooldown.Single(r => r.RepositoryFullName == "benevia/core");
+        cooldownRow.TasksClosed.Should().Be(0);
+        cooldownRow.TasksOpen.Should().Be(0);
+        cooldownRow.BugsClosed.Should().Be(1);
+        cooldownRow.BugsOpen.Should().Be(0);
+
+        // Full cycle: sum of both
+        var fullRow = result.ByRepo.Single(r => r.RepositoryFullName == "benevia/core");
+        fullRow.TasksClosed.Should().Be(1);
+        fullRow.BugsClosed.Should().Be(1);
+        fullRow.BugsOpen.Should().Be(1);
+    }
+
     private sealed class Fixture
     {
         public FakeCycleRepository Cycles { get; } = new();

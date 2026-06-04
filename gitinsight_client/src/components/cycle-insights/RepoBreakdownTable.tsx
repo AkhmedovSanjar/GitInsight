@@ -3,6 +3,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 
 interface RepoBreakdownTableProps {
   rows: CycleRepoBreakdownDto[];
+  title?: string;
   maxBodyHeight?: number;
 }
 
@@ -11,10 +12,10 @@ function pct(num: number, denom: number): string {
   return ((num / denom) * 100).toFixed(1) + "%";
 }
 
-const RepoBreakdownTable = ({ rows, maxBodyHeight = 320 }: RepoBreakdownTableProps) => (
+const RepoBreakdownTable = ({ rows, title = "By repo (cycle scope)", maxBodyHeight = 320 }: RepoBreakdownTableProps) => (
   <div className="flex flex-col rounded-[22px] border border-border/70 bg-card/75 p-3 shadow-sm">
     <div className="mb-2 flex items-center justify-between">
-      <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">By repo (cycle scope)</div>
+      <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">{title}</div>
       <div className="text-[10px] uppercase tracking-wider text-muted-foreground tabular-nums">{rows.length} repos</div>
     </div>
     {rows.length === 0 ? (

@@ -74,7 +74,19 @@ public sealed class CycleInsightsService(
         var byRepo = ComputeByRepo(eligibleIssues, scopedRepos, settings, effectiveEnd);
         var typeSummary = ComputeTypeSummary(eligibleIssues, settings, effectiveEnd);
 
-        return new CycleInsightsDto(summary, burnup, bugsIncoming, bugTrend, flow, ratio, byRepo, typeSummary, effectiveEnd);
+        var featureEffectiveEnd = ResolveEffectiveEndForDate(cycle.FeatureEndUtc);
+        var featureIssues = teamFilteredIssues
+            .Where(i => i.CreatedAt >= cycleStart && i.CreatedAt <= featureEffectiveEnd)
+            .ToArray();
+        var byRepoFeature = ComputeByRepo(featureIssues, scopedRepos, settings, featureEffectiveEnd);
+
+        var cooldownStart = new DateTimeOffset(cycle.FeatureEndUtc, TimeSpan.Zero).AddDays(1);
+        var cooldownIssues = teamFilteredIssues
+            .Where(i => i.CreatedAt >= cooldownStart && i.CreatedAt <= effectiveEnd)
+            .ToArray();
+        var byRepoCooldown = ComputeByRepo(cooldownIssues, scopedRepos, settings, effectiveEnd);
+
+        return new CycleInsightsDto(summary, burnup, bugsIncoming, bugTrend, flow, ratio, byRepoFeature, byRepoCooldown, byRepo, typeSummary, effectiveEnd);
     }
 
     private static IReadOnlyList<CycleRepoBreakdownDto> ComputeByRepo(
@@ -186,11 +198,14 @@ public sealed class CycleInsightsService(
         return (start, end);
     }
 
-    private static DateTimeOffset ResolveEffectiveEnd(Cycle cycle)
+    private static DateTimeOffset ResolveEffectiveEnd(Cycle cycle) =>
+        ResolveEffectiveEndForDate(cycle.CooldownEndUtc);
+
+    private static DateTimeOffset ResolveEffectiveEndForDate(DateTime periodEndUtc)
     {
-        var cooldownEnd = new DateTimeOffset(cycle.CooldownEndUtc, TimeSpan.Zero).AddDays(1).AddTicks(-1);
+        var periodEnd = new DateTimeOffset(periodEndUtc, TimeSpan.Zero).AddDays(1).AddTicks(-1);
         var now = DateTimeOffset.UtcNow;
-        return now < cooldownEnd ? now : cooldownEnd;
+        return now < periodEnd ? now : periodEnd;
     }
 
     private static CycleBurnupDto ComputeBurnup(IReadOnlyList<Issue> issuesScoped, IssueClassificationSettings settings, Cycle cycle)
