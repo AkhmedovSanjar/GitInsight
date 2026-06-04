@@ -14,9 +14,8 @@ function pct(num: number, denom: number): string {
 }
 
 const CycleCompositionPanel = ({ type }: CycleCompositionPanelProps) => {
-  const { tasksTotal, bugsTotal, openAtEndTasks, openAtEndBugs } = type;
+  const { tasksTotal, bugsTotal } = type;
   const total = tasksTotal + bugsTotal;
-  const openTotal = openAtEndTasks + openAtEndBugs;
 
   const pieData = [
     { name: "Tasks", value: tasksTotal, fill: TASK_COLOR },
@@ -86,13 +85,6 @@ const CycleCompositionPanel = ({ type }: CycleCompositionPanelProps) => {
               <td className="py-1.5 text-right tabular-nums">{bugsTotal}</td>
               <td className="py-1.5 text-right tabular-nums">{total}</td>
               <td className="py-1.5 text-right tabular-nums">{pct(bugsTotal, total)}</td>
-            </tr>
-            <tr className="border-t border-border/60">
-              <td className="py-1.5 font-medium">Open at end</td>
-              <td className="py-1.5 text-right tabular-nums">{openAtEndTasks}</td>
-              <td className="py-1.5 text-right tabular-nums">{openAtEndBugs}</td>
-              <td className="py-1.5 text-right tabular-nums">{openTotal}</td>
-              <td className="py-1.5 text-right tabular-nums">{pct(openAtEndBugs, openTotal)}</td>
             </tr>
           </tbody>
         </table>

@@ -72,7 +72,7 @@ public sealed class CycleInsightsService(
             .Where(issue => issue.CreatedAt >= cycleStart && issue.CreatedAt <= effectiveEnd)
             .ToArray();
         var byRepo = ComputeByRepo(eligibleIssues, scopedRepos, settings, effectiveEnd);
-        var typeSummary = ComputeTypeSummary(eligibleIssues, settings, effectiveEnd);
+        var typeSummary = ComputeTypeSummary(eligibleIssues, settings);
 
         var featureEffectiveEnd = ResolveEffectiveEndForDate(cycle.FeatureEndUtc);
         var featureIssues = teamFilteredIssues
@@ -95,6 +95,9 @@ public sealed class CycleInsightsService(
         IssueClassificationSettings settings,
         DateTimeOffset end)
     {
+        // T·O / B·O = currently open issues created in period (matches GitHub is:open).
+        // T·C / B·C = closed by period end. The two are mutually exclusive.
+        // Issues closed after period end appear in neither bucket (not in T·O and not in T·C).
         var rows = repos.ToDictionary(r => r.Id, _ => new int[4]); // [tasksOpen, tasksClosed, bugsOpen, bugsClosed]
         foreach (var issue in eligibleIssues)
         {
@@ -102,7 +105,7 @@ public sealed class CycleInsightsService(
             var type = IssueClassifier.ClassifyType(issue, settings);
             if (type != IssueClassifier.TypeBug && type != IssueClassifier.TypeTask) continue;
 
-            var open = IssueClassifier.IsOpenAtPeriodEnd(issue, end);
+            var open = issue.ClosedAt is null;
             var closed = issue.ClosedAt is { } closedAt && closedAt <= end;
 
             if (type == IssueClassifier.TypeBug)
@@ -129,31 +132,16 @@ public sealed class CycleInsightsService(
 
     private static CycleTypeSummaryDto ComputeTypeSummary(
         IReadOnlyList<Issue> eligibleIssues,
-        IssueClassificationSettings settings,
-        DateTimeOffset end)
+        IssueClassificationSettings settings)
     {
-        int tasksTotal = 0, bugsTotal = 0, openTasks = 0, openBugs = 0;
+        int tasksTotal = 0, bugsTotal = 0;
         foreach (var issue in eligibleIssues)
         {
             var type = IssueClassifier.ClassifyType(issue, settings);
-            if (type != IssueClassifier.TypeBug && type != IssueClassifier.TypeTask) continue;
-
-            var open = IssueClassifier.IsOpenAtPeriodEnd(issue, end);
-            var closed = issue.ClosedAt is { } closedAt && closedAt <= end;
-            if (!open && !closed) continue;
-
-            if (type == IssueClassifier.TypeBug)
-            {
-                bugsTotal++;
-                if (open) openBugs++;
-            }
-            else
-            {
-                tasksTotal++;
-                if (open) openTasks++;
-            }
+            if (type == IssueClassifier.TypeBug) bugsTotal++;
+            else if (type == IssueClassifier.TypeTask) tasksTotal++;
         }
-        return new CycleTypeSummaryDto(tasksTotal, bugsTotal, openTasks, openBugs);
+        return new CycleTypeSummaryDto(tasksTotal, bugsTotal);
     }
 
     private static Cycle? ResolveCycle(IReadOnlyList<Cycle> allCycles, Guid? cycleId)

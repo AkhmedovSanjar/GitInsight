@@ -470,8 +470,6 @@ export interface CycleRepoBreakdownDto {
 export interface CycleTypeSummaryDto {
   tasksTotal: number;
   bugsTotal: number;
-  openAtEndTasks: number;
-  openAtEndBugs: number;
 }
 
 export interface CycleInsightsDto {

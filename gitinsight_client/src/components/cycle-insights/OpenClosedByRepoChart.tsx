@@ -15,16 +15,16 @@ const COLORS = {
 const OpenClosedByRepoChart = ({ rows }: OpenClosedByRepoChartProps) => {
   const data = rows.map((row) => ({
     repo: row.repositoryFullName.split("/").pop() ?? row.repositoryFullName,
-    "Tasks open": row.tasksOpen,
+    "Tasks opened": row.tasksOpen,
     "Tasks closed": row.tasksClosed,
-    "Bugs open": row.bugsOpen,
+    "Bugs opened": row.bugsOpen,
     "Bugs closed": row.bugsClosed,
   }));
 
   return (
     <div className="rounded-[22px] border border-border/70 bg-card/75 p-4 shadow-sm">
       <div className="mb-2 flex items-center justify-between">
-        <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">Open / Closed Tasks and Bugs by Repo</div>
+        <div className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground">Opened / Closed Tasks and Bugs by Repo</div>
         <div className="text-[11px] text-muted-foreground">Cycle-window counts</div>
       </div>
       <div className="h-72">
@@ -46,9 +46,9 @@ const OpenClosedByRepoChart = ({ rows }: OpenClosedByRepoChartProps) => {
                 }}
               />
               <Legend wrapperStyle={{ fontSize: 11 }} />
-              <Bar dataKey="Tasks open" fill={COLORS.tasksOpen} radius={[4, 4, 0, 0]} />
+              <Bar dataKey="Tasks opened" fill={COLORS.tasksOpen} radius={[4, 4, 0, 0]} />
               <Bar dataKey="Tasks closed" fill={COLORS.tasksClosed} radius={[4, 4, 0, 0]} />
-              <Bar dataKey="Bugs open" fill={COLORS.bugsOpen} radius={[4, 4, 0, 0]} />
+              <Bar dataKey="Bugs opened" fill={COLORS.bugsOpen} radius={[4, 4, 0, 0]} />
               <Bar dataKey="Bugs closed" fill={COLORS.bugsClosed} radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>

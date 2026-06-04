@@ -3,7 +3,14 @@
     Compare GitInsight cycle-insights "By repo" metrics against GitHub search.
 
 .DESCRIPTION
-    Uses gh api /search/issues with created:, closed:, is:open, and label: qualifiers.
+    Semantics (matches current UI):
+      T·O = tasks created in period AND currently open (is:open)
+      T·C = tasks created in period AND closed by period end
+      B·O = bugs created in period AND currently open (is:open)
+      B·C = bugs created in period AND closed by period end
+    T·O and T·C are mutually exclusive. Issues closed after period end appear in neither.
+
+    Uses gh api /search/issues with created:, closed:, and label: qualifiers.
 
     Classification mapping (mirrors IssueClassifier logic, label-only):
       Task  = no bug/feature label (default fallback — most issues have no labels)
@@ -15,7 +22,7 @@
     issueType overrides label classification will show as a delta vs the system UI.
 
     Rate limit: GitHub search API = 10 req/min. Script sleeps 7s between calls.
-    Full run (6 period×repo × 6 queries) ≈ 4-5 minutes.
+    Full run (6 period×repo × ~4 queries) ≈ 3 minutes.
 
 .PARAMETER Repos          One or more "owner/repo" strings.
 .PARAMETER FeatureStart   Feature period start (yyyy-MM-dd).
@@ -95,37 +102,32 @@ function Count-Bugs([string]$base, [string]$stateQ) {
 }
 
 # ── compute T·O, T·C, B·O, B·C for one repo + one period ─────────────────────
+# Flow semantics:
+#   T·O / B·O = created in period (single query each, regardless of close state)
+#   T·C / B·C = created in period AND closed within period
 function Get-Counts([string]$repo, [string]$from, [string]$to, [string]$end) {
     $base = "is:issue repo:$repo created:$from..$to"
+
+    Write-Host "    T·O  is:open" -NoNewline
+    $tO = Count-Search "$base $taskExclude is:open"
+    Write-Host " = $tO"
 
     Write-Host "    T·C  closed:$from..$to" -NoNewline
     $tC = Count-Search "$base $taskExclude closed:$from..$to"
     Write-Host " = $tC"
 
-    Write-Host "    T·O+ is:open" -NoNewline
-    $tOopen = Count-Search "$base $taskExclude is:open"
-    Write-Host " = $tOopen"
-
-    Write-Host "    T·O+ closed:>$end" -NoNewline
-    $tOlate = Count-Search "$base $taskExclude closed:>$end"
-    Write-Host " = $tOlate"
+    Write-Host "    B·O  is:open (summing bug labels)" -NoNewline
+    $bO = Count-Bugs $base "is:open"
+    Write-Host " = $bO"
 
     Write-Host "    B·C  closed:$from..$to (summing bug labels)" -NoNewline
     $bC = Count-Bugs $base "closed:$from..$to"
     Write-Host " = $bC"
 
-    Write-Host "    B·O+ is:open (summing bug labels)" -NoNewline
-    $bOopen = Count-Bugs $base "is:open"
-    Write-Host " = $bOopen"
-
-    Write-Host "    B·O+ closed:>$end (summing bug labels)" -NoNewline
-    $bOlate = Count-Bugs $base "closed:>$end"
-    Write-Host " = $bOlate"
-
     return [PSCustomObject]@{
-        TO = $tOopen + $tOlate
+        TO = $tO
         TC = $tC
-        BO = $bOopen + $bOlate
+        BO = $bO
         BC = $bC
     }
 }
@@ -193,6 +195,6 @@ foreach ($r in $rows) {
 
 Write-Host ("=" * 94)
 Write-Host ""
-Write-Host "T·O = (is:open) + (closed:>periodEnd)  |  T·C = closed within period"
+Write-Host "T·O = created in period AND is:open  |  T·C = created in period AND closed within period"
 Write-Host "Task = no bug/feature label  |  Bug = has type:bug OR bug OR fallback label"
-Write-Host "Native issueType not filterable via search — DIFF expected for 24 native-Bug issues."
+Write-Host "Native issueType not filterable via search — DIFF expected for native-Bug issues with task labels."

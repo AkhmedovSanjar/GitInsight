@@ -45,9 +45,7 @@ public sealed record CycleRepoBreakdownDto(
 
 public sealed record CycleTypeSummaryDto(
     int TasksTotal,
-    int BugsTotal,
-    int OpenAtEndTasks,
-    int OpenAtEndBugs);
+    int BugsTotal);
 
 public sealed record CycleInsightsDto(
     CycleSummaryDto Cycle,

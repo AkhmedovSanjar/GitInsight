@@ -159,7 +159,7 @@ public sealed class CycleInsightsServiceTests
     }
 
     [Fact]
-    public async Task GetInsightsAsync_ByRepo_CountsTasksAndBugsOpenAndClosed()
+    public async Task GetInsightsAsync_ByRepo_CountsCurrentlyOpenAndClosedWithinPeriod()
     {
         var fixture = new Fixture();
         var now = DateTimeOffset.UtcNow;
@@ -167,11 +167,13 @@ public sealed class CycleInsightsServiceTests
         var core = fixture.AddRepository("benevia/core");
         var erp = fixture.AddRepository("benevia/erp");
 
-        // core: 1 task closed in period, 1 bug open at end
+        // core: 1 task closed within period → T·C only (not open)
+        //       1 bug currently open → B·O only
+        //       1 task created BEFORE period start → excluded by eligibility
         fixture.AddIssue(core.Id, IssueState.Closed, createdAt: now.AddDays(-25), closedAt: now.AddDays(-5), labelNames: ["type:task"]);
         fixture.AddIssue(core.Id, IssueState.Open, createdAt: now.AddDays(-10), labelNames: ["type:bug"]);
         fixture.AddIssue(core.Id, IssueState.Open, createdAt: now.AddDays(-45), labelNames: ["type:task"]);
-        // erp: 2 tasks open at end
+        // erp: 2 tasks currently open → T·O
         fixture.AddIssue(erp.Id, IssueState.Open, createdAt: now.AddDays(-8), labelNames: ["type:task"]);
         fixture.AddIssue(erp.Id, IssueState.Open, createdAt: now.AddDays(-2), labelNames: ["type:task"]);
 
@@ -179,9 +181,9 @@ public sealed class CycleInsightsServiceTests
 
         result.Should().NotBeNull();
         var coreRow = result!.ByRepo.Single(r => r.RepositoryFullName == "benevia/core");
-        coreRow.TasksOpen.Should().Be(0);
+        coreRow.TasksOpen.Should().Be(0);   // task was closed
         coreRow.TasksClosed.Should().Be(1);
-        coreRow.BugsOpen.Should().Be(1);
+        coreRow.BugsOpen.Should().Be(1);    // bug still open
         coreRow.BugsClosed.Should().Be(0);
 
         var erpRow = result!.ByRepo.Single(r => r.RepositoryFullName == "benevia/erp");
@@ -189,6 +191,39 @@ public sealed class CycleInsightsServiceTests
         erpRow.TasksClosed.Should().Be(0);
         erpRow.BugsOpen.Should().Be(0);
         erpRow.BugsClosed.Should().Be(0);
+    }
+
+    [Fact]
+    public async Task GetInsightsAsync_ByRepo_IsOpenSemantic_ClosedAfterPeriodEndCountsInNeither()
+    {
+        var fixture = new Fixture();
+        var now = DateTimeOffset.UtcNow;
+        // Past cycle: ended already
+        var cycle = fixture.AddCycle("Pitch 26-1", now.UtcDateTime.AddDays(-60), now.UtcDateTime.AddDays(-10));
+        var repo = fixture.AddRepository("benevia/core");
+
+        // Created in period, closed AFTER period end → neither T·O (not open now) nor T·C (closedAt > end)
+        fixture.AddIssue(repo.Id, IssueState.Closed,
+            createdAt: now.AddDays(-50),
+            closedAt: now.AddDays(-5),
+            labelNames: ["type:task"]);
+        // Created in period, still open → T·O
+        fixture.AddIssue(repo.Id, IssueState.Open,
+            createdAt: now.AddDays(-40),
+            labelNames: ["type:task"]);
+        // Created in period, closed within period → T·C
+        fixture.AddIssue(repo.Id, IssueState.Closed,
+            createdAt: now.AddDays(-55),
+            closedAt: now.AddDays(-30),
+            labelNames: ["type:task"]);
+
+        var result = await fixture.Service.GetInsightsAsync(TenantId, new CycleInsightsQuery(cycle.Id, 6, "cycle", null, null, null, null));
+
+        result.Should().NotBeNull();
+        var row = result!.ByRepo.Single();
+        row.TasksOpen.Should().Be(1);   // only the still-open one
+        row.TasksClosed.Should().Be(1); // only the closed-within-period one
+        // the closed-after-period-end issue is in neither
     }
 
     [Fact]
@@ -211,8 +246,6 @@ public sealed class CycleInsightsServiceTests
         result.Should().NotBeNull();
         result!.Type.TasksTotal.Should().Be(1);
         result!.Type.BugsTotal.Should().Be(1);
-        result!.Type.OpenAtEndTasks.Should().Be(1);
-        result!.Type.OpenAtEndBugs.Should().Be(0);
     }
 
     [Fact]
@@ -231,7 +264,6 @@ public sealed class CycleInsightsServiceTests
         result.Should().NotBeNull();
         result!.AsOfUtc.Should().BeBefore(new DateTimeOffset(cycle.CooldownEndUtc, TimeSpan.Zero).AddDays(1));
         result.Type.TasksTotal.Should().Be(1);
-        result.Type.OpenAtEndTasks.Should().Be(1);
     }
 
     [Fact]
@@ -308,24 +340,26 @@ public sealed class CycleInsightsServiceTests
 
         result.Should().NotBeNull();
 
-        // Feature: 1 closed task + 1 open bug
+        // Feature: 1 task closed within period (T·C) + 1 bug still open (T·O on feature bug)
         var featureRow = result!.ByRepoFeature.Single(r => r.RepositoryFullName == "benevia/core");
+        featureRow.TasksOpen.Should().Be(0);   // task was closed
         featureRow.TasksClosed.Should().Be(1);
-        featureRow.BugsOpen.Should().Be(1);
+        featureRow.BugsOpen.Should().Be(1);    // bug still open today
         featureRow.BugsClosed.Should().Be(0);
 
-        // Cooldown: 1 closed bug only
+        // Cooldown: 1 bug closed in cooldown (T·C), not currently open
         var cooldownRow = result.ByRepoCooldown.Single(r => r.RepositoryFullName == "benevia/core");
         cooldownRow.TasksClosed.Should().Be(0);
         cooldownRow.TasksOpen.Should().Be(0);
+        cooldownRow.BugsOpen.Should().Be(0);   // bug was closed before now
         cooldownRow.BugsClosed.Should().Be(1);
-        cooldownRow.BugsOpen.Should().Be(0);
 
-        // Full cycle: sum of both
+        // Full cycle: 1 task T·C + 1 bug T·O (feature) + 1 bug T·C (cooldown)
         var fullRow = result.ByRepo.Single(r => r.RepositoryFullName == "benevia/core");
+        fullRow.TasksOpen.Should().Be(0);
         fullRow.TasksClosed.Should().Be(1);
-        fullRow.BugsClosed.Should().Be(1);
         fullRow.BugsOpen.Should().Be(1);
+        fullRow.BugsClosed.Should().Be(1);
     }
 
     private sealed class Fixture

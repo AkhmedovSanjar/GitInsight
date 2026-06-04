@@ -28,17 +28,17 @@ const RepoBreakdownTable = ({ rows, title = "By repo (cycle scope)", maxBodyHeig
           <TableHeader className="sticky top-0 z-10 bg-card/95 backdrop-blur">
             <TableRow className="border-border/60">
               <TableHead className="h-8 text-[11px]">Repo</TableHead>
-              <TableHead className="h-8 text-right text-[11px]" title="Tasks open">T·O</TableHead>
-              <TableHead className="h-8 text-right text-[11px]" title="Tasks closed">T·C</TableHead>
-              <TableHead className="h-8 text-right text-[11px]" title="Bugs open">B·O</TableHead>
-              <TableHead className="h-8 text-right text-[11px]" title="Bugs closed">B·C</TableHead>
-              <TableHead className="h-8 text-right text-[11px]" title="Task total (open + closed)">Task tot</TableHead>
-              <TableHead className="h-8 text-right text-[11px]" title="Bug total (open + closed)">Bug tot</TableHead>
+              <TableHead className="h-8 text-right text-[11px]" title="Tasks created in period and currently open (is:open)">T·O</TableHead>
+              <TableHead className="h-8 text-right text-[11px]" title="Tasks created in period and closed by period end">T·C</TableHead>
+              <TableHead className="h-8 text-right text-[11px]" title="Bugs created in period and currently open (is:open)">B·O</TableHead>
+              <TableHead className="h-8 text-right text-[11px]" title="Bugs created in period and closed by period end">B·C</TableHead>
+              <TableHead className="h-8 text-right text-[11px]" title="Tasks created in period (open + closed within period)">Task tot</TableHead>
+              <TableHead className="h-8 text-right text-[11px]" title="Bugs created in period (open + closed within period)">Bug tot</TableHead>
               <TableHead className="h-8 text-right text-[11px]">Total</TableHead>
               <TableHead className="h-8 text-right text-[11px]">Task %</TableHead>
               <TableHead className="h-8 text-right text-[11px]">Bug %</TableHead>
-              <TableHead className="h-8 text-right text-[11px]" title="Open total">Open</TableHead>
-              <TableHead className="h-8 text-right text-[11px]" title="Closed total">Closed</TableHead>
+              <TableHead className="h-8 text-right text-[11px]" title="Currently open (T·O + B·O)">Open</TableHead>
+              <TableHead className="h-8 text-right text-[11px]" title="Closed within period (T·C + B·C)">Closed</TableHead>
               <TableHead className="h-8 text-right text-[11px]">Compl. %</TableHead>
             </TableRow>
           </TableHeader>
